@@ -74,21 +74,47 @@ class ChatController extends Controller
     //Ver los chats con sus respectivos mensajes 
     public function show($id)
     {
-        $conversation = Conversation::with(['contact.tags', 'messages' => function ($query) {
-            $query->orderBy('created_at', 'asc');
-        }])->findOrFail($id);
+        $conversation = Conversation::with([
+            'contact.tags',
+            'messages.attachments',
+            'messages.location'
+        ])->findOrFail($id);
 
         $messages = $conversation->messages->map(function ($message) {
+
+            $attachment = $message->attachments->first();
+            $urls = [];
+            if ($message->texto_cuerpo) {
+                preg_match_all(
+                    '#\bhttps?://[^\s()<>]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#',
+                    $message->texto_cuerpo,
+                    $matches
+                );
+                $urls = $matches[0] ?? [];
+            }
+
             return [
-                'id'     => $message->id,
-                'body'   => $message->texto_cuerpo,
-                'from'   => $message->direccion === 'incoming' ? 'contact' : 'agent',
-                'time'   => $message->created_at->format('H:i'),
-                'status' => $message->estado,
+                'id'            => $message->id,
+                'body'          => $message->texto_cuerpo,
+                'tipo'          => $message->tipo,
+                'from'          => $message->direccion === 'incoming' ? 'contact' : 'agent',
+                'time'          => $message->created_at->format('H:i'),
+                'status'        => $message->estado,
+                'attachment'    => $attachment ? [
+                    'tipo_archivo' => $message->tipo,
+                    'ruta'         => $attachment->ruta_archivo,
+                    'mime_type'    => $attachment->mime_type,
+                    'url'          => $attachment->ruta_archivo ? asset('storage/' . $attachment->ruta_archivo) : null,
+                ] : null,
+                'location'      => $message->location ? [
+                    'latitud'        => $message->location->latitud,
+                    'longitud'       => $message->location->longitud,
+                    'nombre_lugar'   => $message->location->nombre_lugar,
+                    'direccion_lugar'=> $message->location->direccion_lugar,
+                ] : null,
             ];
         });
 
-        // Obtener los tags del contacto
         $contactTags = $conversation->contact->tags->map(function ($tag) {
             return [
                 'id'        => $tag->id,
@@ -100,13 +126,13 @@ class ChatController extends Controller
         return Inertia::render('Chat/Show', [
             'conversation' => [
                 'id'            => $conversation->id,
-                'contact_id'    => $conversation->contact->id,  // ← AÑADIDO
+                'contact_id'    => $conversation->contact->id,
                 'contact_name'  => $conversation->contact->nombre_whatsapp 
                                 ?? $conversation->contact->whatsapp_id,
                 'estado'        => $conversation->estado,
             ],
             'messages'     => $messages,
-            'contactTags'  => $contactTags,  // ← AÑADIDO
+            'contactTags'  => $contactTags,
         ]);
     }
 

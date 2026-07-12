@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, Link, router } from '@inertiajs/vue3';
 import { ref, watch, nextTick, onMounted } from 'vue';
-
+import LinkPreview from '@/Components/LinkPreview.vue';
 const props = defineProps({
     conversation: Object,
     messages: Array,
@@ -128,6 +128,36 @@ onMounted(() => {
         }
     });
 });
+// Función para parsear el mensaje y detectar URLs
+function parseMessage(text) {
+    if (!text) return [];
+    
+    // Regex mejorada que captura URLs completas incluyendo parámetros
+    const urlRegex = /https?:\/\/[^\s<>"']+/g;
+    const parts = [];
+    let lastIndex = 0;
+    let match;
+
+    while ((match = urlRegex.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+            parts.push({ text: text.substring(lastIndex, match.index), isUrl: false });
+        }
+        parts.push({ text: match[0], isUrl: true });
+        lastIndex = match.index + match[0].length;
+    }
+
+    if (lastIndex < text.length) {
+        parts.push({ text: text.substring(lastIndex), isUrl: false });
+    }
+
+    return parts.length > 0 ? parts : [{ text, isUrl: false }];
+}
+
+// Verificar si una URL debería mostrar vista previa
+function isPreviewable(url) {
+    const nonPreviewable = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.mp3', '.pdf', '.zip'];
+    return !nonPreviewable.some(ext => url.toLowerCase().endsWith(ext));
+}
 </script>
 
 <template>
@@ -161,16 +191,136 @@ onMounted(() => {
                     + Etiquetas
                 </button>
             </div>
-
             <!-- Mensajes -->
             <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-100">
                 <div v-for="msg in messages" :key="msg.id"
-                     :class="['flex', msg.from === 'agent' ? 'justify-end' : 'justify-start']">
+                    :class="['flex', msg.from === 'agent' ? 'justify-end' : 'justify-start']">
+                    
+                    <!-- Burbuja del mensaje -->
                     <div :class="[
                         'max-w-[70%] rounded-lg px-4 py-2 text-sm',
                         msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow'
                     ]">
-                        <p>{{ msg.body }}</p>
+                        
+                        <!-- Texto con links detectados -->
+                        <p v-if="msg.body" class="whitespace-pre-wrap break-words">
+                            <template v-for="(part, i) in parseMessage(msg.body)" :key="i">
+                                <a v-if="part.isUrl"
+                                :href="part.text"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="underline"
+                                :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
+                                    {{ part.text }}
+                                </a>
+                                <span v-else>{{ part.text }}</span>
+                            </template>
+                        </p>
+
+                        <!-- Vista previa de URLs (Open Graph) -->
+                        <div v-for="(url, i) in msg.urls" :key="'url-'+i" class="mt-2">
+                            <LinkPreview v-if="isPreviewable(url)" :url="url" :is-agent="msg.from === 'agent'" />
+                            <a v-else :href="url" target="_blank" rel="noopener noreferrer"
+                            class="text-xs underline block mt-1"
+                            :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
+                                {{ url }}
+                            </a>
+                        </div>
+
+                        <!-- Audio -->
+                        <div v-if="msg.tipo === 'audio' && msg.attachment?.url" class="mt-1">
+                            <audio controls class="max-w-full h-8">
+                                <source :src="msg.attachment.url" :type="msg.attachment.mime_type">
+                                Tu navegador no soporta audio.
+                            </audio>
+                        </div>
+                        <div v-else-if="msg.tipo === 'audio' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
+                            <span>🎤</span>
+                            <span class="text-xs">Mensaje de voz (descargando...)</span>
+                        </div>
+
+                        <!-- Imagen -->
+                        <div v-if="msg.tipo === 'image' && msg.attachment?.url" class="mt-1">
+                            <a :href="msg.attachment.url" target="_blank">
+                                <img :src="msg.attachment.url" alt="Imagen" class="max-w-full rounded max-h-60 object-cover cursor-pointer" />
+                            </a>
+                        </div>
+                        <div v-else-if="msg.tipo === 'image' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
+                            <span>🖼️</span>
+                            <span class="text-xs">Imagen (descargando...)</span>
+                        </div>
+
+                        <!-- Video -->
+                        <div v-if="msg.tipo === 'video' && msg.attachment?.url" class="mt-1">
+                            <video controls class="max-w-full rounded max-h-60">
+                                <source :src="msg.attachment.url" :type="msg.attachment.mime_type">
+                                Tu navegador no soporta video.
+                            </video>
+                        </div>
+                        <div v-else-if="msg.tipo === 'video' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
+                            <span>🎬</span>
+                            <span class="text-xs">Video (descargando...)</span>
+                        </div>
+
+                        <!-- Documento -->
+                        <div v-if="msg.tipo === 'document' && msg.attachment?.url" class="mt-1">
+                            <a :href="msg.attachment.url" target="_blank"
+                            class="flex items-center space-x-2 underline"
+                            :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
+                                <span>📄</span>
+                                <span class="text-xs">Descargar documento</span>
+                            </a>
+                        </div>
+                        <div v-else-if="msg.tipo === 'document' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
+                            <span>📄</span>
+                            <span class="text-xs">Documento (descargando...)</span>
+                        </div>
+
+                        <!-- Sticker -->
+                        <div v-if="msg.tipo === 'sticker' && msg.attachment?.url" class="mt-1">
+                            <img :src="msg.attachment.url" alt="Sticker" class="max-w-[120px] max-h-[120px]" />
+                        </div>
+                        <div v-else-if="msg.tipo === 'sticker' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
+                            <span>🌟</span>
+                            <span class="text-xs">Sticker (descargando...)</span>
+                        </div>
+
+                        <!-- Ubicación -->
+                        <div v-if="msg.tipo === 'location' && msg.location" class="mt-2">
+                            <!-- Miniatura del mapa -->
+                            <a :href="`https://www.google.com/maps?q=${msg.location.latitud},${msg.location.longitud}`"
+                            target="_blank"
+                            class="block">
+                                <img :src="`https://staticmap.openstreetmap.de/staticmap.php?center=${msg.location.latitud},${msg.location.longitud}&zoom=16&size=300x150&markers=${msg.location.latitud},${msg.location.longitud},red-pushpin`"
+                                    alt="Mapa de ubicación"
+                                    class="w-full max-w-[300px] rounded border border-gray-300 hover:opacity-90 transition"
+                                    loading="lazy" />
+                            </a>
+                            <!-- Nombre y dirección -->
+                            <div class="mt-1">
+                                <p v-if="msg.location.nombre_lugar" class="text-xs font-semibold">
+                                    📍 {{ msg.location.nombre_lugar }}
+                                </p>
+                                <p v-if="msg.location.direccion_lugar" class="text-xs opacity-70">
+                                    {{ msg.location.direccion_lugar }}
+                                </p>
+                            </div>
+                            <!-- Enlace a Google Maps -->
+                            <a :href="`https://www.google.com/maps?q=${msg.location.latitud},${msg.location.longitud}`"
+                            target="_blank"
+                            class="text-xs underline mt-1 inline-block"
+                            :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
+                                Abrir en Google Maps ↗
+                            </a>
+                        </div>
+
+                        <!-- Contacto compartido -->
+                        <div v-if="msg.tipo === 'contacts'" class="flex items-center space-x-2 mt-1">
+                            <span>👤</span>
+                            <span class="text-xs">{{ msg.body }}</span>
+                        </div>
+
+                        <!-- Hora -->
                         <span class="text-xs opacity-70 block mt-1">{{ msg.time }}</span>
                     </div>
                 </div>

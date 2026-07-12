@@ -37,7 +37,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/tags/{id}', [TagController::class, 'destroy'])->name('tags.destroy');
     Route::post('/contacts/{contactId}/tags', [TagController::class, 'assign'])->name('tags.assign');
     Route::get('/api/tags', [TagController::class, 'list'])->name('tags.list');
-
+    //Link preview - links
+    Route::get('/api/link-preview', [App\Http\Controllers\LinkPreviewController::class, 'show']);
     //
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

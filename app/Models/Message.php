@@ -31,4 +31,12 @@ class Message extends Model
     {
         return $this->belongsTo(User::class);
     }
+    public function attachments()
+    {
+        return $this->hasMany(MessageAttachment::class);
+    }
+    public function location()
+    {
+        return $this->hasOne(MessageLocation::class);
+    }
 }

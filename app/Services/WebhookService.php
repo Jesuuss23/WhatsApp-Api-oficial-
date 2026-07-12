@@ -1,11 +1,12 @@
 <?php
 
 namespace App\Services;
-
+use App\Jobs\DownloadMetaMediaJob;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
 use Illuminate\Support\Facades\Log;
+
 
 class WebhookService
 {
@@ -37,13 +38,12 @@ class WebhookService
         $messageId = $message['id'];
         $type      = $message['type'];
 
-        // Buscar o crear contacto (ahora actualiza el nombre si viene en el payload)
+        // Buscar o crear contacto
         $contact = Contact::firstOrCreate(
             ['whatsapp_id' => $from],
             ['nombre_whatsapp' => $profileName]
         );
 
-        // Si el contacto ya existía pero ahora recibimos su nombre, lo actualizamos
         if ($profileName && empty($contact->nombre_whatsapp)) {
             $contact->update(['nombre_whatsapp' => $profileName]);
         }
@@ -60,22 +60,76 @@ class WebhookService
             ]);
         }
 
-        // Procesar según tipo
-        if ($type === 'text') {
-            Message::create([
-                'conversation_id' => $conversation->id,
-                'contact_id'      => $contact->id,
-                'user_id'         => null,
-                'meta_message_id' => $messageId,
-                'direccion'       => 'incoming',
-                'tipo'            => 'text',
-                'estado'          => 'delivered',
-                'texto_cuerpo'    => $message['text']['body'],
-            ]);
+        // Guardar mensaje según tipo
+        $messageData = [
+            'conversation_id' => $conversation->id,
+            'contact_id'      => $contact->id,
+            'user_id'         => null,
+            'meta_message_id' => $messageId,
+            'direccion'       => 'incoming',
+            'tipo'            => $type,
+            'estado'          => 'delivered',
+        ];
 
-            $contact->touch();
-        } else {
-            Log::info("Tipo de mensaje no soportado aún: {$type}");
+        switch ($type) {
+            case 'text':
+                $messageData['texto_cuerpo'] = $message['text']['body'];
+                $savedMessage = Message::create($messageData);
+                break;
+
+            case 'image':
+            case 'audio':
+            case 'video':
+            case 'document':
+            case 'sticker':
+                $mediaId = $message[$type]['id'] ?? null;
+                $messageData['texto_cuerpo'] = $message[$type]['caption'] ?? null;
+                $savedMessage = Message::create($messageData);
+
+                if ($mediaId) {
+                    DownloadMetaMediaJob::dispatch($savedMessage->id, $mediaId, $type);
+                }
+                break;
+
+            case 'location':
+                $messageData['texto_cuerpo'] = $message['location']['name'] ?? 'Ubicación';
+                $savedMessage = Message::create($messageData);
+
+                \App\Models\MessageLocation::create([
+                    'message_id'      => $savedMessage->id,
+                    'latitud'         => $message['location']['latitude'],
+                    'longitud'        => $message['location']['longitude'],
+                    'nombre_lugar'    => $message['location']['name'] ?? null,
+                    'direccion_lugar' => $message['location']['address'] ?? null,
+                ]);
+                break;
+
+            case 'contacts':
+                $contactsList = $message['contacts'] ?? [];
+                $nombres = collect($contactsList)->pluck('name')->filter()->implode(', ');
+                $messageData['texto_cuerpo'] = $nombres ?: 'Contacto compartido';
+                $savedMessage = Message::create($messageData);
+                break;
+
+            case 'interactive':
+                $interactive = $message['interactive'] ?? [];
+                if (isset($interactive['button_reply']['title'])) {
+                    $messageData['texto_cuerpo'] = '[Botón] ' . $interactive['button_reply']['title'];
+                } elseif (isset($interactive['list_reply']['title'])) {
+                    $messageData['texto_cuerpo'] = '[Lista] ' . $interactive['list_reply']['title'];
+                } else {
+                    $messageData['texto_cuerpo'] = '[Mensaje interactivo]';
+                }
+                $savedMessage = Message::create($messageData);
+                break;
+
+            default:
+                $messageData['texto_cuerpo'] = '[Mensaje no soportado: ' . $type . ']';
+                $savedMessage = Message::create($messageData);
+                Log::info("Tipo de mensaje no soportado aún: {$type}");
+                break;
         }
+
+        $contact->touch();
     }
 }
