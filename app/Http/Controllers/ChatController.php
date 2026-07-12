@@ -1,8 +1,10 @@
 <?php
 
 namespace App\Http\Controllers;
-
 use App\Models\Conversation;
+use App\Models\Message;
+use App\Services\WhatsAppService;
+use Illuminate\Http\Request;   
 use Inertia\Inertia;
 
 class ChatController extends Controller
