@@ -11,27 +11,44 @@ class WebhookService
 {
     public function process(array $payload): void
     {
+        // Extraer los contactos del payload (vienen en value.contacts)
+        $contacts = $payload['entry'][0]['changes'][0]['value']['contacts'] ?? [];
+
+        // Extraer los mensajes
         $messages = $payload['entry'][0]['changes'][0]['value']['messages'] ?? [];
+
         if (empty($messages)) {
             return;
         }
 
         foreach ($messages as $message) {
-            $this->processMessage($message);
+            // Buscar el contacto correspondiente a este mensaje
+            $from = $message['from'];
+            $contactInfo = collect($contacts)->firstWhere('wa_id', $from);
+            $profileName = $contactInfo['profile']['name'] ?? null;
+
+            $this->processMessage($message, $profileName);
         }
     }
 
-    protected function processMessage(array $message): void
+    protected function processMessage(array $message, ?string $profileName = null): void
     {
         $from      = $message['from'];
         $messageId = $message['id'];
         $type      = $message['type'];
 
+        // Buscar o crear contacto (ahora actualiza el nombre si viene en el payload)
         $contact = Contact::firstOrCreate(
             ['whatsapp_id' => $from],
-            ['nombre_whatsapp' => null]
+            ['nombre_whatsapp' => $profileName]
         );
 
+        // Si el contacto ya existía pero ahora recibimos su nombre, lo actualizamos
+        if ($profileName && empty($contact->nombre_whatsapp)) {
+            $contact->update(['nombre_whatsapp' => $profileName]);
+        }
+
+        // Buscar conversación abierta o crear una
         $conversation = Conversation::where('contact_id', $contact->id)
             ->where('estado', '!=', 'cerrada')
             ->first();
@@ -43,6 +60,7 @@ class WebhookService
             ]);
         }
 
+        // Procesar según tipo
         if ($type === 'text') {
             Message::create([
                 'conversation_id' => $conversation->id,

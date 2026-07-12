@@ -7,6 +7,8 @@ import NavLink from '@/Components/NavLink.vue';
 import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
 import { Link } from '@inertiajs/vue3';
 
+
+
 const showingNavigationDropdown = ref(false);
 </script>
 
@@ -39,6 +41,12 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Dashboard
                                 </NavLink>
+                                <NavLink :href="route('tags.index')" :active="route().current('tags.index')">
+                                    Etiquetas
+                                </NavLink>
+                                <NavLink :href="route('chat.index')" :active="route().current('chat.index')">
+                                    Chats
+                                </NavLink>                                 
                             </div>
                         </div>
 
@@ -181,9 +189,11 @@ const showingNavigationDropdown = ref(false);
 
             <!-- Page Heading -->
             <header
+            
                 class="bg-white shadow"
                 v-if="$slots.header"
             >
+            <meta name="csrf-token" content="{{ csrf_token() }}">
                 <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
                     <slot name="header" />
                 </div>

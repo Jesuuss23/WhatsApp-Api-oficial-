@@ -1,10 +1,60 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';  
+import { Head, Link, router } from '@inertiajs/vue3';
+import { ref, watch } from 'vue';
 
-defineProps({
-    conversations: Array
+const props = defineProps({
+    conversations: Array,
+    allTags: Array,
+    filters: Object,
 });
+
+const search = ref(props.filters.search || '');
+const activeTagId = ref(props.filters.tag_id || null);
+
+let searchTimeout = null;
+
+// Búsqueda con debounce (espera 300ms después de dejar de escribir)
+function doSearch() {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+        router.get(route('chat.index'), {
+            search: search.value || null,
+            tag_id: activeTagId.value || null,
+        }, {
+            preserveState: true,
+            replace: true,
+        });
+    }, 300);
+}
+
+// Filtrar por tag
+function filterByTag(tagId) {
+    if (activeTagId.value === tagId) {
+        activeTagId.value = null; // Deseleccionar
+    } else {
+        activeTagId.value = tagId;
+    }
+    router.get(route('chat.index'), {
+        search: search.value || null,
+        tag_id: activeTagId.value || null,
+    }, {
+        preserveState: true,
+        replace: true,
+    });
+}
+
+// Ver todos (quitar filtro de tag)
+function clearFilter() {
+    activeTagId.value = null;
+    router.get(route('chat.index'), {
+        search: search.value || null,
+        tag_id: null,
+    }, {
+        preserveState: true,
+        replace: true,
+    });
+}
 </script>
 
 <template>
@@ -14,11 +64,50 @@ defineProps({
         <div class="py-6">
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    
+                    <!-- Encabezado -->
                     <div class="p-4 border-b">
                         <h2 class="text-lg font-semibold">Conversaciones activas</h2>
                     </div>
+
+                    <!-- Buscador -->
+                    <div class="p-4 border-b">
+                        <input v-model="search" @input="doSearch"
+                               type="text"
+                               placeholder="Buscar por nombre o número..."
+                               class="w-full border rounded-full px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm" />
+                    </div>
+
+                    <!-- Filtro de etiquetas -->
+                    <div class="p-4 border-b overflow-x-auto">
+                        <div class="flex space-x-2 min-w-max">
+                            <!-- Botón "Todas" -->
+                            <button @click="clearFilter"
+                                    :class="[
+                                        'px-3 py-1.5 rounded-full text-sm font-medium transition whitespace-nowrap',
+                                        !activeTagId ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                    ]">
+                                Todas
+                            </button>
+                            <!-- Tags -->
+                            <button v-for="tag in allTags" :key="tag.id"
+                                    @click="filterByTag(tag.id)"
+                                    :class="[
+                                        'px-3 py-1.5 rounded-full text-sm font-medium transition whitespace-nowrap flex items-center space-x-1.5',
+                                        activeTagId === tag.id ? 'ring-2 ring-offset-1' : ''
+                                    ]"
+                                    :style="{
+                                        backgroundColor: activeTagId === tag.id ? tag.color_hex : tag.color_hex + '20',
+                                        color: activeTagId === tag.id ? '#fff' : tag.color_hex
+                                    }">
+                                <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: tag.color_hex }"></span>
+                                <span>{{ tag.nombre }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Lista de conversaciones -->
                     <ul role="list" class="divide-y divide-gray-200">
-                        <!-- Enlace alrededor de cada conversación -->
                         <Link :href="route('chat.show', conv.id)" v-for="conv in conversations" :key="conv.id" class="block hover:bg-gray-50">
                             <li class="p-4 cursor-pointer flex items-start space-x-3">
                                 <div class="flex-shrink-0">
@@ -28,8 +117,21 @@ defineProps({
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex justify-between">
-                                        <p class="text-sm font-medium text-gray-900 truncate">{{ conv.contact_name }}</p>
-                                        <p class="text-xs text-gray-500">{{ conv.last_time }}</p>
+                                        <div class="flex items-center space-x-2 min-w-0">
+                                            <p class="text-sm font-medium text-gray-900 truncate">{{ conv.contact_name }}</p>
+                                            <div class="flex space-x-1 flex-shrink-0">
+                                                <span v-for="(tag, index) in conv.tags.slice(0, 2)" :key="tag.id"
+                                                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium text-white truncate max-w-[80px]"
+                                                      :style="{ backgroundColor: tag.color_hex }">
+                                                    {{ tag.nombre }}
+                                                </span>
+                                                <span v-if="conv.tags.length > 2"
+                                                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600">
+                                                    +{{ conv.tags.length - 2 }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <p class="text-xs text-gray-500 flex-shrink-0 ml-2">{{ conv.last_time }}</p>
                                     </div>
                                     <p class="text-sm text-gray-500 truncate">{{ conv.last_message || 'Sin mensajes' }}</p>
                                     <div class="flex items-center mt-1">
@@ -50,8 +152,11 @@ defineProps({
                             </li>
                         </Link>
                     </ul>
-                    <div v-if="conversations.length === 0" class="p-4 text-center text-gray-500">
-                        No hay conversaciones activas.
+                    
+                    <!-- Mensaje cuando no hay resultados -->
+                    <div v-if="conversations.length === 0" class="p-8 text-center text-gray-500">
+                        <p class="text-lg mb-2">😕 No se encontraron conversaciones</p>
+                        <p class="text-sm">Intenta con otros filtros o términos de búsqueda</p>
                     </div>
                 </div>
             </div>

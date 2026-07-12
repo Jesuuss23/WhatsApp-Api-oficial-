@@ -26,4 +26,8 @@ class Contact extends Model
     {
         return $this->hasMany(Message::class);
     }
+    public function tags()
+    {
+        return $this->belongsToMany(Tag::class, 'contact_tag');
+    }
 }

@@ -4,44 +4,77 @@ namespace App\Http\Controllers;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\WhatsAppService;
-use Illuminate\Http\Request;   
+use Illuminate\Http\Request;
+use App\Models\Tag;   
 use Inertia\Inertia;
 
 class ChatController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $conversations = Conversation::with([
-            'contact',
+        $query = Conversation::with([
+            'contact.tags',
             'messages' => function ($query) {
                 $query->latest()->limit(1);
             }
         ])
-        ->where('estado', '!=', 'cerrada')
-        ->orderByDesc('updated_at')
-        ->get()
-        ->map(function ($conversation) {
-            $lastMessage = $conversation->messages->first();
-            return [
-                'id'            => $conversation->id,
-                'contact_name'  => $conversation->contact->nombre_whatsapp 
-                                   ?? $conversation->contact->whatsapp_id,
-                'whatsapp_id'   => $conversation->contact->whatsapp_id,
-                'estado'        => $conversation->estado,
-                'last_message'  => $lastMessage ? $lastMessage->texto_cuerpo : null,
-                'last_time'     => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
-                'unread_count'  => $conversation->contact->contador_sin_leer,
-            ];
-        });
+        ->where('estado', '!=', 'cerrada');
+
+        // Filtrar por etiqueta
+        if ($request->has('tag_id') && $request->tag_id) {
+            $query->whereHas('contact.tags', function ($q) use ($request) {
+                $q->where('tags.id', $request->tag_id);
+            });
+        }
+
+        // Buscar por nombre o número
+        if ($request->has('search') && $request->search) {
+            $search = $request->search;
+            $query->whereHas('contact', function ($q) use ($search) {
+                $q->where('nombre_whatsapp', 'like', "%{$search}%")
+                ->orWhere('whatsapp_id', 'like', "%{$search}%");
+            });
+        }
+
+        $conversations = $query->orderByDesc('updated_at')
+            ->get()
+            ->map(function ($conversation) {
+                $lastMessage = $conversation->messages->first();
+                return [
+                    'id'            => $conversation->id,
+                    'contact_name'  => $conversation->contact->nombre_whatsapp 
+                                    ?? $conversation->contact->whatsapp_id,
+                    'whatsapp_id'   => $conversation->contact->whatsapp_id,
+                    'estado'        => $conversation->estado,
+                    'last_message'  => $lastMessage ? $lastMessage->texto_cuerpo : null,
+                    'last_time'     => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
+                    'unread_count'  => $conversation->contact->contador_sin_leer,
+                    'tags'          => $conversation->contact->tags->map(function ($tag) {
+                        return [
+                            'id'        => $tag->id,
+                            'nombre'    => $tag->nombre,
+                            'color_hex' => $tag->color_hex,
+                        ];
+                    }),
+                ];
+            });
+
+        // Obtener todos los tags para mostrarlos como filtros
+        $allTags = \App\Models\Tag::orderBy('nombre')->get(['id', 'nombre', 'color_hex']);
 
         return Inertia::render('Chat/Index', [
             'conversations' => $conversations,
+            'allTags'       => $allTags,
+            'filters'       => [
+                'tag_id' => $request->tag_id ?? null,
+                'search' => $request->search ?? '',
+            ],
         ]);
     }
     //Ver los chats con sus respectivos mensajes 
     public function show($id)
     {
-        $conversation = Conversation::with(['contact', 'messages' => function ($query) {
+        $conversation = Conversation::with(['contact.tags', 'messages' => function ($query) {
             $query->orderBy('created_at', 'asc');
         }])->findOrFail($id);
 
@@ -55,14 +88,25 @@ class ChatController extends Controller
             ];
         });
 
+        // Obtener los tags del contacto
+        $contactTags = $conversation->contact->tags->map(function ($tag) {
+            return [
+                'id'        => $tag->id,
+                'nombre'    => $tag->nombre,
+                'color_hex' => $tag->color_hex,
+            ];
+        });
+
         return Inertia::render('Chat/Show', [
             'conversation' => [
                 'id'            => $conversation->id,
+                'contact_id'    => $conversation->contact->id,  // ← AÑADIDO
                 'contact_name'  => $conversation->contact->nombre_whatsapp 
-                                   ?? $conversation->contact->whatsapp_id,
+                                ?? $conversation->contact->whatsapp_id,
                 'estado'        => $conversation->estado,
             ],
-            'messages' => $messages,
+            'messages'     => $messages,
+            'contactTags'  => $contactTags,  // ← AÑADIDO
         ]);
     }
 
