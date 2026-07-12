@@ -34,5 +34,13 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    'whatsapp' => [
+    'token'                 => env('WHATSAPP_TOKEN'),
+    'phone_number_id'       => env('WHATSAPP_PHONE_NUMBER_ID'),
+    'business_account_id'   => env('WHATSAPP_BUSINESS_ACCOUNT_ID'),
+    'app_secret'            => env('WHATSAPP_APP_SECRET'),
+    'verify_token'          => env('WHATSAPP_VERIFY_TOKEN'),
+    'api_base_url'          => 'https://graph.facebook.com/v20.0/',
+    ],
 
 ];
