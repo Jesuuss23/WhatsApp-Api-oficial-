@@ -36,4 +36,123 @@ class WhatsAppService
 
         return $response->json(); 
     }
+    /**
+     * Envía una imagen.
+     */
+    public function sendImage(string $toPhoneNumber, string $imageUrl, ?string $caption = null): array
+    {
+        return $this->sendMedia($toPhoneNumber, 'image', $imageUrl, $caption);
+    }
+
+    /**
+     * Envía un video.
+     */
+    public function sendVideo(string $toPhoneNumber, string $videoUrl, ?string $caption = null): array
+    {
+        return $this->sendMedia($toPhoneNumber, 'video', $videoUrl, $caption);
+    }
+
+    /**
+     * Envía un documento.
+     */
+    public function sendDocument(string $toPhoneNumber, string $documentUrl, ?string $filename = null): array
+    {
+        $url = $this->baseUrl . $this->phoneNumberId . '/messages';
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type'    => 'individual',
+            'to'                => $toPhoneNumber,
+            'type'              => 'document',
+            'document'          => [
+                'link' => $documentUrl,
+            ],
+        ];
+
+        if ($filename) {
+            $payload['document']['filename'] = $filename;
+        }
+
+        $response = Http::withToken($this->token)->post($url, $payload);
+
+        if ($response->failed()) {
+            throw new \Exception('Error al enviar documento: ' . $response->body());
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * Envía un sticker.
+     */
+    public function sendSticker(string $toPhoneNumber, string $stickerUrl): array
+    {
+        return $this->sendMedia($toPhoneNumber, 'sticker', $stickerUrl);
+    }
+
+    /**
+     * Envía un audio (nota de voz).
+     */
+    public function sendAudio(string $toPhoneNumber, string $audioUrl): array
+    {
+        \Log::info('Enviando audio a WhatsApp', [
+            'to'  => $toPhoneNumber,
+            'url' => $audioUrl,
+        ]);
+
+        $url = $this->baseUrl . $this->phoneNumberId . '/messages';
+
+        $response = Http::withToken($this->token)
+            ->post($url, [
+                'messaging_product' => 'whatsapp',
+                'recipient_type'    => 'individual',
+                'to'                => $toPhoneNumber,
+                'type'              => 'audio',
+                'audio'             => [
+                    'link' => $audioUrl,
+                ],
+            ]);
+
+        \Log::info('Respuesta de WhatsApp API', [
+            'status'  => $response->status(),
+            'headers' => $response->headers(),
+            'body'    => $response->body(),
+        ]);
+
+        if ($response->failed()) {
+            throw new \Exception('Error al enviar audio: ' . $response->body());
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * Método genérico para enviar multimedia.
+     */
+    private function sendMedia(string $toPhoneNumber, string $type, string $mediaUrl, ?string $caption = null): array
+    {
+        $url = $this->baseUrl . $this->phoneNumberId . '/messages';
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type'    => 'individual',
+            'to'                => $toPhoneNumber,
+            'type'              => $type,
+            $type               => [
+                'link' => $mediaUrl,
+            ],
+        ];
+
+        if ($caption && $type !== 'sticker' && $type !== 'audio') {
+            $payload[$type]['caption'] = $caption;
+        }
+
+        $response = Http::withToken($this->token)->post($url, $payload);
+
+        if ($response->failed()) {
+            throw new \Exception("Error al enviar {$type}: " . $response->body());
+        }
+
+        return $response->json();
+    }
 }

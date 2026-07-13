@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\TagController;
+use App\Events\TestBroadcast;
 
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
@@ -18,6 +19,10 @@ Route::get('/', function () {
         'laravelVersion' => Application::VERSION,
         'phpVersion' => PHP_VERSION,
     ]);
+});
+Route::get('/test-broadcast', function () {
+    event(new TestBroadcast());
+    return 'Evento disparado';
 });
 
 Route::get('/dashboard', function () {
@@ -39,7 +44,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/tags', [TagController::class, 'list'])->name('tags.list');
     //Link preview - links
     Route::get('/api/link-preview', [App\Http\Controllers\LinkPreviewController::class, 'show']);
-    //
+    //Multimedia 
+    Route::get('/api/media/gallery', [App\Http\Controllers\MediaController::class, 'gallery']);
+    Route::post('/api/media/upload', [App\Http\Controllers\MediaController::class, 'upload']);
+    Route::post('/api/stickers/toggle-favorite', [App\Http\Controllers\MediaController::class, 'toggleFavorite']);
+    Route::get('/api/stickers/favorites', [App\Http\Controllers\MediaController::class, 'favorites']);
+
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

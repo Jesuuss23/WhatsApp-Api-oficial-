@@ -3,19 +3,23 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, Link, router } from '@inertiajs/vue3';
 import { ref, watch, nextTick, onMounted } from 'vue';
 import LinkPreview from '@/Components/LinkPreview.vue';
+import echo from '@/echo';
+const favoritedStickers = ref([]);
 const props = defineProps({
     conversation: Object,
     messages: Array,
     contactTags: Array,
 });
-
 const form = useForm({
     message: '',
+    file: null,
+    file_url: null,
+    tipo: 'text',
 });
 
 const chatContainer = ref(null);
 
-// Auto-scroll al último mensaje
+// Auto-scroll
 watch(() => props.messages.length, () => {
     nextTick(() => {
         if (chatContainer.value) {
@@ -24,386 +28,607 @@ watch(() => props.messages.length, () => {
     });
 });
 
+// Enviar mensaje de texto
 const sendMessage = () => {
     if (!form.message.trim()) return;
+    form.tipo = 'text';
+    form.file = null;
+    form.file_url = null;
     form.post(route('chat.send', { id: props.conversation.id }), {
         preserveScroll: true,
-        onSuccess: () => {
-            form.reset();
-        },
+        onSuccess: () => form.reset(),
     });
 };
 
-// ---------------------------
-// Modal de etiquetas
-// ---------------------------
+// =====================
+// Modal multimedia
+// =====================
+const showMediaModal = ref(false);
+const mediaTab = ref('upload'); // upload | camera | gallery | stickers
+const galleryFiles = ref([]);
+const galleryType = ref('image');
+const favoriteStickers = ref([]);
+
+// Cámara
+const videoRef = ref(null);
+const canvasRef = ref(null);
+const stream = ref(null);
+const cameraActive = ref(false);
+
+function openMediaModal() {
+    showMediaModal.value = true;
+    mediaTab.value = 'upload';
+    if (cameraActive.value) stopCamera();
+    loadGallery();
+    loadFavorites();
+}
+
+function closeMediaModal() {
+    showMediaModal.value = false;
+    if (cameraActive.value) stopCamera();
+}
+
+// Galería
+async function loadGallery() {
+    const res = await fetch(`/api/media/gallery?type=${galleryType.value}`);
+    galleryFiles.value = await res.json();
+}
+
+// Favoritos
+async function loadFavorites() {
+    const res = await fetch('/api/stickers/favorites');
+    favoriteStickers.value = await res.json();
+}
+
+// Subir archivo
+function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    form.file = file;
+    form.file_url = null;
+    form.tipo = detectarTipo(file.type);
+    form.post(route('chat.send', { id: props.conversation.id }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            closeMediaModal();
+            form.reset();
+        },
+    });
+}
+
+// Enviar desde galería
+function sendFromGallery(file) {
+    form.file_url = file.url;
+    form.file = null;
+    form.tipo = file.tipo;
+    form.post(route('chat.send', { id: props.conversation.id }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            closeMediaModal();
+            form.reset();
+        },
+    });
+}
+
+// Toggle favorito
+async function toggleFavorite(file) {
+    await fetch('/api/stickers/toggle-favorite', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+        },
+        body: JSON.stringify({ ruta_archivo: file.ruta, nombre: '' }),
+    });
+    loadFavorites();
+    loadGallery();
+}
+
+// Cámara
+async function startCamera() {
+    cameraActive.value = true;
+    await nextTick();
+    stream.value = await navigator.mediaDevices.getUserMedia({ video: true });
+    videoRef.value.srcObject = stream.value;
+}
+
+function stopCamera() {
+    if (stream.value) {
+        stream.value.getTracks().forEach(t => t.stop());
+    }
+    cameraActive.value = false;
+}
+
+function takePhoto() {
+    const video = videoRef.value;
+    const canvas = canvasRef.value;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    
+    canvas.toBlob((blob) => {
+        const file = new File([blob], 'foto.jpg', { type: 'image/jpeg' });
+        form.file = file;
+        form.file_url = null;
+        form.tipo = 'image';
+        form.post(route('chat.send', { id: props.conversation.id }), {
+            preserveScroll: true,
+            onSuccess: () => {
+                closeMediaModal();
+                stopCamera();
+                form.reset();
+            },
+        });
+    }, 'image/jpeg');
+}
+
+// Grabadora de audio
+const isRecording = ref(false);
+const isPaused = ref(false);
+const mediaRecorder = ref(null);
+const audioChunks = ref([]);
+const recordingTime = ref(0);
+let recordingInterval = null;
+
+async function startRecording() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') 
+            ? 'audio/webm;codecs=opus' 
+            : 'audio/ogg;codecs=opus';
+        
+        mediaRecorder.value = new MediaRecorder(stream, { mimeType });
+        audioChunks.value = [];
+        recordingTime.value = 0;
+        
+        mediaRecorder.value.ondataavailable = (e) => {
+            if (e.data.size > 0) audioChunks.value.push(e.data);
+        };
+        
+        mediaRecorder.value.onstop = async () => {
+            clearInterval(recordingInterval);
+            stream.getTracks().forEach(t => t.stop());
+
+            const mimeType = mediaRecorder.value.mimeType || 'audio/webm';
+            const blob = new Blob(audioChunks.value, { type: mimeType });
+            
+            const extension = mimeType.includes('ogg') ? 'ogg' : 'webm';
+            const file = new File([blob], `audio.${extension}`, { type: mimeType });
+            
+            console.log('Enviando audio para conversión:', { 
+                tipo: mimeType, 
+                size: file.size 
+            });
+            
+            form.file = file;
+            form.file_url = null;
+            form.tipo = 'audio';
+            form.message = '';
+            
+            form.post(route('chat.send', { id: props.conversation.id }), {
+                preserveScroll: true,
+                onSuccess: () => form.reset(),
+                onError: (errors) => console.error('Error al enviar audio:', errors),
+            });
+        };
+        
+        mediaRecorder.value.start(1000);
+        isRecording.value = true;
+        isPaused.value = false;
+        
+        recordingInterval = setInterval(() => {
+            if (!isPaused.value) recordingTime.value++;
+        }, 1000);
+        
+    } catch (e) {
+        alert('No se pudo acceder al micrófono: ' + e.message);
+    }
+}
+
+function pauseRecording() {
+    if (mediaRecorder.value?.state === 'recording') {
+        mediaRecorder.value.pause();
+        isPaused.value = true;
+    }
+}
+
+function resumeRecording() {
+    if (mediaRecorder.value?.state === 'paused') {
+        mediaRecorder.value.resume();
+        isPaused.value = false;
+    }
+}
+
+function stopRecording() {
+    if (mediaRecorder.value) {
+        if (mediaRecorder.value.state === 'paused') {
+            mediaRecorder.value.resume();
+        }
+        mediaRecorder.value.stop();
+        isRecording.value = false;
+        isPaused.value = false;
+    }
+}
+
+function formatTime(seconds) {
+    const min = Math.floor(seconds / 60);
+    const sec = seconds % 60;
+    return `${min}:${sec.toString().padStart(2, '0')}`;
+}
+
+function detectarTipo(mime) {
+    if (mime.startsWith('image/')) return 'image';
+    if (mime.startsWith('video/')) return 'video';
+    if (mime.startsWith('audio/')) return 'audio';
+    return 'document';
+}
+
+
+async function loadFavoritedStickers() {
+    try {
+        const res = await fetch('/api/stickers/favorites');
+        if (res.ok) {
+            const data = await res.json();
+            favoritedStickers.value = Array.isArray(data) ? data : [];
+        } else {
+            favoritedStickers.value = [];
+        }
+    } catch (e) {
+        favoritedStickers.value = [];
+    }
+}
+
+function isFavorited(ruta) {
+    if (!Array.isArray(favoritedStickers.value)) return false;
+    return favoritedStickers.value.some(s => s.ruta === ruta);
+}
+
+async function toggleFavoriteFromChat(ruta) {
+    await fetch('/api/stickers/toggle-favorite', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+        },
+        body: JSON.stringify({ ruta_archivo: ruta, nombre: '' }),
+    });
+    await loadFavoritedStickers();
+}
+
+// =====================
+// Etiquetas
+// =====================
 const showTagModal = ref(false);
 const allTags = ref([]);
 const selectedTagIds = ref([]);
 const newTagName = ref('');
 const newTagColor = ref('#3498DB');
 const showNewTagForm = ref(false);
-
 const colorOptions = ['#FFD700', '#3498DB', '#E74C3C', '#2ECC71', '#9B59B6', '#F39C12', '#1ABC9C', '#E67E22'];
 
-// Cargar tags al abrir el modal
 async function openTagModal() {
     showTagModal.value = true;
     showNewTagForm.value = false;
     newTagName.value = '';
-    newTagColor.value = '#3498DB';
-
-    try {
-        const response = await fetch('/api/tags');
-        allTags.value = await response.json();
-    } catch (e) {
-        console.error('Error al cargar tags:', e);
-    }
-
+    const res = await fetch('/api/tags');
+    allTags.value = await res.json();
     selectedTagIds.value = (props.contactTags || []).map(t => t.id);
 }
 
-function closeTagModal() {
-    showTagModal.value = false;
-}
+function closeTagModal() { showTagModal.value = false; }
 
 function toggleTag(tagId) {
-    const index = selectedTagIds.value.indexOf(tagId);
-    if (index > -1) {
-        selectedTagIds.value.splice(index, 1);
-    } else {
-        selectedTagIds.value.push(tagId);
-    }
+    const i = selectedTagIds.value.indexOf(tagId);
+    i > -1 ? selectedTagIds.value.splice(i, 1) : selectedTagIds.value.push(tagId);
 }
 
 function saveTags() {
-    // Construir la URL manualmente para evitar errores de Ziggy
-    const url = `/contacts/${props.conversation.contact_id}/tags`;
-    
-    router.post(url, { tag_ids: selectedTagIds.value },{
-        onSuccess: () => {
-            closeTagModal();
-            router.reload();
-        },
-        onError: (errors) => {
-            console.error('Error al guardar tags:', errors);
-        },
-    });
+    router.post(`/contacts/${props.conversation.contact_id}/tags`, {
+        tag_ids: selectedTagIds.value,
+    }, { onSuccess: () => { closeTagModal(); router.reload(); } });
 }
 
-// Crear nuevo tag al vuelo
 async function createNewTag() {
     if (!newTagName.value.trim()) return;
-
-    try {
-        const response = await fetch('/tags', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                'Accept': 'application/json',
-            },
-            body: JSON.stringify({
-                nombre: newTagName.value,
-                color_hex: newTagColor.value,
-            }),
-        });
-
-        if (response.ok) {
-            const tagsResponse = await fetch('/api/tags');
-            allTags.value = await tagsResponse.json();
-            newTagName.value = '';
-            showNewTagForm.value = false;
-        }
-    } catch (e) {
-        console.error('Error al crear tag:', e);
-    }
+    await fetch('/tags', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            'Accept': 'application/json',
+        },
+        body: JSON.stringify({ nombre: newTagName.value, color_hex: newTagColor.value }),
+    });
+    const res = await fetch('/api/tags');
+    allTags.value = await res.json();
+    newTagName.value = '';
+    showNewTagForm.value = false;
 }
 
-// Scroll inicial al cargar
+// =====================
+// Parseo de mensajes
+// =====================
+function parseMessage(text) {
+    if (!text) return [];
+    const urlRegex = /https?:\/\/[^\s<>"']+/g;
+    const parts = [];
+    let lastIndex = 0, match;
+    while ((match = urlRegex.exec(text)) !== null) {
+        if (match.index > lastIndex) parts.push({ text: text.substring(lastIndex, match.index), isUrl: false });
+        parts.push({ text: match[0], isUrl: true });
+        lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < text.length) parts.push({ text: text.substring(lastIndex), isUrl: false });
+    return parts.length > 0 ? parts : [{ text, isUrl: false }];
+}
+
+function isPreviewable(url) {
+    const ext = ['.jpg','.jpeg','.png','.gif','.webp','.mp4','.mp3','.pdf','.zip'];
+    return !ext.some(e => url.toLowerCase().endsWith(e));
+}
+
 onMounted(() => {
+    loadFavoritedStickers();
+
     nextTick(() => {
         if (chatContainer.value) {
             chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
         }
     });
+
+    echo.channel('conversation.' + props.conversation.id)
+        .listen('.message.received', (data) => { 
+            console.log('Mensaje recibido en tiempo real:', data);
+            props.messages.push(data);
+            nextTick(() => {
+                if (chatContainer.value) {
+                    chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
+                }
+            });
+        })
+        .listen('.message.sent', (data) => { 
+            console.log('Mensaje enviado en tiempo real:', data);
+            if (!props.messages.some(m => m.id === data.id)) {
+                props.messages.push(data);
+                nextTick(() => {
+                    if (chatContainer.value) {
+                        chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
+                    }
+                });
+            }
+        });
 });
-// Función para parsear el mensaje y detectar URLs
-function parseMessage(text) {
-    if (!text) return [];
-    
-    // Regex mejorada que captura URLs completas incluyendo parámetros
-    const urlRegex = /https?:\/\/[^\s<>"']+/g;
-    const parts = [];
-    let lastIndex = 0;
-    let match;
-
-    while ((match = urlRegex.exec(text)) !== null) {
-        if (match.index > lastIndex) {
-            parts.push({ text: text.substring(lastIndex, match.index), isUrl: false });
-        }
-        parts.push({ text: match[0], isUrl: true });
-        lastIndex = match.index + match[0].length;
-    }
-
-    if (lastIndex < text.length) {
-        parts.push({ text: text.substring(lastIndex), isUrl: false });
-    }
-
-    return parts.length > 0 ? parts : [{ text, isUrl: false }];
-}
-
-// Verificar si una URL debería mostrar vista previa
-function isPreviewable(url) {
-    const nonPreviewable = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.mp3', '.pdf', '.zip'];
-    return !nonPreviewable.some(ext => url.toLowerCase().endsWith(ext));
-}
 </script>
 
 <template>
     <Head :title="conversation.contact_name" />
-
     <AuthenticatedLayout>
         <div class="flex flex-col h-[calc(100vh-4rem)] max-w-4xl mx-auto">
-            <!-- Encabezado de la conversación -->
+            
+            <!-- Encabezado -->
             <div class="bg-white border-b p-4 flex items-center justify-between">
                 <div class="flex items-center space-x-3">
-                    <Link :href="route('chat.index')" class="text-blue-600 hover:underline md:hidden">
-                        &larr; Volver
-                    </Link>
-                    <h2 class="text-xl font-semibold">{{ conversation.contact_name }}</h2>
+                    <Link :href="route('chat.index')" class="text-blue-600 hover:underline md:hidden">&larr; Volver</Link>
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:space-x-2">
+                        <h2 class="text-xl font-semibold">{{ conversation.contact_name }}</h2>
                         <div class="flex flex-wrap gap-1 mt-1 sm:mt-0">
-                            <span v-for="(tag, index) in contactTags.slice(0, 3)" :key="tag.id"
-                                class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium text-white truncate max-w-[100px]"
-                                :style="{ backgroundColor: tag.color_hex }">
-                                {{ tag.nombre }}
-                            </span>
-                            <span v-if="contactTags.length > 3"
-                                class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600">
-                                +{{ contactTags.length - 3 }}
-                            </span>
+                            <span v-for="(tag, i) in (contactTags || []).slice(0, 3)" :key="i"
+                                  class="px-2 py-0.5 rounded-full text-xs font-medium text-white"
+                                  :style="{ backgroundColor: tag.color_hex }">{{ tag.nombre }}</span>
+                            <span v-if="(contactTags || []).length > 3"
+                                  class="px-2 py-0.5 rounded-full text-xs bg-gray-200">+{{ contactTags.length - 3 }}</span>
                         </div>
+                    </div>
                 </div>
-                <!-- Botón de etiquetas -->
-                <button @click="openTagModal"
-                        class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-full text-sm font-bold transition"
-                        title="Gestionar etiquetas">
-                    + Etiquetas
-                </button>
+                <button @click="openTagModal" class="bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-full text-sm font-bold">+ Etiquetas</button>
             </div>
+
             <!-- Mensajes -->
             <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-100">
                 <div v-for="msg in messages" :key="msg.id"
-                    :class="['flex', msg.from === 'agent' ? 'justify-end' : 'justify-start']">
-                    
-                    <!-- Burbuja del mensaje -->
-                    <div :class="[
-                        'max-w-[70%] rounded-lg px-4 py-2 text-sm',
-                        msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow'
-                    ]">
+                     :class="['flex', msg.from === 'agent' ? 'justify-end' : 'justify-start']">
+                    <div :class="['max-w-[70%] rounded-lg px-4 py-2 text-sm', msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow']">
                         
-                        <!-- Texto con links detectados -->
                         <p v-if="msg.body" class="whitespace-pre-wrap break-words">
                             <template v-for="(part, i) in parseMessage(msg.body)" :key="i">
-                                <a v-if="part.isUrl"
-                                :href="part.text"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="underline"
-                                :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
-                                    {{ part.text }}
-                                </a>
+                                <a v-if="part.isUrl" :href="part.text" target="_blank" rel="noopener noreferrer"
+                                   class="underline" :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">{{ part.text }}</a>
                                 <span v-else>{{ part.text }}</span>
                             </template>
                         </p>
 
-                        <!-- Vista previa de URLs (Open Graph) -->
-                        <div v-for="(url, i) in msg.urls" :key="'url-'+i" class="mt-2">
+                        <div v-for="(url, i) in (msg.urls || [])" :key="'url-'+i" class="mt-2">
                             <LinkPreview v-if="isPreviewable(url)" :url="url" :is-agent="msg.from === 'agent'" />
                             <a v-else :href="url" target="_blank" rel="noopener noreferrer"
-                            class="text-xs underline block mt-1"
-                            :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
-                                {{ url }}
-                            </a>
+                               class="text-xs underline block mt-1" :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">{{ url }}</a>
                         </div>
 
                         <!-- Audio -->
                         <div v-if="msg.tipo === 'audio' && msg.attachment?.url" class="mt-1">
-                            <audio controls class="max-w-full h-8">
-                                <source :src="msg.attachment.url" :type="msg.attachment.mime_type">
-                                Tu navegador no soporta audio.
-                            </audio>
+                            <audio controls class="max-w-full h-8"><source :src="msg.attachment.url" :type="msg.attachment.mime_type"></audio>
                         </div>
                         <div v-else-if="msg.tipo === 'audio' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
-                            <span>🎤</span>
-                            <span class="text-xs">Mensaje de voz (descargando...)</span>
+                            <span>🎤</span><span class="text-xs">Mensaje de voz</span>
                         </div>
 
                         <!-- Imagen -->
                         <div v-if="msg.tipo === 'image' && msg.attachment?.url" class="mt-1">
                             <a :href="msg.attachment.url" target="_blank">
-                                <img :src="msg.attachment.url" alt="Imagen" class="max-w-full rounded max-h-60 object-cover cursor-pointer" />
+                                <img :src="msg.attachment.url" class="max-w-full rounded max-h-60 object-cover cursor-pointer" />
                             </a>
-                        </div>
-                        <div v-else-if="msg.tipo === 'image' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
-                            <span>🖼️</span>
-                            <span class="text-xs">Imagen (descargando...)</span>
                         </div>
 
                         <!-- Video -->
                         <div v-if="msg.tipo === 'video' && msg.attachment?.url" class="mt-1">
-                            <video controls class="max-w-full rounded max-h-60">
-                                <source :src="msg.attachment.url" :type="msg.attachment.mime_type">
-                                Tu navegador no soporta video.
-                            </video>
-                        </div>
-                        <div v-else-if="msg.tipo === 'video' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
-                            <span>🎬</span>
-                            <span class="text-xs">Video (descargando...)</span>
+                            <video controls class="max-w-full rounded max-h-60"><source :src="msg.attachment.url" :type="msg.attachment.mime_type"></video>
                         </div>
 
                         <!-- Documento -->
                         <div v-if="msg.tipo === 'document' && msg.attachment?.url" class="mt-1">
-                            <a :href="msg.attachment.url" target="_blank"
-                            class="flex items-center space-x-2 underline"
-                            :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
-                                <span>📄</span>
-                                <span class="text-xs">Descargar documento</span>
+                            <a :href="msg.attachment.url" target="_blank" class="flex items-center space-x-2 underline"
+                               :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
+                                <span>📄</span><span class="text-xs">Descargar documento</span>
                             </a>
-                        </div>
-                        <div v-else-if="msg.tipo === 'document' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
-                            <span>📄</span>
-                            <span class="text-xs">Documento (descargando...)</span>
                         </div>
 
                         <!-- Sticker -->
-                        <div v-if="msg.tipo === 'sticker' && msg.attachment?.url" class="mt-1">
-                            <img :src="msg.attachment.url" alt="Sticker" class="max-w-[120px] max-h-[120px]" />
-                        </div>
-                        <div v-else-if="msg.tipo === 'sticker' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
-                            <span>🌟</span>
-                            <span class="text-xs">Sticker (descargando...)</span>
+                        <div v-if="msg.tipo === 'sticker' && msg.attachment?.url" class="mt-1 relative group cursor-pointer">
+                            <img :src="msg.attachment.url" class="max-w-[120px] max-h-[120px]" />
+                            <button @click="toggleFavoriteFromChat(msg.attachment.ruta)"
+                                    class="absolute top-1 right-1 bg-white bg-opacity-80 rounded-full px-1.5 py-0.5 text-xs hidden group-hover:block"
+                                    :class="isFavorited(msg.attachment.ruta) ? 'text-yellow-500' : 'text-gray-400'">
+                                ⭐
+                            </button>
                         </div>
 
                         <!-- Ubicación -->
                         <div v-if="msg.tipo === 'location' && msg.location" class="mt-2">
-                            <!-- Miniatura del mapa -->
-                            <a :href="`https://www.google.com/maps?q=${msg.location.latitud},${msg.location.longitud}`"
-                            target="_blank"
-                            class="block">
+                            <a :href="`https://www.google.com/maps?q=${msg.location.latitud},${msg.location.longitud}`" target="_blank" class="block">
                                 <img :src="`https://staticmap.openstreetmap.de/staticmap.php?center=${msg.location.latitud},${msg.location.longitud}&zoom=16&size=300x150&markers=${msg.location.latitud},${msg.location.longitud},red-pushpin`"
-                                    alt="Mapa de ubicación"
-                                    class="w-full max-w-[300px] rounded border border-gray-300 hover:opacity-90 transition"
-                                    loading="lazy" />
+                                     class="w-full max-w-[300px] rounded border hover:opacity-90" loading="lazy" />
                             </a>
-                            <!-- Nombre y dirección -->
-                            <div class="mt-1">
-                                <p v-if="msg.location.nombre_lugar" class="text-xs font-semibold">
-                                    📍 {{ msg.location.nombre_lugar }}
-                                </p>
-                                <p v-if="msg.location.direccion_lugar" class="text-xs opacity-70">
-                                    {{ msg.location.direccion_lugar }}
-                                </p>
-                            </div>
-                            <!-- Enlace a Google Maps -->
-                            <a :href="`https://www.google.com/maps?q=${msg.location.latitud},${msg.location.longitud}`"
-                            target="_blank"
-                            class="text-xs underline mt-1 inline-block"
-                            :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
-                                Abrir en Google Maps ↗
-                            </a>
+                            <p v-if="msg.location.nombre_lugar" class="text-xs font-semibold mt-1">📍 {{ msg.location.nombre_lugar }}</p>
+                            <a :href="`https://www.google.com/maps?q=${msg.location.latitud},${msg.location.longitud}`" target="_blank"
+                               class="text-xs underline mt-1 inline-block" :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">Abrir en Google Maps ↗</a>
                         </div>
 
-                        <!-- Contacto compartido -->
-                        <div v-if="msg.tipo === 'contacts'" class="flex items-center space-x-2 mt-1">
-                            <span>👤</span>
-                            <span class="text-xs">{{ msg.body }}</span>
-                        </div>
-
-                        <!-- Hora -->
                         <span class="text-xs opacity-70 block mt-1">{{ msg.time }}</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Campo de envío -->
+            <!-- Barra de envío -->
             <div class="bg-white border-t p-4">
-                <form @submit.prevent="sendMessage" class="flex space-x-2">
+                <form @submit.prevent="sendMessage" class="flex items-center space-x-2">
+                    <!-- Botón multimedia -->
+                    <button type="button" @click="openMediaModal"
+                            class="text-gray-500 hover:text-gray-700 text-xl p-1">📎</button>
+                    
+                    <!-- Campo de texto -->
                     <input v-model="form.message" type="text" placeholder="Escribe un mensaje..."
-                           class="flex-1 border rounded-full px-4 py-2 focus:outline-none focus:ring focus:border-blue-300" />
+                           class="flex-1 border rounded-full px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm" />
+                    
+                    <!-- Botón grabar audio -->
+                    <template v-if="!isRecording">
+                        <button type="button" @click="startRecording"
+                                class="text-gray-500 hover:text-gray-700 text-xl p-1">🎤</button>
+                    </template>
+                    <template v-else>
+                        <span class="text-red-500 font-mono text-sm">{{ formatTime(recordingTime) }}</span>
+                        <button v-if="!isPaused" type="button" @click="pauseRecording"
+                                class="text-yellow-500 hover:text-yellow-700 text-lg p-1">⏸️</button>
+                        <button v-else type="button" @click="resumeRecording"
+                                class="text-green-500 hover:text-green-700 text-lg p-1">▶️</button>
+                        <button type="button" @click="stopRecording"
+                                class="text-red-500 hover:text-red-700 text-xl p-1">⏹️</button>
+                    </template>
+                    
+                    <!-- Enviar -->
                     <button type="submit" :disabled="form.processing"
-                            class="bg-blue-500 text-white px-6 py-2 rounded-full hover:bg-blue-600 disabled:opacity-50">
-                        Enviar
-                    </button>
+                            class="bg-blue-500 text-white px-6 py-2 rounded-full hover:bg-blue-600 disabled:opacity-50 text-sm">Enviar</button>
                 </form>
             </div>
         </div>
 
-        <!-- Modal de etiquetas -->
+        <!-- Modal Multimedia -->
+        <div v-if="showMediaModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-lg p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-semibold">Adjuntar archivo</h3>
+                    <button @click="closeMediaModal" class="text-gray-500 hover:text-gray-700 text-xl">&times;</button>
+                </div>
+                
+                <!-- Pestañas -->
+                <div class="flex space-x-2 mb-4 border-b pb-2">
+                    <button @click="mediaTab = 'upload'" :class="mediaTab === 'upload' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
+                            class="px-3 py-1 text-sm font-medium">Subir</button>
+                    <button @click="mediaTab = 'camera'; startCamera()" :class="mediaTab === 'camera' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
+                            class="px-3 py-1 text-sm font-medium">Cámara</button>
+                    <button @click="mediaTab = 'gallery'; loadGallery()" :class="mediaTab === 'gallery' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
+                            class="px-3 py-1 text-sm font-medium">Galería</button>
+                    <button @click="mediaTab = 'stickers'; loadFavorites()" :class="mediaTab === 'stickers' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
+                            class="px-3 py-1 text-sm font-medium">Stickers</button>
+                </div>
+
+                <!-- Contenido de pestañas -->
+                <div v-if="mediaTab === 'upload'" class="text-center py-8">
+                    <label class="cursor-pointer bg-blue-50 hover:bg-blue-100 border-2 border-dashed border-blue-300 rounded-lg p-8 block">
+                        <span class="text-4xl">📁</span>
+                        <p class="mt-2 text-sm text-gray-600">Click para subir archivo</p>
+                        <input type="file" @change="handleFileUpload" class="hidden" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx" />
+                    </label>
+                </div>
+
+                <div v-if="mediaTab === 'camera'" class="text-center">
+                    <video ref="videoRef" autoplay class="w-full rounded mb-2"></video>
+                    <canvas ref="canvasRef" class="hidden"></canvas>
+                    <button @click="takePhoto" class="bg-blue-500 text-white px-4 py-2 rounded-full">📷 Tomar foto</button>
+                </div>
+
+                <div v-if="mediaTab === 'gallery'">
+                    <div class="flex space-x-2 mb-2">
+                        <button @click="galleryType = 'image'; loadGallery()" :class="galleryType === 'image' ? 'bg-blue-500 text-white' : 'bg-gray-200'"
+                                class="px-3 py-1 rounded-full text-xs">📷 Imágenes</button>
+                        <button @click="galleryType = 'video'; loadGallery()" :class="galleryType === 'video' ? 'bg-blue-500 text-white' : 'bg-gray-200'"
+                                class="px-3 py-1 rounded-full text-xs">🎬 Videos</button>
+                        <button @click="galleryType = 'sticker'; loadGallery()" :class="galleryType === 'sticker' ? 'bg-blue-500 text-white' : 'bg-gray-200'"
+                                class="px-3 py-1 rounded-full text-xs">🌟 Stickers</button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <div v-for="file in galleryFiles" :key="file.id" class="relative group cursor-pointer" @click="sendFromGallery(file)">
+                            <img v-if="file.tipo === 'image' || file.tipo === 'sticker'" :src="file.url" class="w-full h-24 object-cover rounded" />
+                            <video v-else-if="file.tipo === 'video'" :src="file.url" class="w-full h-24 object-cover rounded"></video>
+                            <button @click.stop="toggleFavorite(file)"
+                                    :class="['absolute top-1 right-1 text-xs px-1 rounded', favoriteStickers.some(s => s.ruta === file.ruta) ? 'text-yellow-500' : 'text-gray-400']">⭐</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="mediaTab === 'stickers'" class="grid grid-cols-4 gap-2">
+                    <div v-for="sticker in favoriteStickers" :key="sticker.id"
+                         class="cursor-pointer hover:bg-gray-100 p-1 rounded" @click="sendFromGallery({ url: sticker.url, tipo: 'sticker' })">
+                        <img :src="sticker.url" class="w-full h-20 object-contain" />
+                    </div>
+                    <div v-if="favoriteStickers.length === 0" class="col-span-4 text-center text-gray-500 py-8">
+                        No hay stickers favoritos. Ve a Galería y marca stickers con ⭐
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Etiquetas -->
         <div v-if="showTagModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div class="bg-white rounded-lg p-6 w-full max-w-md max-h-[80vh] overflow-y-auto">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="text-lg font-semibold">Etiquetas del contacto</h3>
                     <button @click="closeTagModal" class="text-gray-500 hover:text-gray-700 text-xl">&times;</button>
                 </div>
-
-                <!-- Lista de tags existentes -->
                 <div class="space-y-2 mb-4">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Etiquetas disponibles:</label>
-                    <div v-for="tag in allTags" :key="tag.id"
-                         @click="toggleTag(tag.id)"
-                         class="flex items-center space-x-3 p-2 rounded cursor-pointer hover:bg-gray-50"
-                         :class="selectedTagIds.includes(tag.id) ? 'bg-blue-50' : ''">
-                        <input type="checkbox"
-                               :checked="selectedTagIds.includes(tag.id)"
-                               class="rounded" />
+                    <div v-for="tag in allTags" :key="tag.id" @click="toggleTag(tag.id)"
+                         :class="['flex items-center space-x-3 p-2 rounded cursor-pointer', selectedTagIds.includes(tag.id) ? 'bg-blue-50' : 'hover:bg-gray-50']">
+                        <input type="checkbox" :checked="selectedTagIds.includes(tag.id)" class="rounded" />
                         <span class="h-3 w-3 rounded-full" :style="{ backgroundColor: tag.color_hex }"></span>
                         <span class="text-sm">{{ tag.nombre }}</span>
                     </div>
                 </div>
-
-                <!-- Crear nuevo tag -->
                 <div class="border-t pt-4">
-                    <button v-if="!showNewTagForm"
-                            @click="showNewTagForm = true"
-                            class="text-blue-600 text-sm hover:underline">
-                        + Crear nueva etiqueta
-                    </button>
+                    <button v-if="!showNewTagForm" @click="showNewTagForm = true" class="text-blue-600 text-sm hover:underline">+ Crear nueva etiqueta</button>
                     <div v-else class="space-y-3">
-                        <input v-model="newTagName" type="text" placeholder="Nombre de la etiqueta"
-                               class="w-full border rounded px-3 py-2 text-sm" />
+                        <input v-model="newTagName" type="text" placeholder="Nombre" class="w-full border rounded px-3 py-2 text-sm" />
                         <div class="flex flex-wrap gap-2">
-                            <button v-for="color in colorOptions" :key="color"
-                                    type="button"
-                                    @click="newTagColor = color"
-                                    class="h-6 w-6 rounded-full border-2"
-                                    :class="newTagColor === color ? 'border-gray-900' : 'border-gray-300'"
-                                    :style="{ backgroundColor: color }">
-                            </button>
+                            <button v-for="c in colorOptions" :key="c" @click="newTagColor = c"
+                                    :class="['h-6 w-6 rounded-full border-2', newTagColor === c ? 'border-gray-900' : 'border-gray-300']"
+                                    :style="{ backgroundColor: c }"></button>
                         </div>
                         <div class="flex space-x-2">
-                            <button @click="createNewTag"
-                                    class="bg-green-500 text-white px-3 py-1 rounded text-sm hover:bg-green-600">
-                                Crear
-                            </button>
-                            <button @click="showNewTagForm = false"
-                                    class="bg-gray-200 text-gray-700 px-3 py-1 rounded text-sm hover:bg-gray-300">
-                                Cancelar
-                            </button>
+                            <button @click="createNewTag" class="bg-green-500 text-white px-3 py-1 rounded text-sm">Crear</button>
+                            <button @click="showNewTagForm = false" class="bg-gray-200 px-3 py-1 rounded text-sm">Cancelar</button>
                         </div>
                     </div>
                 </div>
-
-                <!-- Botones de acción -->
                 <div class="flex justify-end space-x-2 mt-4 border-t pt-4">
-                    <button @click="closeTagModal"
-                            class="px-4 py-2 text-sm bg-gray-200 rounded hover:bg-gray-300">
-                        Cancelar
-                    </button>
-                    <button @click="saveTags"
-                            class="px-4 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600">
-                        Guardar etiquetas
-                    </button>
+                    <button @click="closeTagModal" class="px-4 py-2 text-sm bg-gray-200 rounded">Cancelar</button>
+                    <button @click="saveTags" class="px-4 py-2 text-sm bg-blue-500 text-white rounded">Guardar</button>
                 </div>
             </div>
         </div>

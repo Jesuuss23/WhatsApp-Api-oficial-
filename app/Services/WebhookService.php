@@ -129,6 +129,9 @@ class WebhookService
                 Log::info("Tipo de mensaje no soportado aún: {$type}");
                 break;
         }
+if (isset($savedMessage) && !in_array($type, ['image', 'audio', 'video', 'document', 'sticker'])) {
+    event(new \App\Events\MessageReceived($savedMessage->toArray()));
+}
 
         $contact->touch();
     }

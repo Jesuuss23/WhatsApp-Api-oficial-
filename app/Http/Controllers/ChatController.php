@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 use App\Models\Conversation;
+use Illuminate\Support\Facades\Storage;
 use App\Models\Message;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
@@ -137,32 +138,163 @@ class ChatController extends Controller
     }
 
     /**
-     * Envía un mensaje de texto al cliente.
+     * Envía un mensaje al cliente (texto o multimedia).
      */
     public function send(Request $request, $id)
     {
+        \Log::info('ChatController@send iniciado', [
+            'has_file' => $request->hasFile('file'),
+            'tipo'     => $request->input('tipo'),
+        ]);
+
         $conversation = Conversation::findOrFail($id);
         $contact = $conversation->contact;
 
-        $request->validate([
-            'message' => 'required|string|max:4096',
-        ]);
-
-        // Llamar al servicio de WhatsApp
         $whatsappService = new WhatsAppService();
-        $result = $whatsappService->sendText($contact->whatsapp_id, $request->message);
+        $result = null;
+        $path = null;
+        $mimeType = null;
+        $tipo = $request->input('tipo', 'text');
 
-        // Guardar el mensaje en la base de datos
-        Message::create([
+        // --- Multimedia desde dispositivo/cámara/grabadora ---
+        if ($request->hasFile('file')) {
+            $request->validate(['file' => 'required|file|max:16384']);
+
+            $path = $request->file('file')->store('uploads/sending', 'public');
+            $fileUrl = asset('storage/' . $path);
+            $mimeType = $request->file('file')->getMimeType();
+
+            // Conversión de audio webm → ogg
+            if ($tipo === 'audio') {
+                $extension = $request->file('file')->getClientOriginalExtension();
+                if ($extension === 'webm' || str_contains($mimeType, 'webm')) {
+                    $originalFullPath = Storage::disk('public')->path($path);
+                    $convertedPath = str_replace('.webm', '.ogg', $path);
+                    $convertedFullPath = Storage::disk('public')->path($convertedPath);
+
+                    \Log::info('Convirtiendo audio con FFmpeg', [
+                        'original' => $originalFullPath,
+                        'destino'  => $convertedFullPath,
+                    ]);
+
+                    $cmd = "ffmpeg -i " . escapeshellarg($originalFullPath)
+                         . " -c:a libopus -b:a 64k " . escapeshellarg($convertedFullPath) . " 2>&1";
+                    exec($cmd, $output, $returnCode);
+
+                    \Log::info('Resultado FFmpeg', ['code' => $returnCode, 'output' => $output]);
+
+                    if ($returnCode === 0 && file_exists($convertedFullPath)) {
+                        $fileUrl = asset('storage/' . $convertedPath);
+                        $path = $convertedPath;
+                        $mimeType = 'audio/ogg; codecs=opus';
+                        unlink($originalFullPath);
+                        \Log::info('Audio convertido a OGG exitosamente');
+                    } else {
+                        \Log::error('FFmpeg falló');
+                    }
+                }
+            }
+
+            switch ($tipo) {
+                case 'image':
+                    $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $request->message);
+                    break;
+                case 'video':
+                    $result = $whatsappService->sendVideo($contact->whatsapp_id, $fileUrl, $request->message);
+                    break;
+                case 'audio':
+                    $result = $whatsappService->sendAudio($contact->whatsapp_id, $fileUrl);
+                    break;
+                case 'sticker':
+                    $result = $whatsappService->sendSticker($contact->whatsapp_id, $fileUrl);
+                    break;
+                default:
+                    $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl, $request->file('file')->getClientOriginalName());
+                    break;
+            }
+        }
+        // --- Archivo desde galería del servidor ---
+        elseif ($request->filled('file_url')) {
+            $fileUrl = $request->input('file_url');
+
+            switch ($tipo) {
+                case 'image':
+                    $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $request->message);
+                    break;
+                case 'video':
+                    $result = $whatsappService->sendVideo($contact->whatsapp_id, $fileUrl, $request->message);
+                    break;
+                case 'audio':
+                    $result = $whatsappService->sendAudio($contact->whatsapp_id, $fileUrl);
+                    break;
+                case 'sticker':
+                    $result = $whatsappService->sendSticker($contact->whatsapp_id, $fileUrl);
+                    break;
+                default:
+                    $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl);
+                    break;
+            }
+        }
+        // --- Solo texto ---
+        else {
+            $request->validate(['message' => 'required|string|max:4096']);
+            $result = $whatsappService->sendText($contact->whatsapp_id, $request->message);
+        }
+
+        // 1. Guardar el mensaje en la base de datos
+        $message = Message::create([
             'conversation_id' => $conversation->id,
             'contact_id'      => $contact->id,
             'user_id'         => auth()->id(),
             'meta_message_id' => $result['messages'][0]['id'] ?? null,
             'direccion'       => 'outgoing',
-            'tipo'            => 'text',
+            'tipo'            => $tipo,
             'estado'          => 'sent',
-            'texto_cuerpo'    => $request->message,
+            'texto_cuerpo'    => $request->message ?? null,
         ]);
+
+        // 2. Guardar el archivo adjunto (si lo hay) – ¡antes de emitir el evento!
+        if ($request->hasFile('file') && $path) {
+            \App\Models\MessageAttachment::create([
+                'message_id'    => $message->id,
+                'meta_media_id' => $result['messages'][0]['id'] ?? null,
+                'ruta_archivo'  => $path,
+                'mime_type'     => $mimeType,
+                'tamano_bytes'  => $request->file('file')->getSize(),
+            ]);
+        } elseif ($request->filled('file_url')) {
+            $parsedUrl = str_replace(asset('storage/'), '', $request->input('file_url'));
+            \App\Models\MessageAttachment::create([
+                'message_id'    => $message->id,
+                'meta_media_id' => $result['messages'][0]['id'] ?? null,
+                'ruta_archivo'  => $parsedUrl,
+                'mime_type'     => $mimeType ?? null,
+                'tamano_bytes'  => null,
+            ]);
+        }
+
+        // 3. Cargar relaciones y preparar el array para el broadcast
+        $message->load('attachments', 'location');
+
+        $messageData = [
+            'id'               => $message->id,
+            'conversation_id'  => $message->conversation_id,
+            'texto_cuerpo'     => $message->texto_cuerpo,
+            'tipo'             => $message->tipo,
+            'direccion'        => $message->direccion,
+            'created_at'       => $message->created_at,
+            'attachment'       => $message->attachments->first() ? [
+                'url'       => asset('storage/' . $message->attachments->first()->ruta_archivo),
+                'mime_type' => $message->attachments->first()->mime_type,
+                'ruta'      => $message->attachments->first()->ruta_archivo,
+            ] : null,
+            'location'         => $message->location ? $message->location->toArray() : null,
+        ];
+
+        // 4. Emitir el evento MessageSent UNA SOLA VEZ con todos los datos
+        \App\Events\MessageSent::dispatch($messageData);
+
+        \Log::info('ChatController@send finalizado', ['result' => $result]);
 
         return redirect()->route('chat.show', $id);
     }
