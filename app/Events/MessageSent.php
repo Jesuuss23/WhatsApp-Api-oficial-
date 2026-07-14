@@ -39,10 +39,10 @@ class MessageSent implements ShouldBroadcast
             'conversation_id' => $data['conversation_id'] ?? null,
             'body'            => $data['texto_cuerpo'] ?? $data['body'] ?? '',
             'tipo'            => $data['tipo'] ?? 'text',
-            'from'            => 'agent', // Siempre es el agente
-            'time'            => isset($data['created_at']) 
-                                    ? \Carbon\Carbon::parse($data['created_at'])->format('H:i') 
-                                    : now()->format('H:i'),
+            'from'            => 'agent', 
+            'time'            => $createdAt->format('H:i'),
+            'date'            => $createdAt->format('Y-m-d'),
+            'date_label'      => $createdAt->format('d/m/Y'),
             'attachment'      => $data['attachment'] ?? null,
             'location'        => $data['location'] ?? null,
         ];

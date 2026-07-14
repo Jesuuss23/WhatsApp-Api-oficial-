@@ -4,7 +4,71 @@ import { Head, useForm, Link, router } from '@inertiajs/vue3';
 import { ref, watch, nextTick, onMounted } from 'vue';
 import LinkPreview from '@/Components/LinkPreview.vue';
 import echo from '@/echo';
+const facingMode = ref('user');
 const favoritedStickers = ref([]);
+const floatingDate = ref('');
+const showFloatingDate = ref(false);
+let floatingDateTimeout = null;
+
+// Estado del modal de reenvío
+const showForwardModal = ref(false);
+const forwardMessage = ref(null);
+const forwardSearch = ref('');
+const forwardResults = ref([]);
+const selectedContacts = ref([]);
+
+async function openForwardModal(message) {
+    forwardMessage.value = message;
+    forwardSearch.value = '';
+    forwardResults.value = [];
+    selectedContacts.value = [];
+    showForwardModal.value = true;
+}
+
+function closeForwardModal() {
+    showForwardModal.value = false;
+    forwardMessage.value = null;
+}
+
+// Buscar contactos mientras se escribe
+watch(forwardSearch, async (val) => {
+    if (val.length < 1) {
+        forwardResults.value = [];
+        return;
+    }
+    const res = await fetch(`/api/contacts/search?q=${encodeURIComponent(val)}`);
+    forwardResults.value = await res.json();
+});
+
+function toggleContact(contact) {
+    const index = selectedContacts.value.findIndex(c => c.id === contact.id);
+    if (index > -1) {
+        selectedContacts.value.splice(index, 1);
+    } else {
+        selectedContacts.value.push(contact);
+    }
+}
+
+function sendForward() {
+    if (selectedContacts.value.length === 0 || !forwardMessage.value) return;
+
+    fetch(route('chat.forward', { id: props.conversation.id }), {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+        },
+        body: JSON.stringify({
+            message_id: forwardMessage.value.id,
+            target_contact_ids: selectedContacts.value.map(c => c.id),
+        }),
+    }).then(res => {
+        if (res.ok) {
+            closeForwardModal();
+            // Opcional: mostrar un toast de éxito
+        }
+    });
+}
 const props = defineProps({
     conversation: Object,
     messages: Array,
@@ -128,8 +192,28 @@ async function toggleFavorite(file) {
 async function startCamera() {
     cameraActive.value = true;
     await nextTick();
-    stream.value = await navigator.mediaDevices.getUserMedia({ video: true });
-    videoRef.value.srcObject = stream.value;
+    await openCamera();
+}
+
+async function openCamera() {
+    if (stream.value) {
+        stream.value.getTracks().forEach(track => track.stop());
+    }
+    try {
+        stream.value = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: facingMode.value }
+        });
+        if (videoRef.value) {
+            videoRef.value.srcObject = stream.value;
+        }
+    } catch (e) {
+        console.error('Error al acceder a la cámara:', e);
+    }
+}
+
+function toggleCamera() {
+    facingMode.value = facingMode.value === 'user' ? 'environment' : 'user';
+    openCamera();
 }
 
 function stopCamera() {
@@ -295,6 +379,67 @@ async function toggleFavoriteFromChat(ruta) {
     await loadFavoritedStickers();
 }
 
+
+function formatDateLabel(date) {
+    if (!date) return '';
+
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    const messageDate = new Date(date + 'T00:00:00');
+    messageDate.setHours(0,0,0,0);
+
+    const diffDays = Math.floor(
+        (today - messageDate) / (1000 * 60 * 60 * 24)
+    );
+
+    if (diffDays === 0) return 'Hoy';
+    if (diffDays === 1) return 'Ayer';
+
+    if (diffDays < 7) {
+        return messageDate.toLocaleDateString('es-PE', {
+            weekday: 'long'
+        });
+    }
+
+    return messageDate.toLocaleDateString('es-PE', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+    });
+}
+function updateFloatingDate() {
+    if (!chatContainer.value) return;
+
+    const separators = chatContainer.value.querySelectorAll('.date-separator');
+
+    const containerTop = chatContainer.value.getBoundingClientRect().top;
+
+    let currentLabel = '';
+
+    separators.forEach(separator => {
+        const rect = separator.getBoundingClientRect();
+
+        if (rect.top <= containerTop + 40) {
+            currentLabel = separator.dataset.label;
+        }
+    });
+
+    if (!currentLabel && separators.length > 0) {
+        currentLabel = separators[0].dataset.label;
+    }
+
+    if (currentLabel) {
+        floatingDate.value = currentLabel;
+        showFloatingDate.value = true;
+
+        clearTimeout(floatingDateTimeout);
+
+        floatingDateTimeout = setTimeout(() => {
+            showFloatingDate.value = false;
+        }, 1000);
+    }
+}
 // =====================
 // Etiquetas
 // =====================
@@ -373,6 +518,9 @@ onMounted(() => {
     nextTick(() => {
         if (chatContainer.value) {
             chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
+            chatContainer.value.addEventListener('scroll', updateFloatingDate);
+            updateFloatingDate();
+
         }
     });
 
@@ -398,6 +546,7 @@ onMounted(() => {
             }
         });
 });
+
 </script>
 
 <template>
@@ -422,13 +571,41 @@ onMounted(() => {
                 </div>
                 <button @click="openTagModal" class="bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-full text-sm font-bold">+ Etiquetas</button>
             </div>
+            <Transition
+                enter-active-class="transition-opacity duration-200"
+                leave-active-class="transition-opacity duration-500"
+                enter-from-class="opacity-0"
+                leave-to-class="opacity-0"
+            >
+                <div
+                    v-if="showFloatingDate"
+                    class="absolute top-3 left-1/2 -translate-x-1/2 z-50
+                        bg-gray-700 text-white text-xs font-medium
+                        px-3 py-1 rounded-full shadow-lg pointer-events-none">
 
+                    {{ floatingDate }}
+
+                </div>
+            </Transition>
             <!-- Mensajes -->
             <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-100 min-h-0">
-                <div v-for="msg in messages" :key="msg.id"
+                <template v-for="(msg, index) in messages" :key="msg.id">
+                <div
+                    v-if="index === 0 || msg.date !== messages[index - 1].date"
+                    class="date-separator flex justify-center my-3"
+                    :data-label="msg.date"
+                >
+                    <span class="px-3 py-1 bg-gray-300 rounded-full">
+                {{ formatDateLabel(msg.date) }}
+                    </span>
+                </div>
+                <div
                      :class="['flex', msg.from === 'agent' ? 'justify-end' : 'justify-start']">
-                    <div :class="['max-w-[70%] rounded-lg px-4 py-2 text-sm', msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow']">
-                        
+                    <div :class="['relative group max-w-[70%] rounded-lg px-4 py-2 text-sm', msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow']">
+                        <button @click="openForwardModal(msg)"
+                                class="absolute top-1 right-1 text-xs text-gray-400 hover:text-gray-600 hidden group-hover:block z-10">
+                            ↩️
+                        </button>
                         <p v-if="msg.body" class="whitespace-pre-wrap break-words">
                             <template v-for="(part, i) in parseMessage(msg.body)" :key="i">
                                 <a v-if="part.isUrl" :href="part.text" target="_blank" rel="noopener noreferrer"
@@ -495,8 +672,8 @@ onMounted(() => {
                         <span class="text-xs opacity-70 block mt-1">{{ msg.time }}</span>
                     </div>
                 </div>
-            </div>
-
+            </template>
+        </div>
             <!-- Barra de envío -->
             <div class="bg-white border-t px-4 pt-3 pb-6 sm:pb-4 shrink-0">
                 <form @submit.prevent="sendMessage" class="flex items-center space-x-2">
@@ -560,9 +737,27 @@ onMounted(() => {
                 </div>
 
                 <div v-if="mediaTab === 'camera'" class="text-center">
-                    <video ref="videoRef" autoplay class="w-full rounded mb-2"></video>
+
+                    <video
+                        ref="videoRef"
+                        autoplay
+                        playsinline
+                        muted
+                        class="w-full rounded-lg">
+                    </video>
+
                     <canvas ref="canvasRef" class="hidden"></canvas>
-                    <button @click="takePhoto" class="bg-blue-500 text-white px-4 py-2 rounded-full">📷 Tomar foto</button>
+
+                    <div class="flex justify-center gap-2 mt-2">
+                        <button @click="toggleCamera">
+                            🔄 Voltear
+                        </button>
+
+                        <button @click="takePhoto">
+                            📷 Tomar foto
+                        </button>
+                    </div>
+
                 </div>
 
                 <div v-if="mediaTab === 'gallery'">
@@ -595,7 +790,35 @@ onMounted(() => {
                 </div>
             </div>
         </div>
+        <!-- Modal de reenvío -->
+        <div v-if="showForwardModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-lg p-6 w-full max-w-md">
+                <h3 class="text-lg font-semibold mb-4">Reenviar mensaje</h3>
+                <p class="text-sm text-gray-600 mb-2">Selecciona los contactos destino:</p>
+                
+                <input v-model="forwardSearch" type="text" placeholder="Buscar contacto..."
+                    class="w-full border rounded px-3 py-2 mb-2" />
 
+                <div class="max-h-40 overflow-y-auto border rounded mb-4">
+                    <div v-for="contact in forwardResults" :key="contact.id"
+                        @click="toggleContact(contact)"
+                        :class="['p-2 cursor-pointer hover:bg-gray-100 flex items-center', selectedContacts.some(c => c.id === contact.id) ? 'bg-blue-50' : '']">
+                        <input type="checkbox" :checked="selectedContacts.some(c => c.id === contact.id)" class="mr-2" />
+                        <span>{{ contact.nombre_whatsapp || contact.whatsapp_id }}</span>
+                    </div>
+                </div>
+
+                <div v-if="selectedContacts.length" class="mb-2 text-sm text-gray-600">
+                    {{ selectedContacts.length }} contacto(s) seleccionado(s)
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    <button @click="closeForwardModal" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
+                    <button @click="sendForward" class="px-4 py-2 bg-blue-500 text-white rounded"
+                            :disabled="selectedContacts.length === 0">Reenviar</button>
+                </div>
+            </div>
+        </div>
         <!-- Modal Etiquetas -->
         <div v-if="showTagModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div class="bg-white rounded-lg p-6 w-full max-w-md max-h-[80vh] overflow-y-auto">

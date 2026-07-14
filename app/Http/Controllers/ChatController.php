@@ -1,5 +1,4 @@
 <?php
-
 namespace App\Http\Controllers;
 use App\Models\Conversation;
 use Illuminate\Support\Facades\Storage;
@@ -10,6 +9,7 @@ use App\Models\Tag;
 use Inertia\Inertia;
 use Carbon\Carbon;
 use App\Models\MessageRead;
+use App\Models\Contact;
 
 class ChatController extends Controller
 {
@@ -87,7 +87,6 @@ class ChatController extends Controller
                                             : null,
                     'last_time'         => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
                     'unread_count'      => $conversation->contact->contador_sin_leer,
-                    // El color (rojo/verde/azul) lo calcula el frontend comparando esto contra el usuario logueado
                     'ultimo_lector_id'  => $conversation->ultimo_lector_id,
                     'tags'              => $conversation->contact->tags->map(fn($tag) => [
                                             'id'        => $tag->id,
@@ -140,6 +139,8 @@ class ChatController extends Controller
                 'tipo'          => $message->tipo,
                 'from'          => $message->direccion === 'incoming' ? 'contact' : 'agent',
                 'time'          => $message->created_at->format('H:i'),
+                'date'          => $message->created_at->format('Y-m-d'),
+                'date_label'    => $message->created_at->format('d/m/Y'),
                 'status'        => $message->estado,
                 'attachment'    => $attachment ? [
                     'tipo_archivo' => $message->tipo,
@@ -421,5 +422,133 @@ class ChatController extends Controller
         }
 
         return 'Cliente: ' . $texto;
+    }
+
+    public function forward(Request $request, $id)
+    {
+        $originalConversation = Conversation::findOrFail($id);
+        $originalMessage = $originalConversation->messages()->with('attachments')->findOrFail($request->message_id);
+
+        $request->validate([
+            'target_contact_ids'   => 'required|array|min:1',
+            'target_contact_ids.*' => 'exists:contacts,id',
+        ]);
+
+        $whatsappService = new WhatsAppService();
+        $contacts = Contact::whereIn('id', $request->target_contact_ids)->get();
+
+        foreach ($contacts as $contact) {
+            $targetConversation = Conversation::where('contact_id', $contact->id)
+                ->where('estado', '!=', 'cerrada')
+                ->first();
+
+            if (!$targetConversation) {
+                $targetConversation = Conversation::create([
+                    'contact_id' => $contact->id,
+                    'estado'     => 'bot',
+                ]);
+            }
+
+            $attachment = $originalMessage->attachments->first();
+            $fileUrl = $attachment ? asset('storage/' . $attachment->ruta_archivo) : null;
+            $result = null;
+
+            try {
+                switch ($originalMessage->tipo) {
+                    case 'text':
+                        $result = $whatsappService->sendText($contact->whatsapp_id, $originalMessage->texto_cuerpo);
+                        break;
+                    case 'image':
+                    case 'sticker':
+                        if ($fileUrl) {
+                            $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $originalMessage->texto_cuerpo);
+                        }
+                        break;
+                    case 'audio':
+                        if ($fileUrl) {
+                            $result = $whatsappService->sendAudio($contact->whatsapp_id, $fileUrl);
+                        }
+                        break;
+                    case 'video':
+                        if ($fileUrl) {
+                            $result = $whatsappService->sendVideo($contact->whatsapp_id, $fileUrl, $originalMessage->texto_cuerpo);
+                        }
+                        break;
+                    case 'document':
+                        if ($fileUrl) {
+                            $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl, $attachment->ruta_archivo);
+                        }
+                        break;
+                }
+
+                $metaMessageId = $result['messages'][0]['id'] ?? null;
+
+                $newMessage = Message::create([
+                    'conversation_id' => $targetConversation->id,
+                    'contact_id'      => $contact->id,
+                    'user_id'         => auth()->id(),
+                    'meta_message_id' => $metaMessageId,
+                    'direccion'       => 'outgoing',
+                    'tipo'            => $originalMessage->tipo,
+                    'estado'          => 'sent',
+                    'texto_cuerpo'    => $originalMessage->texto_cuerpo,
+                ]);
+
+            if ($attachment) {
+                \App\Models\MessageAttachment::create([
+                    'message_id'    => $newMessage->id,
+                    'meta_media_id' => $attachment->meta_media_id,
+                    'ruta_archivo'  => $attachment->ruta_archivo,
+                    'mime_type'     => $attachment->mime_type,
+                    'tamano_bytes'  => $attachment->tamano_bytes,
+                ]);
+            }
+
+                $newMessage->load('attachments', 'location');
+                $messageData = [
+                    'id'               => $newMessage->id,
+                    'conversation_id'  => $newMessage->conversation_id,
+                    'texto_cuerpo'     => $newMessage->texto_cuerpo,
+                    'tipo'             => $newMessage->tipo,
+                    'direccion'        => $newMessage->direccion,
+                    'created_at'       => $newMessage->created_at,
+                    'attachment'       => $newMessage->attachments->first() ? [
+                        'url'       => asset('storage/' . $newMessage->attachments->first()->ruta_archivo),
+                        'mime_type' => $newMessage->attachments->first()->mime_type,
+                        'ruta'      => $newMessage->attachments->first()->ruta_archivo,
+                    ] : null,
+                    'location'         => $newMessage->location ? $newMessage->location->toArray() : null,
+                ];
+                \App\Events\MessageSent::dispatch($messageData);
+
+                $targetConversation->touch();
+                $lastMsg = $targetConversation->messages()->latest()->first();
+                \App\Events\ConversationUpdated::dispatch([
+                    'id'                        => $targetConversation->id,
+                    'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+                    'whatsapp_id'               => $contact->whatsapp_id,
+                    'estado'                    => $targetConversation->estado,
+                    'asignado_a'                => $targetConversation->user ? $targetConversation->user->nombre : null,
+                    'ultimo_agente'             => auth()->user()->nombre,
+                    'ultimo_mensaje_agente_hace'=> 'ahora',
+                    'last_message'              => 'Tú: ' . ($newMessage->texto_cuerpo ?? 'Archivo'),
+                    'last_time'                 => now()->diffForHumans(),
+                    'unread_count'              => $contact->contador_sin_leer,
+                    'ultimo_lector_id'          => auth()->id(),
+                    'tags'                      => $contact->tags->map(fn($t) => [
+                        'id'        => $t->id,
+                        'nombre'    => $t->nombre,
+                        'color_hex' => $t->color_hex,
+                    ]),
+                ]);
+            } catch (\Exception $e) {
+                \Log::error('Error reenviando mensaje', [
+                    'contact_id' => $contact->id,
+                    'error'      => $e->getMessage()
+                ]);
+            }
+        }
+
+        return response()->json(['success' => true]);
     }
 }

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\TagController;
+use App\Http\Controllers\ContactController;
 use App\Events\TestBroadcast;
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
@@ -48,7 +49,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/media/upload', [App\Http\Controllers\MediaController::class, 'upload']);
     Route::post('/api/stickers/toggle-favorite', [App\Http\Controllers\MediaController::class, 'toggleFavorite']);
     Route::get('/api/stickers/favorites', [App\Http\Controllers\MediaController::class, 'favorites']);
-
+    //buscador contactos 
+    Route::get('/api/contacts/search', [App\Http\Controllers\ContactController::class, 'search']);
+    Route::post('/chat/{id}/forward', [ChatController::class, 'forward'])->name('chat.forward');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

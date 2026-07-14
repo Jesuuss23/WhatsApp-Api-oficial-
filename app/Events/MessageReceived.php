@@ -90,9 +90,9 @@ class MessageReceived implements ShouldBroadcast
             'body'            => $data['texto_cuerpo'] ?? $data['body'] ?? '',
             'tipo'            => $data['tipo'] ?? 'text',
             'from'            => $from,
-            'time'            => isset($data['created_at']) 
-                                    ? \Carbon\Carbon::parse($data['created_at'])->format('H:i') 
-                                    : ($data['time'] ?? now()->format('H:i')),
+            'time'            => $createdAt->format('H:i'),
+            'date'            => $createdAt->format('Y-m-d'),
+            'date_label'      => $createdAt->format('d/m/Y'),
             'attachment'      => $attachment,
             'location'        => $location,
         ];
