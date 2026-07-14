@@ -129,24 +129,36 @@ class WebhookService
                 Log::info("Tipo de mensaje no soportado aún: {$type}");
                 break;
         }
+
         if (isset($savedMessage) && !in_array($type, ['image', 'audio', 'video', 'document', 'sticker'])) {
             event(new \App\Events\MessageReceived($savedMessage->toArray()));
-            }
-            $contact->touch();
-        // Emitir evento para actualizar la lista de chats
+        }
+
+        $contact->touch();
+        $contact->increment('contador_sin_leer');
+
+        // Mensaje nuevo entrante: nadie lo leyó todavía → el frontend lo va a mostrar en rojo
+        $conversation->update(['ultimo_lector_id' => null]);
+
+        $lastAgentMessage = $conversation->lastAgentMessage;
+
         \App\Events\ConversationUpdated::dispatch([
-            'id'            => $conversation->id,
-            'contact_name'  => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'last_message'  => $savedMessage->texto_cuerpo ?? '',
-            'last_time'     => $savedMessage->created_at->diffForHumans(),
-            'unread_count'  => $contact->contador_sin_leer,
-            'estado'        => $conversation->estado,
-            'tags'          => $contact->tags->map(fn($t) => [
+            'id'                         => $conversation->id,
+            'contact_name'               => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+            'whatsapp_id'                => $contact->whatsapp_id,
+            'estado'                     => $conversation->estado,
+            'asignado_a'                 => $conversation->user ? $conversation->user->nombre : null,
+            'ultimo_agente'              => $lastAgentMessage ? $lastAgentMessage->user->nombre : null,
+            'ultimo_mensaje_agente_hace' => $lastAgentMessage ? $lastAgentMessage->created_at->diffForHumans() : null,
+            'last_message'               => 'Cliente: ' . ($savedMessage->texto_cuerpo ?? 'Archivo'),
+            'last_time'                  => $savedMessage->created_at->diffForHumans(),
+            'unread_count'               => $contact->contador_sin_leer,
+            'ultimo_lector_id'           => null,
+            'tags'                       => $contact->tags->map(fn($t) => [
                 'id'        => $t->id,
                 'nombre'    => $t->nombre,
                 'color_hex' => $t->color_hex,
             ]),
         ]);
-
     }
 }

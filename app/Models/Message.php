@@ -17,6 +17,8 @@ class Message extends Model
         'texto_cuerpo',
     ];
 
+    protected $touches = ['conversation'];
+
     public function conversation()
     {
         return $this->belongsTo(Conversation::class);

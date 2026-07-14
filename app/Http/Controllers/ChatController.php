@@ -8,6 +8,8 @@ use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 use App\Models\Tag;   
 use Inertia\Inertia;
+use Carbon\Carbon;
+use App\Models\MessageRead;
 
 class ChatController extends Controller
 {
@@ -15,9 +17,17 @@ class ChatController extends Controller
     {
         $query = Conversation::with([
             'contact.tags',
+            'user',                        
             'messages' => function ($query) {
                 $query->latest()->limit(1);
-            }
+            },
+            'lastAgentMessage' => function ($query) {   
+                $query->where('direccion', 'outgoing')
+                    ->whereNotNull('user_id')
+                    ->latest()
+                    ->limit(1)
+                    ->with('user');
+            },
         ])
         ->where('estado', '!=', 'cerrada');
 
@@ -59,24 +69,31 @@ class ChatController extends Controller
             ->get()
             ->map(function ($conversation) {
                 $lastMessage = $conversation->messages->first();
+                $lastAgentMessage = $conversation->lastAgentMessage;
+
                 return [
-                    'id'            => $conversation->id,
-                    'contact_name'  => $conversation->contact->nombre_whatsapp 
-                                    ?? $conversation->contact->whatsapp_id,
-                    'whatsapp_id'   => $conversation->contact->whatsapp_id,
-                    'estado'        => $conversation->estado,
-                    'last_message'  => $lastMessage 
-    ? ($lastMessage->direccion === 'outgoing' ? 'Tú: ' : '') . $lastMessage->texto_cuerpo 
-    : null,
-                    'last_time'     => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
-                    'unread_count'  => $conversation->contact->contador_sin_leer,
-                    'tags'          => $conversation->contact->tags->map(function ($tag) {
-                        return [
-                            'id'        => $tag->id,
-                            'nombre'    => $tag->nombre,
-                            'color_hex' => $tag->color_hex,
-                        ];
-                    }),
+                    'id'                => $conversation->id,
+                    'contact_name'      => $conversation->contact->nombre_whatsapp
+                                            ?? $conversation->contact->whatsapp_id,
+                    'whatsapp_id'       => $conversation->contact->whatsapp_id,
+                    'estado'            => $conversation->estado,
+                    'asignado_a'        => $conversation->user ? $conversation->user->nombre : null,
+                    'ultimo_agente'     => $lastAgentMessage ? $lastAgentMessage->user->nombre : null,
+                    'ultimo_mensaje_agente_hace' => $lastAgentMessage
+                                                    ? $lastAgentMessage->created_at->diffForHumans()
+                                                    : null,
+                    'last_message'      => $lastMessage
+                                            ? $this->formatearUltimoMensaje($lastMessage)
+                                            : null,
+                    'last_time'         => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
+                    'unread_count'      => $conversation->contact->contador_sin_leer,
+                    // El color (rojo/verde/azul) lo calcula el frontend comparando esto contra el usuario logueado
+                    'ultimo_lector_id'  => $conversation->ultimo_lector_id,
+                    'tags'              => $conversation->contact->tags->map(fn($tag) => [
+                                            'id'        => $tag->id,
+                                            'nombre'    => $tag->nombre,
+                                            'color_hex' => $tag->color_hex,
+                                        ]),
                 ];
             });
 
@@ -94,6 +111,7 @@ class ChatController extends Controller
             ],
         ]);
     }
+
     //Ver los chats con sus respectivos mensajes 
     public function show($id)
     {
@@ -145,6 +163,44 @@ class ChatController extends Controller
                 'color_hex' => $tag->color_hex,
             ];
         });
+
+        // 1. Registrar que este usuario leyó la conversación
+        MessageRead::updateOrCreate(
+            [
+                'conversation_id' => $conversation->id,
+                'user_id'         => auth()->id(),
+            ],
+            [
+                'read_at' => now(),
+            ]
+        );
+
+        $contact = $conversation->contact;
+        $contact->update(['contador_sin_leer' => 0]);
+        $conversation->update(['ultimo_lector_id' => auth()->id()]);
+
+        // 2. Avisar en tiempo real a todos los que estén mirando la lista de conversaciones
+        $lastMessage = $conversation->messages()->latest()->first();
+        $lastAgentMessage = $conversation->lastAgentMessage;
+
+        \App\Events\ConversationUpdated::dispatch([
+            'id'                         => $conversation->id,
+            'contact_name'               => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+            'whatsapp_id'                => $contact->whatsapp_id,
+            'estado'                     => $conversation->estado,
+            'asignado_a'                 => $conversation->user ? $conversation->user->nombre : null,
+            'ultimo_agente'              => $lastAgentMessage ? $lastAgentMessage->user->nombre : null,
+            'ultimo_mensaje_agente_hace' => $lastAgentMessage ? $lastAgentMessage->created_at->diffForHumans() : null,
+            'last_message'               => $lastMessage ? $this->formatearUltimoMensaje($lastMessage) : null,
+            'last_time'                  => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
+            'unread_count'               => 0,
+            'ultimo_lector_id'           => auth()->id(),
+            'tags'                       => $contact->tags->map(fn($t) => [
+                'id'        => $t->id,
+                'nombre'    => $t->nombre,
+                'color_hex' => $t->color_hex,
+            ]),
+        ]);
 
         return Inertia::render('Chat/Show', [
             'conversation' => [
@@ -295,7 +351,18 @@ class ChatController extends Controller
             ]);
         }
 
-        // 3. Cargar relaciones y preparar el array para el broadcast
+        if (!$conversation->user_id) {
+            $conversation->update(['user_id' => auth()->id()]);
+        }
+
+        if ($conversation->estado === 'bot') {
+            $conversation->update(['estado' => 'pendiente']);
+        }
+
+        // Quien envía un mensaje, por definición, acaba de "leer" la conversación
+        $conversation->update(['ultimo_lector_id' => auth()->id()]);
+        $conversation->refresh();
+
         $message->load('attachments', 'location');
 
         $messageData = [
@@ -313,17 +380,26 @@ class ChatController extends Controller
             'location'         => $message->location ? $message->location->toArray() : null,
         ];
 
-        // 4. Emitir el evento MessageSent UNA SOLA VEZ con todos los datos
+        // 3. Emitir el evento MessageSent UNA SOLA VEZ con todos los datos
         \App\Events\MessageSent::dispatch($messageData);
-        // Emitir evento para actualizar la lista de chats
+
+        // 4. Emitir evento para actualizar la lista de conversaciones en tiempo real
+        $lastMessage = $conversation->messages()->latest()->first();
+        $lastAgentMessage = $conversation->lastAgentMessage()->first();
+
         \App\Events\ConversationUpdated::dispatch([
-            'id'            => $conversation->id,
-            'contact_name'  => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'last_message'  => 'Tú: ' . ($request->message ?? 'Archivo enviado'),
-            'last_time'     => now()->diffForHumans(),
-            'unread_count'  => 0,
-            'estado'        => $conversation->estado,
-            'tags'          => $contact->tags->map(fn($t) => [
+            'id'                        => $conversation->id,
+            'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+            'whatsapp_id'               => $contact->whatsapp_id,
+            'estado'                    => $conversation->estado,
+            'asignado_a'                => $conversation->user ? $conversation->user->nombre : null,
+            'ultimo_agente'             => $lastAgentMessage ? $lastAgentMessage->user->nombre : null,
+            'ultimo_mensaje_agente_hace'=> $lastAgentMessage ? $lastAgentMessage->created_at->diffForHumans() : null,
+            'last_message'              => $lastMessage ? $this->formatearUltimoMensaje($lastMessage) : null,
+            'last_time'                 => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
+            'unread_count'              => $contact->contador_sin_leer,
+            'ultimo_lector_id'          => auth()->id(),
+            'tags'                      => $contact->tags->map(fn($t) => [
                 'id'        => $t->id,
                 'nombre'    => $t->nombre,
                 'color_hex' => $t->color_hex,
@@ -333,5 +409,17 @@ class ChatController extends Controller
         \Log::info('ChatController@send finalizado', ['result' => $result]);
 
         return redirect()->route('chat.show', $id);
+    }
+
+    private function formatearUltimoMensaje($message): string
+    {
+        $texto = $message->texto_cuerpo ?? 'Archivo enviado';
+
+        if ($message->direccion === 'outgoing') {
+            $nombre = $message->user->nombre ?? 'Tú';
+            return $nombre . ': ' . $texto;
+        }
+
+        return 'Cliente: ' . $texto;
     }
 }

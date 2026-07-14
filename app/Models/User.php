@@ -11,15 +11,15 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     protected $fillable = [
-        'rol_id',
+        'name',
         'nombre',
         'apellido',
         'email',
         'password',
-        'esta_en_linea',
-        'ultima_conexion',
-        'ultima_actividad',
+        'rol_id',
         'activo',
+        'ultima_conexion',
+        'esta_en_linea',
     ];
 
     protected $hidden = [

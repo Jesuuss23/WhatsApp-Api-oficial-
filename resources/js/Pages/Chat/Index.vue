@@ -1,10 +1,19 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { ref, watch, reactive } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { ref, watch, reactive, computed } from 'vue';
 import echo from '@/echo';
 import { onMounted } from 'vue';
 
+const page = usePage();
+const myUserId = computed(() => page.props.auth.user.id);
+
+function colorFor(conv) {
+    if (!conv.ultimo_lector_id) {
+        return conv.unread_count > 0 ? 'red' : null;
+    }
+    return conv.ultimo_lector_id === myUserId.value ? 'green' : 'blue';
+}
 const props = defineProps({
     conversations: Array,
     allTags: Array,
@@ -79,8 +88,8 @@ function clearFilter() {
 
 onMounted(() => {
     echo.channel('conversations')
-        .listen('conversation.updated', (data) => {
-            const conv = data.conversation;
+        .listen('.conversation.updated', (data) => {
+            const conv = data.conversation ?? data;
             const index = props.conversations.findIndex(c => c.id === conv.id);
             if (index !== -1) {
                 Object.assign(props.conversations[index], conv);
@@ -182,38 +191,48 @@ onMounted(() => {
                                         {{ conv.contact_name.charAt(0).toUpperCase() }}
                                     </div>
                                 </div>
+                                <!-- Dentro del <li> de cada conversación -->
                                 <div class="flex-1 min-w-0">
                                     <div class="flex justify-between">
                                         <div class="flex items-center space-x-2 min-w-0">
                                             <p class="text-sm font-medium text-gray-900 truncate">{{ conv.contact_name }}</p>
                                             <div class="flex space-x-1 flex-shrink-0">
-                                                <span v-for="(tag, index) in conv.tags.slice(0, 2)" :key="tag.id"
-                                                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium text-white truncate max-w-[80px]"
-                                                      :style="{ backgroundColor: tag.color_hex }">
-                                                    {{ tag.nombre }}
-                                                </span>
-                                                <span v-if="conv.tags.length > 2"
-                                                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600">
-                                                    +{{ conv.tags.length - 2 }}
-                                                </span>
+                                                <!-- tags... -->
                                             </div>
                                         </div>
                                         <p class="text-xs text-gray-500 flex-shrink-0 ml-2">{{ conv.last_time }}</p>
                                     </div>
                                     <p class="text-sm text-gray-500 truncate">{{ conv.last_message || 'Sin mensajes' }}</p>
-                                    <div class="flex items-center mt-1">
+                                    <div class="flex items-center mt-1 text-xs text-gray-600 space-x-2">
+                                        <!-- Badge de estado (bot/humano) -->
                                         <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full"
-                                              :class="{
-                                                  'bg-green-100 text-green-800': conv.estado === 'en_atencion',
-                                                  'bg-yellow-100 text-yellow-800': conv.estado === 'pendiente',
-                                                  'bg-blue-100 text-blue-800': conv.estado === 'bot'
-                                              }">
-                                            {{ conv.estado }}
+                                            :class="{
+                                                'bg-green-100 text-green-800': conv.estado === 'en_atencion',
+                                                'bg-yellow-100 text-yellow-800': conv.estado === 'pendiente',
+                                                'bg-blue-100 text-blue-800': conv.estado === 'bot'
+                                            }">
+                                            {{ conv.estado === 'bot' ? 'Bot' : 'Humano' }}
                                         </span>
-                                        <span v-if="conv.unread_count > 0"
-                                              class="ml-2 bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                                            {{ conv.unread_count }}
+                                        <!-- Atendido por -->
+                                        <span v-if="conv.asignado_a">
+                                            · Atendido por: {{ conv.asignado_a }}
                                         </span>
+                                        <span v-else>
+                                            · Sin asignar
+                                        </span>
+                                        <!-- Último mensaje del asesor hace... -->
+                                        <span v-if="conv.ultimo_agente">
+                                            · Últ. resp: {{ conv.ultimo_agente }} ({{ conv.ultimo_mensaje_agente_hace }})
+                                        </span>
+                                        <!-- Contador de no leídos -->
+                                    <span v-if="colorFor(conv)"
+                                        :class="[
+                                            'ml-auto text-white text-xs font-bold px-2 py-0.5 rounded-full',
+                                            colorFor(conv) === 'red' ? 'bg-red-500' : colorFor(conv) === 'green' ? 'bg-green-500' : 'bg-blue-500'
+                                        ]">
+                                        <template v-if="colorFor(conv) === 'red'">{{ conv.unread_count }}</template>
+                                        <template v-else>✓</template>
+                                    </span>
                                     </div>
                                 </div>
                             </li>
