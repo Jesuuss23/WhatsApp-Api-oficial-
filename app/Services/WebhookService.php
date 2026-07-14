@@ -129,10 +129,24 @@ class WebhookService
                 Log::info("Tipo de mensaje no soportado aún: {$type}");
                 break;
         }
-if (isset($savedMessage) && !in_array($type, ['image', 'audio', 'video', 'document', 'sticker'])) {
-    event(new \App\Events\MessageReceived($savedMessage->toArray()));
-}
+        if (isset($savedMessage) && !in_array($type, ['image', 'audio', 'video', 'document', 'sticker'])) {
+            event(new \App\Events\MessageReceived($savedMessage->toArray()));
+            }
+            $contact->touch();
+        // Emitir evento para actualizar la lista de chats
+        \App\Events\ConversationUpdated::dispatch([
+            'id'            => $conversation->id,
+            'contact_name'  => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+            'last_message'  => $savedMessage->texto_cuerpo ?? '',
+            'last_time'     => $savedMessage->created_at->diffForHumans(),
+            'unread_count'  => $contact->contador_sin_leer,
+            'estado'        => $conversation->estado,
+            'tags'          => $contact->tags->map(fn($t) => [
+                'id'        => $t->id,
+                'nombre'    => $t->nombre,
+                'color_hex' => $t->color_hex,
+            ]),
+        ]);
 
-        $contact->touch();
     }
 }

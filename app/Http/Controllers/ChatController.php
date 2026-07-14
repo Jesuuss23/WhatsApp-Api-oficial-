@@ -21,6 +21,24 @@ class ChatController extends Controller
         ])
         ->where('estado', '!=', 'cerrada');
 
+        // Filtro por estado (bot / humano)
+        if ($request->filled('estado')) {
+            if ($request->estado === 'humano') {
+                $query->whereIn('estado', ['en_atencion', 'pendiente']);
+            } elseif ($request->estado === 'bot') {
+                $query->where('estado', 'bot');
+            }
+        }
+
+        // Filtro por asignación
+        if ($request->filled('asignado_a')) {
+            if ($request->asignado_a === 'mi') {
+                $query->where('user_id', auth()->id());
+            } elseif ($request->asignado_a === 'sin_asignar') {
+                $query->whereNull('user_id');
+            }
+        }
+
         // Filtrar por etiqueta
         if ($request->has('tag_id') && $request->tag_id) {
             $query->whereHas('contact.tags', function ($q) use ($request) {
@@ -47,7 +65,9 @@ class ChatController extends Controller
                                     ?? $conversation->contact->whatsapp_id,
                     'whatsapp_id'   => $conversation->contact->whatsapp_id,
                     'estado'        => $conversation->estado,
-                    'last_message'  => $lastMessage ? $lastMessage->texto_cuerpo : null,
+                    'last_message'  => $lastMessage 
+    ? ($lastMessage->direccion === 'outgoing' ? 'Tú: ' : '') . $lastMessage->texto_cuerpo 
+    : null,
                     'last_time'     => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
                     'unread_count'  => $conversation->contact->contador_sin_leer,
                     'tags'          => $conversation->contact->tags->map(function ($tag) {
@@ -69,6 +89,8 @@ class ChatController extends Controller
             'filters'       => [
                 'tag_id' => $request->tag_id ?? null,
                 'search' => $request->search ?? '',
+                'estado'     => $request->estado ?? null,
+                'asignado_a' => $request->asignado_a ?? null,
             ],
         ]);
     }
@@ -293,6 +315,20 @@ class ChatController extends Controller
 
         // 4. Emitir el evento MessageSent UNA SOLA VEZ con todos los datos
         \App\Events\MessageSent::dispatch($messageData);
+        // Emitir evento para actualizar la lista de chats
+        \App\Events\ConversationUpdated::dispatch([
+            'id'            => $conversation->id,
+            'contact_name'  => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+            'last_message'  => 'Tú: ' . ($request->message ?? 'Archivo enviado'),
+            'last_time'     => now()->diffForHumans(),
+            'unread_count'  => 0,
+            'estado'        => $conversation->estado,
+            'tags'          => $contact->tags->map(fn($t) => [
+                'id'        => $t->id,
+                'nombre'    => $t->nombre,
+                'color_hex' => $t->color_hex,
+            ]),
+        ]);
 
         \Log::info('ChatController@send finalizado', ['result' => $result]);
 

@@ -1,7 +1,9 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { ref, watch, reactive } from 'vue';
+import echo from '@/echo';
+import { onMounted } from 'vue';
 
 const props = defineProps({
     conversations: Array,
@@ -9,22 +11,41 @@ const props = defineProps({
     filters: Object,
 });
 
+const filtros = reactive({
+    tag_id: props.filters.tag_id || null,
+    search: props.filters.search || '',
+    estado: props.filters.estado || null,
+    asignado_a: props.filters.asignado_a || null,
+});
+
 const search = ref(props.filters.search || '');
 const activeTagId = ref(props.filters.tag_id || null);
-
 let searchTimeout = null;
+
+function setFilter(key, value) {
+    filtros[key] = value;
+    router.get(route('chat.index'), {
+        search: filtros.search || null,
+        tag_id: filtros.tag_id || null,
+        estado: filtros.estado || null,
+        asignado_a: filtros.asignado_a || null,
+    }, {
+        preserveState: true,
+        replace: true,
+    });
+}
 
 // Búsqueda con debounce (espera 300ms después de dejar de escribir)
 function doSearch() {
+    filtros.search = search.value;
     clearTimeout(searchTimeout);
     searchTimeout = setTimeout(() => {
         router.get(route('chat.index'), {
-            search: search.value || null,
-            tag_id: activeTagId.value || null,
-        }, {
-            preserveState: true,
-            replace: true,
-        });
+            search: filtros.search || null,
+            tag_id: filtros.tag_id || null,
+            estado: filtros.estado || null,
+            asignado_a: filtros.asignado_a || null,
+        }, { preserveState: true, replace: true });
     }, 300);
 }
 
@@ -55,6 +76,22 @@ function clearFilter() {
         replace: true,
     });
 }
+
+onMounted(() => {
+    echo.channel('conversations')
+        .listen('conversation.updated', (data) => {
+            const conv = data.conversation;
+            const index = props.conversations.findIndex(c => c.id === conv.id);
+            if (index !== -1) {
+                Object.assign(props.conversations[index], conv);
+                const item = props.conversations.splice(index, 1)[0];
+                props.conversations.unshift(item);
+            } else {
+                props.conversations.unshift(conv);
+            }
+        });
+});
+
 </script>
 
 <template>
@@ -76,6 +113,36 @@ function clearFilter() {
                                type="text"
                                placeholder="Buscar por nombre o número..."
                                class="w-full border rounded-full px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm" />
+                    </div>
+                    <!-- Filtros rápidos de estado y asignación -->
+                    <div class="px-4 py-2 border-b flex flex-wrap gap-2">
+                        <button @click="setFilter('estado', null)" 
+                                :class="['px-3 py-1 rounded-full text-sm', !filtros.estado ? 'bg-blue-500 text-white' : 'bg-gray-200']">
+                            Todos
+                        </button>
+                        <button @click="setFilter('estado', 'bot')"
+                                :class="['px-3 py-1 rounded-full text-sm', filtros.estado === 'bot' ? 'bg-blue-500 text-white' : 'bg-gray-200']">
+                            🤖 Bot
+                        </button>
+                        <button @click="setFilter('estado', 'humano')"
+                                :class="['px-3 py-1 rounded-full text-sm', filtros.estado === 'humano' ? 'bg-blue-500 text-white' : 'bg-gray-200']">
+                            👤 Humano
+                        </button>
+                        
+                        <span class="border-r mx-2"></span>
+                        
+                        <button @click="setFilter('asignado_a', null)"
+                                :class="['px-3 py-1 rounded-full text-sm', !filtros.asignado_a ? 'bg-blue-500 text-white' : 'bg-gray-200']">
+                            Todos
+                        </button>
+                        <button @click="setFilter('asignado_a', 'mi')"
+                                :class="['px-3 py-1 rounded-full text-sm', filtros.asignado_a === 'mi' ? 'bg-blue-500 text-white' : 'bg-gray-200']">
+                            Mis Chats
+                        </button>
+                        <button @click="setFilter('asignado_a', 'sin_asignar')"
+                                :class="['px-3 py-1 rounded-full text-sm', filtros.asignado_a === 'sin_asignar' ? 'bg-blue-500 text-white' : 'bg-gray-200']">
+                            Sin asignar
+                        </button>
                     </div>
 
                     <!-- Filtro de etiquetas -->

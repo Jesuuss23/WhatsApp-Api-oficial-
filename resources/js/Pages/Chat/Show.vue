@@ -403,7 +403,7 @@ onMounted(() => {
 <template>
     <Head :title="conversation.contact_name" />
     <AuthenticatedLayout>
-        <div class="flex flex-col h-[calc(100vh-4rem)] max-w-4xl mx-auto">
+        <div class="fixed inset-x-0 bottom-0 top-16 md:relative md:top-0 md:h-[calc(100dvh-4rem)] flex flex-col max-w-4xl mx-auto overflow-hidden overflow-x-hidden">
             
             <!-- Encabezado -->
             <div class="bg-white border-b p-4 flex items-center justify-between">
@@ -424,7 +424,7 @@ onMounted(() => {
             </div>
 
             <!-- Mensajes -->
-            <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-100">
+            <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-100 min-h-0">
                 <div v-for="msg in messages" :key="msg.id"
                      :class="['flex', msg.from === 'agent' ? 'justify-end' : 'justify-start']">
                     <div :class="['max-w-[70%] rounded-lg px-4 py-2 text-sm', msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow']">
@@ -498,7 +498,7 @@ onMounted(() => {
             </div>
 
             <!-- Barra de envío -->
-            <div class="bg-white border-t p-4">
+            <div class="bg-white border-t px-4 pt-3 pb-6 sm:pb-4 shrink-0">
                 <form @submit.prevent="sendMessage" class="flex items-center space-x-2">
                     <!-- Botón multimedia -->
                     <button type="button" @click="openMediaModal"
@@ -506,7 +506,7 @@ onMounted(() => {
                     
                     <!-- Campo de texto -->
                     <input v-model="form.message" type="text" placeholder="Escribe un mensaje..."
-                           class="flex-1 border rounded-full px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm" />
+                           class="flex-1 min-w-0 border rounded-full px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm" />
                     
                     <!-- Botón grabar audio -->
                     <template v-if="!isRecording">
