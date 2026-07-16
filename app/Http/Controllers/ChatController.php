@@ -610,4 +610,111 @@ class ChatController extends Controller
 
         return response()->json(['success' => true]);
     }
+    public function sendQuickReply(Request $request, $conversationId)
+    {
+        $conversation = Conversation::findOrFail($conversationId);
+        $contact = $conversation->contact;
+
+        $quickReply = \App\Models\QuickReply::with('archivo')->findOrFail($request->quick_reply_id);
+        $whatsappService = new WhatsAppService();
+
+        $tipo = $quickReply->tipo;
+        $texto = $quickReply->mensaje;
+        $result = null;
+        $path = null;
+        $mimeType = null;
+
+        if ($tipo === 'texto') {
+            $result = $whatsappService->sendText($contact->whatsapp_id, $texto);
+        } elseif (in_array($tipo, ['imagen', 'documento'])) {
+            $archivo = $quickReply->archivo;
+            if (!$archivo) {
+                return response()->json(['error' => 'Archivo no encontrado para este comando'], 400);
+            }
+            $fileUrl = asset('storage/' . $archivo->ruta_archivo);
+            $caption = $texto ?: null;
+
+            if ($tipo === 'imagen') {
+                $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $caption);
+            } else {
+                $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl, $archivo->nombre_original, $caption);
+            }
+
+            // Guardar archivo en message_attachments para que aparezca en el chat (opcional, porque el archivo ya está en archivos_comandos)
+            $path = $archivo->ruta_archivo;
+            $mimeType = $archivo->mime_type;
+        }
+
+        $metaMessageId = $result['messages'][0]['id'] ?? null;
+
+        $message = Message::create([
+            'conversation_id' => $conversationId,
+            'contact_id'      => $contact->id,
+            'user_id'         => auth()->id(),
+            'meta_message_id' => $metaMessageId,
+            'direccion'       => 'outgoing',
+            'tipo'            => $tipo === 'texto' ? 'text' : ($tipo === 'imagen' ? 'image' : 'document'),
+            'estado'          => 'sent',
+            'texto_cuerpo'    => $texto,
+        ]);
+
+        if ($path) {
+            \App\Models\MessageAttachment::create([
+                'message_id'    => $message->id,
+                'meta_media_id' => $metaMessageId,
+                'ruta_archivo'  => $path,
+                'nombre_original' => $archivo->nombre_original ?? null,
+                'mime_type'     => $mimeType,
+                'tamano_bytes'  => $archivo->tamano_bytes ?? null,
+            ]);
+        }
+
+        // Emitir eventos en tiempo real
+        $message->load('attachments', 'location');
+        $attachmentData = null;
+        if ($message->attachments->first()) {
+            $att = $message->attachments->first();
+            $attachmentData = [
+                'url'       => asset('storage/' . $att->ruta_archivo),
+                'mime_type' => $att->mime_type,
+                'ruta'      => $att->ruta_archivo,
+                'filename'  => $att->nombre_original ?? basename($att->ruta_archivo),
+            ];
+        }
+
+        $messageData = [
+            'id'               => $message->id,
+            'conversation_id'  => $message->conversation_id,
+            'texto_cuerpo'     => $message->texto_cuerpo,
+            'tipo'             => $message->tipo,
+            'direccion'        => $message->direccion,
+            'created_at'       => $message->created_at,
+            'attachment'       => $attachmentData,
+            'location'         => $message->location ? $message->location->toArray() : null,
+        ];
+        \App\Events\MessageSent::dispatch($messageData);
+
+        // Actualizar lista de chats
+        $conversation->touch();
+        \App\Events\ConversationUpdated::dispatch([
+            'id'                        => $conversation->id,
+            'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+            'whatsapp_id'               => $contact->whatsapp_id,
+            'estado'                    => $conversation->estado,
+            'asignado_a'                => $conversation->user ? $conversation->user->nombre : null,
+            'ultimo_agente'             => auth()->user()->nombre,
+            'ultimo_mensaje_agente_hace'=> 'ahora',
+            'last_message'              => 'Tú: ' . ($texto ?? 'Archivo'),
+            'last_time'                 => now()->diffForHumans(),
+            'unread_count'              => $contact->contador_sin_leer,
+            'ultimo_lector_id'          => auth()->id(),
+            'tags'                      => $contact->tags->map(fn($t) => [
+                'id'        => $t->id,
+                'nombre'    => $t->nombre,
+                'color_hex' => $t->color_hex,
+            ]),
+        ]);
+
+        return response()->json(['success' => true]);
+    }
 }

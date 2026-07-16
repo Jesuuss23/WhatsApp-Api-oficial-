@@ -4,6 +4,7 @@ import { Head, useForm, Link, router } from '@inertiajs/vue3';
 import { ref, watch, nextTick, onMounted } from 'vue';
 import LinkPreview from '@/Components/LinkPreview.vue';
 import echo from '@/echo';
+import CommandPopup from '@/Components/CommandPopup.vue';
 const facingMode = ref('user');
 const favoritedStickers = ref([]);
 const floatingDate = ref('');
@@ -16,6 +17,7 @@ const forwardMessage = ref(null);
 const forwardSearch = ref('');
 const forwardResults = ref([]);
 const selectedContacts = ref([]);
+const isSendingCommand = ref(false);
 const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 async function openForwardModal(message) {
     forwardMessage.value = message;
@@ -745,8 +747,11 @@ function formatFileSize(bytes) {
     return (bytes / Math.pow(1024, i)).toFixed(1) + ' ' + sizes[i];
 }
 function handleEnter(event) {
-    if (isTouchDevice) {
+    if (form.message.startsWith('/')) {
         return;
+    }
+    if (isTouchDevice) {
+        return; 
     }
     event.preventDefault();
     sendMessage();
@@ -924,6 +929,14 @@ function handleEnter(event) {
                     </div>
                     <button @click="cancelReply" class="text-gray-500 hover:text-red-500 text-lg leading-none ml-2">&times;</button>
                 </div>
+                <div class="relative w-full">
+                <CommandPopup
+                    v-if="form.message.startsWith('/')"
+                    :searchText="form.message"
+                    :conversationId="conversation.id"
+                    @close="form.message = ''; showCommands = false"
+                    @sending="(val) => isSendingCommand = val"
+                />
                 <form @submit.prevent="sendMessage" class="flex items-center space-x-2">
                     <!-- Botón multimedia -->
                     <button type="button" @click="openMediaModal"
@@ -961,6 +974,7 @@ function handleEnter(event) {
                     <button type="submit" :disabled="form.processing"
                             class="bg-blue-500 text-white px-6 py-2 rounded-full hover:bg-blue-600 disabled:opacity-50 text-sm">Enviar</button>
                 </form>
+            </div>
             </div>
         </div>
 
