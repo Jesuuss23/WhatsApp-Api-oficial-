@@ -16,7 +16,7 @@ const forwardMessage = ref(null);
 const forwardSearch = ref('');
 const forwardResults = ref([]);
 const selectedContacts = ref([]);
-
+const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 async function openForwardModal(message) {
     forwardMessage.value = message;
     forwardSearch.value = '';
@@ -92,9 +92,11 @@ const chatContainer = ref(null);
 // Auto-scroll
 watch(() => props.messages.length, () => {
     nextTick(() => {
-        if (chatContainer.value) {
-            chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
-        }
+        requestAnimationFrame(() => {
+            if (chatContainer.value) {
+                chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
+            }
+        });
     });
 });
 
@@ -137,7 +139,13 @@ const videoRef = ref(null);
 const canvasRef = ref(null);
 const stream = ref(null);
 const cameraActive = ref(false);
-
+const cameraMode = ref('photo');
+// Grabación de video
+const isRecordingVideo = ref(false);
+const videoMediaRecorder = ref(null);
+const videoChunks = ref([]);
+const videoRecordingTime = ref(0);
+let videoRecordingInterval = null;
 function openMediaModal() {
     showMediaModal.value = true;
     mediaTab.value = 'upload';
@@ -253,7 +261,8 @@ async function openCamera() {
     }
     try {
         stream.value = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: facingMode.value }
+            video: { facingMode: facingMode.value },
+            audio: true   
         });
         if (videoRef.value) {
             videoRef.value.srcObject = stream.value;
@@ -297,7 +306,66 @@ function takePhoto() {
         closeMediaModal();
     }, 'image/jpeg');
 }
+async function startVideoRecording() {
+    if (!stream.value) {
+        await openCamera();
+    }
+    videoChunks.value = [];
+    videoRecordingTime.value = 0;
+    isRecordingVideo.value = true;
 
+    const options = { mimeType: 'video/webm;codecs=vp9' };
+    if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+        options.mimeType = 'video/webm;codecs=vp8';
+    }
+    if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+        options.mimeType = 'video/webm';
+    }
+
+    try {
+        videoMediaRecorder.value = new MediaRecorder(stream.value, options);
+    } catch (e) {
+        alert('No se puede grabar video en este dispositivo.');
+        isRecordingVideo.value = false;
+        return;
+    }
+
+    videoMediaRecorder.value.ondataavailable = (e) => {
+        if (e.data.size > 0) videoChunks.value.push(e.data);
+    };
+
+    videoMediaRecorder.value.onstop = () => {
+        clearInterval(videoRecordingInterval);
+        isRecordingVideo.value = false;
+
+        const blob = new Blob(videoChunks.value, { type: videoMediaRecorder.value.mimeType || 'video/webm' });
+        const file = new File([blob], 'video.webm', { type: blob.type });
+
+        // Abrir vista previa con el video y campo de leyenda
+        mediaPreview.value = {
+            show: true,
+            file: file,
+            url: null,
+            tipo: 'video',
+            caption: '',
+        };
+
+        // Detener la cámara y cerrar el modal multimedia (opcional)
+        stopCamera();
+        closeMediaModal();
+    };
+
+    videoMediaRecorder.value.start();
+    videoRecordingInterval = setInterval(() => {
+        videoRecordingTime.value++;
+    }, 1000);
+}
+
+function stopVideoRecording() {
+    if (videoMediaRecorder.value && videoMediaRecorder.value.state === 'recording') {
+        videoMediaRecorder.value.stop();
+    }
+}
 // Grabadora de audio
 const isRecording = ref(false);
 const isPaused = ref(false);
@@ -676,6 +744,13 @@ function formatFileSize(bytes) {
     const i = Math.floor(Math.log(bytes) / Math.log(1024));
     return (bytes / Math.pow(1024, i)).toFixed(1) + ' ' + sizes[i];
 }
+function handleEnter(event) {
+    if (isTouchDevice) {
+        return;
+    }
+    event.preventDefault();
+    sendMessage();
+}
 </script>
 
 <template>
@@ -753,7 +828,7 @@ function formatFileSize(bytes) {
                                 {{ msg.reply_to.body }}
                             </p>
                         </div>
-                        <p v-if="msg.body" class="whitespace-pre-wrap break-words">
+                        <p v-if="msg.body" style="white-space: pre-wrap; word-break: break-word;">
                             <template v-for="(part, i) in parseMessage(msg.body)" :key="i">
                                 <a v-if="part.isUrl" :href="part.text" target="_blank" rel="noopener noreferrer"
                                    class="underline" :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">{{ part.text }}</a>
@@ -858,7 +933,7 @@ function formatFileSize(bytes) {
                     <textarea
                         v-model="form.message"
                         ref="textareaRef"
-                        @keydown.enter.exact.prevent="sendMessage"
+                        @keydown.enter.exact="handleEnter"
                         @input="autoResize"
                         placeholder="Escribe un mensaje..."
                         rows="1"
@@ -919,27 +994,57 @@ function formatFileSize(bytes) {
                 </div>
 
                 <div v-if="mediaTab === 'camera'" class="text-center">
+                    <!-- Selector Foto/Video -->
+                    <div class="flex justify-center gap-2 mb-3">
+                        <button @click="cameraMode = 'photo'"
+                                :class="cameraMode === 'photo' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700'"
+                                class="px-4 py-1 rounded-full text-sm font-medium transition">
+                            📷 Foto
+                        </button>
+                        <button @click="cameraMode = 'video'"
+                                :class="cameraMode === 'video' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700'"
+                                class="px-4 py-1 rounded-full text-sm font-medium transition">
+                            🎬 Video
+                        </button>
+                    </div>
 
-                    <video
-                        ref="videoRef"
-                        autoplay
-                        playsinline
-                        muted
-                        class="w-full rounded-lg">
-                    </video>
-
+                    <!-- Visor de la cámara (común para foto y video) -->
+                    <video ref="videoRef" autoplay playsinline muted
+                        class="w-full rounded-lg bg-black"></video>
                     <canvas ref="canvasRef" class="hidden"></canvas>
 
-                    <div class="flex justify-center gap-2 mt-2">
-                        <button @click="toggleCamera">
+                    <!-- Controles de foto -->
+                    <div v-if="cameraMode === 'photo'" class="flex justify-center gap-2 mt-3">
+                        <button @click="toggleCamera"
+                                class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-full text-sm">
                             🔄 Voltear
                         </button>
-
-                        <button @click="takePhoto">
+                        <button @click="takePhoto"
+                                class="bg-blue-500 text-white px-4 py-2 rounded-full text-sm">
                             📷 Tomar foto
                         </button>
                     </div>
 
+                    <!-- Controles de video -->
+                    <div v-if="cameraMode === 'video'" class="mt-3">
+                        <div v-if="!isRecordingVideo" class="flex justify-center gap-2">
+                            <button @click="toggleCamera"
+                                    class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-full text-sm">
+                                🔄 Voltear
+                            </button>
+                            <button @click="startVideoRecording"
+                                    class="bg-red-500 text-white px-6 py-2 rounded-full text-sm font-bold animate-pulse">
+                                ⏺️ Grabar
+                            </button>
+                        </div>
+                        <div v-else class="flex items-center justify-center gap-3">
+                            <span class="text-red-500 font-mono text-lg">{{ formatTime(videoRecordingTime) }}</span>
+                            <button @click="stopVideoRecording"
+                                    class="bg-gray-800 text-white px-6 py-2 rounded-full text-sm font-bold">
+                                ⏹️ Detener
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <div v-if="mediaTab === 'gallery'">
@@ -1047,6 +1152,9 @@ function formatFileSize(bytes) {
             <img v-if="mediaPreview.tipo === 'image'"
                 :src="getFilePreviewUrl(mediaPreview.file)"
                 class="max-h-full max-w-full object-contain rounded" />
+            <video v-else-if="mediaPreview.tipo === 'video'"
+                :src="getFilePreviewUrl(mediaPreview.file)" controls
+                class="max-h-full max-w-full rounded"></video>
             <div v-else class="text-center">
                 <span class="text-6xl">{{ getFileIcon(mediaPreview.file.name) }}</span>
                 <p class="mt-2 text-sm font-medium text-gray-700 truncate max-w-[200px]">{{ mediaPreview.file.name }}</p>
@@ -1060,7 +1168,7 @@ function formatFileSize(bytes) {
         </template>
         <!-- Video desde galería -->
         <template v-else-if="mediaPreview.url && mediaPreview.tipo === 'video'">
-            <video :src="mediaPreview.url" controls
+            <video :src="getFilePreviewUrl(mediaPreview.file)" controls
                 class="max-h-full max-w-full rounded"></video>
         </template>
         <!-- Documento u otro desde galería -->

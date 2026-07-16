@@ -288,6 +288,32 @@ class ChatController extends Controller
                     $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $request->message);
                     break;
                 case 'video':
+                    $extension = $request->file('file')->getClientOriginalExtension();
+                    if ($extension !== 'mp4' || str_contains($mimeType, 'webm')) {
+                        $originalFullPath = Storage::disk('public')->path($path);
+                        $convertedPath = str_replace(['.webm', '.mkv', '.avi', '.mov'], '.mp4', $path);
+                        $convertedFullPath = Storage::disk('public')->path($convertedPath);
+
+                        \Log::info('Convirtiendo video a MP4 con FFmpeg', [
+                            'original' => $originalFullPath,
+                            'destino'  => $convertedFullPath,
+                        ]);
+                        $cmd = "ffmpeg -i " . escapeshellarg($originalFullPath)
+                            . " -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 128k " . escapeshellarg($convertedFullPath) . " 2>&1";
+                        exec($cmd, $output, $returnCode);
+
+                        \Log::info('Resultado FFmpeg video', ['code' => $returnCode, 'output' => $output]);
+
+                        if ($returnCode === 0 && file_exists($convertedFullPath)) {
+                            $fileUrl = asset('storage/' . $convertedPath);
+                            $path = $convertedPath;
+                            $mimeType = 'video/mp4';
+                            unlink($originalFullPath); 
+                            \Log::info('Video convertido a MP4 exitosamente');
+                        } else {
+                            \Log::error('FFmpeg falló en la conversión de video');
+                        }
+                    }
                     $result = $whatsappService->sendVideo($contact->whatsapp_id, $fileUrl, $request->message);
                     break;
                 case 'audio':
