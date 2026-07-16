@@ -119,11 +119,20 @@ class ChatController extends Controller
             'messages.attachments',
             'messages.location',
             'messages.replyTo',
+            'messages.quickReply.archivo',
         ])->findOrFail($id);
 
         $messages = $conversation->messages->map(function ($message) {
 
             $attachment = $message->attachments->first();
+            if (!$attachment && $message->quickReply && $message->quickReply->archivo) {
+                $archivo = $message->quickReply->archivo;
+                $attachment = (object) [
+                    'ruta_archivo' => $archivo->ruta_archivo,
+                    'mime_type'    => $archivo->mime_type,
+                    'nombre_original' => $archivo->nombre_original,
+                ];
+            }
             $urls = [];
             if ($message->texto_cuerpo) {
                 preg_match_all(
@@ -656,29 +665,19 @@ class ChatController extends Controller
             'tipo'            => $tipo === 'texto' ? 'text' : ($tipo === 'imagen' ? 'image' : 'document'),
             'estado'          => 'sent',
             'texto_cuerpo'    => $texto,
+            'quick_reply_id'  => $quickReply->id,
         ]);
-
-        if ($path) {
-            \App\Models\MessageAttachment::create([
-                'message_id'    => $message->id,
-                'meta_media_id' => $metaMessageId,
-                'ruta_archivo'  => $path,
-                'nombre_original' => $archivo->nombre_original ?? null,
-                'mime_type'     => $mimeType,
-                'tamano_bytes'  => $archivo->tamano_bytes ?? null,
-            ]);
-        }
 
         // Emitir eventos en tiempo real
         $message->load('attachments', 'location');
         $attachmentData = null;
-        if ($message->attachments->first()) {
-            $att = $message->attachments->first();
+        if ($quickReply->archivo) {
+            $archivo = $quickReply->archivo;
             $attachmentData = [
-                'url'       => asset('storage/' . $att->ruta_archivo),
-                'mime_type' => $att->mime_type,
-                'ruta'      => $att->ruta_archivo,
-                'filename'  => $att->nombre_original ?? basename($att->ruta_archivo),
+                'url'       => asset('storage/' . $archivo->ruta_archivo),
+                'mime_type' => $archivo->mime_type,
+                'ruta'      => $archivo->ruta_archivo,
+                'filename'  => $archivo->nombre_original,
             ];
         }
 
@@ -691,6 +690,7 @@ class ChatController extends Controller
             'created_at'       => $message->created_at,
             'attachment'       => $attachmentData,
             'location'         => $message->location ? $message->location->toArray() : null,
+            'attachment' => $attachmentData,
         ];
         \App\Events\MessageSent::dispatch($messageData);
 

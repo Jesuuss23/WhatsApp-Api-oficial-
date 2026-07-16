@@ -1,7 +1,9 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, router } from '@inertiajs/vue3';
-import { ref, reactive } from 'vue';
+import { ref, reactive, computed } from 'vue';
+const categoriaFiltro = ref('');
+const tipoFiltro = ref('todos');
 
 const props = defineProps({
     categorias: Array,
@@ -108,6 +110,29 @@ function deleteArchivo(id) {
         router.delete(route('admin.quick-replies.files.destroy', id));
     }
 }
+
+const comandosFiltrados = computed(() => {
+    let cmds = props.comandos;
+    
+    if (categoriaFiltro.value) {
+        cmds = cmds.filter(c => c.category_id == categoriaFiltro.value);
+    }
+    if (tipoFiltro.value !== 'todos') {
+        cmds = cmds.filter(c => c.tipo === tipoFiltro.value);
+    }
+    
+    // Agrupar por categoría
+    const grouped = {};
+    cmds.forEach(cmd => {
+        const catNombre = cmd.category ? cmd.category.nombre : 'Sin categoría';
+        if (!grouped[catNombre]) {
+            grouped[catNombre] = [];
+        }
+        grouped[catNombre].push(cmd);
+    });
+    
+    return grouped;
+});
 </script>
 
 <template>
@@ -163,26 +188,55 @@ function deleteArchivo(id) {
                         </div>
                     </div>
 
-                    <!-- CONTENIDO COMANDOS -->
-                    <div v-if="activeTab === 'comandos'" class="p-4">
-                        <div class="flex justify-between items-center mb-3">
-                            <h3 class="font-semibold text-lg">Comandos</h3>
-                            <button @click="openCreateComando" class="bg-blue-500 text-white px-4 py-2 rounded text-sm">+ Nuevo Comando</button>
-                        </div>
-                        <div class="space-y-3">
-                            <div v-for="cmd in comandos" :key="cmd.id" class="border rounded p-3 flex justify-between items-start">
-                                <div>
-                                    <p class="font-mono text-blue-700">{{ cmd.atajo }}</p>
-                                    <p class="font-medium">{{ cmd.titulo }}</p>
-                                    <p class="text-sm text-gray-600">{{ cmd.mensaje }}</p>
-                                    <p v-if="cmd.category" class="text-xs text-gray-400">Categoría: {{ cmd.category.nombre }}</p>
+            <!-- CONTENIDO COMANDOS -->
+            <div v-if="activeTab === 'comandos'" class="p-4">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-semibold text-lg">Comandos</h3>
+                    <button @click="openCreateComando" class="bg-blue-500 text-white px-4 py-2 rounded text-sm">+ Nuevo Comando</button>
+                </div>
+
+                <!-- Filtros -->
+                <div class="flex gap-4 mb-4">
+                    <select v-model="categoriaFiltro" class="border rounded px-3 py-2 text-sm">
+                        <option value="">Todas las categorías</option>
+                        <option v-for="cat in categorias" :key="cat.id" :value="cat.id">{{ cat.nombre }}</option>
+                    </select>
+                    <select v-model="tipoFiltro" class="border rounded px-3 py-2 text-sm">
+                        <option value="todos">Todos los tipos</option>
+                        <option value="texto">📝 Texto</option>
+                        <option value="imagen">🖼️ Imagen</option>
+                        <option value="documento">📄 Documento</option>
+                    </select>
+                </div>
+
+                <!-- Lista de comandos agrupados por categoría -->
+                <div v-for="(cmds, categoria) in comandosFiltrados" :key="categoria" class="mb-6">
+                    <h4 class="text-md font-semibold text-gray-700 mb-2 border-b pb-1">{{ categoria }}</h4>
+                    <div class="space-y-2">
+                        <div v-for="cmd in cmds" :key="cmd.id" class="border rounded p-3 flex justify-between items-start bg-gray-50 hover:bg-gray-100 transition">
+                            <div class="flex-1">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-mono text-blue-700">{{ cmd.atajo }}</span>
+                                    <span class="text-xs px-2 py-0.5 rounded-full bg-gray-200 text-gray-600">
+                                        {{ cmd.tipo === 'texto' ? '📝 Texto' : cmd.tipo === 'imagen' ? '🖼️ Imagen' : '📄 Documento' }}
+                                    </span>
                                 </div>
-                                <div class="flex gap-2">
-                                    <button @click="openEditComando(cmd)" class="text-blue-600">✏️</button>
-                                    <button @click="deleteComando(cmd.id)" class="text-red-600">🗑️</button>
+                                <p class="font-medium text-gray-800 mt-1">{{ cmd.titulo }}</p>
+                                <p class="text-sm text-gray-600">{{ cmd.mensaje }}</p>
+                                <div v-if="cmd.archivo" class="text-xs text-gray-500 mt-1">
+                                    📎 Archivo: {{ cmd.archivo.nombre_original }}
                                 </div>
                             </div>
+                            <div class="flex gap-2 ml-4">
+                                <button @click="openEditComando(cmd)" class="text-blue-600 hover:text-blue-800">✏️</button>
+                                <button @click="deleteComando(cmd.id)" class="text-red-600 hover:text-red-800">🗑️</button>
+                            </div>
                         </div>
+                    </div>
+                </div>
+                <div v-if="Object.keys(comandosFiltrados).length === 0" class="text-center text-gray-500 py-8">
+                    No se encontraron comandos con los filtros actuales.
+                </div>
 
                         <!-- Modal comando -->
                         <div v-if="showComandoModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">

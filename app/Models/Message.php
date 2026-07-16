@@ -16,6 +16,7 @@ class Message extends Model
         'estado',
         'texto_cuerpo',
         'reply_to_message_id',
+        'quick_reply_id'
     ];
 
     protected $touches = ['conversation'];
@@ -45,5 +46,9 @@ class Message extends Model
     public function replyTo()
     {
         return $this->belongsTo(Message::class, 'reply_to_message_id');
+    }
+    public function quickReply()
+    {
+        return $this->belongsTo(QuickReply::class);
     }
 }
