@@ -9,7 +9,7 @@ const favoritedStickers = ref([]);
 const floatingDate = ref('');
 const showFloatingDate = ref(false);
 let floatingDateTimeout = null;
-
+const textareaRef = ref(null);
 // Estado del modal de reenvío
 const showForwardModal = ref(false);
 const forwardMessage = ref(null);
@@ -48,7 +48,12 @@ function toggleContact(contact) {
         selectedContacts.value.push(contact);
     }
 }
-
+function autoResize() {
+    const el = textareaRef.value;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
 function sendForward() {
     if (selectedContacts.value.length === 0 || !forwardMessage.value) return;
 
@@ -79,6 +84,7 @@ const form = useForm({
     file: null,
     file_url: null,
     tipo: 'text',
+    reply_to: null,
 });
 
 const chatContainer = ref(null);
@@ -98,9 +104,22 @@ const sendMessage = () => {
     form.tipo = 'text';
     form.file = null;
     form.file_url = null;
+    form.reply_to = replyTo.value?.id || null;
     form.post(route('chat.send', { id: props.conversation.id }), {
         preserveScroll: true,
-        onSuccess: () => form.reset(),
+        data: {
+            message: form.message,
+            reply_to: replyTo.value?.id || null, 
+        },
+        onSuccess: () => {
+            form.reset();
+            replyTo.value = null;
+            nextTick(() => {
+                if (textareaRef.value) {
+                    textareaRef.value.style.height = 'auto';
+                }
+            });
+        },
     });
 };
 
@@ -143,35 +162,68 @@ async function loadFavorites() {
     const res = await fetch('/api/stickers/favorites');
     favoriteStickers.value = await res.json();
 }
-
-// Subir archivo
+const mediaPreview = ref({
+    show: false,
+    file: null,      
+    url: null,        
+    tipo: null,      
+    caption: '',     
+});
 function handleFileUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
-    form.file = file;
-    form.file_url = null;
-    form.tipo = detectarTipo(file.type);
-    form.post(route('chat.send', { id: props.conversation.id }), {
-        preserveScroll: true,
-        onSuccess: () => {
-            closeMediaModal();
-            form.reset();
-        },
-    });
+    
+    const tipo = detectarTipo(file.type);
+
+    if (tipo === 'sticker' || tipo === 'audio') {
+        form.file = file;
+        form.file_url = null;
+        form.tipo = tipo;
+        form.message = '';
+        form.post(route('chat.send', { id: props.conversation.id }), {
+            preserveScroll: true,
+            onSuccess: () => {
+                closeMediaModal();
+                form.reset();
+            },
+        });
+        return;
+    }
+    
+    mediaPreview.value = {
+        show: true,
+        file: file,
+        url: null,
+        tipo: tipo,
+        caption: '',
+    };
 }
 
 // Enviar desde galería
 function sendFromGallery(file) {
-    form.file_url = file.url;
-    form.file = null;
-    form.tipo = file.tipo;
-    form.post(route('chat.send', { id: props.conversation.id }), {
-        preserveScroll: true,
-        onSuccess: () => {
-            closeMediaModal();
-            form.reset();
-        },
-    });
+    const tipo = file.tipo;
+    if (tipo === 'sticker' || tipo === 'audio') {
+        form.file_url = file.url;
+        form.file = null;
+        form.tipo = tipo;
+        form.message = '';
+        form.post(route('chat.send', { id: props.conversation.id }), {
+            preserveScroll: true,
+            onSuccess: () => {
+                closeMediaModal();
+                form.reset();
+            },
+        });
+        return;
+    }
+    
+    mediaPreview.value = {
+        show: true,
+        file: null,
+        url: file.url,
+        tipo: tipo,
+        caption: '',
+    };
 }
 
 // Toggle favorito
@@ -232,17 +284,17 @@ function takePhoto() {
     
     canvas.toBlob((blob) => {
         const file = new File([blob], 'foto.jpg', { type: 'image/jpeg' });
-        form.file = file;
-        form.file_url = null;
-        form.tipo = 'image';
-        form.post(route('chat.send', { id: props.conversation.id }), {
-            preserveScroll: true,
-            onSuccess: () => {
-                closeMediaModal();
-                stopCamera();
-                form.reset();
-            },
-        });
+        
+        mediaPreview.value = {
+            show: true,
+            file: file,
+            url: null,
+            tipo: 'image',
+            caption: '',
+        };
+        
+        stopCamera();
+        closeMediaModal();
     }, 'image/jpeg');
 }
 
@@ -380,6 +432,7 @@ async function toggleFavoriteFromChat(ruta) {
 }
 
 
+
 function formatDateLabel(date) {
     if (!date) return '';
 
@@ -511,7 +564,13 @@ function isPreviewable(url) {
     const ext = ['.jpg','.jpeg','.png','.gif','.webp','.mp4','.mp3','.pdf','.zip'];
     return !ext.some(e => url.toLowerCase().endsWith(e));
 }
-
+function scrollToMessage(id) {
+    const el = document.getElementById('msg-' + id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('ring-2', 'ring-yellow-400');
+    setTimeout(() => el.classList.remove('ring-2', 'ring-yellow-400'), 1200);
+}
 onMounted(() => {
     loadFavoritedStickers();
 
@@ -546,7 +605,77 @@ onMounted(() => {
             }
         });
 });
+function getFilePreviewUrl(file) {
+    return file ? URL.createObjectURL(file) : '';
+}
+function startReply(msg) {
+    replyTo.value = msg;
+    nextTick(() => {
+        textareaRef.value?.focus();
+    });
+}
+const replyTo = ref(null);
+function cancelReply() {
+    replyTo.value = null;
+}
+function sendMediaWithCaption() {
+    const { file, url, tipo, caption } = mediaPreview.value;
+    if (!file && !url) return;
+    
+    form.file = file;
+    form.file_url = url;
+    form.tipo = tipo;
+    form.message = caption;   
+    form.post(route('chat.send', { id: props.conversation.id }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            form.reset();
+            mediaPreview.value = { show: false, file: null, url: null, tipo: null, caption: '' };
+        },
+    });
+}
 
+function cancelMediaPreview() {
+    mediaPreview.value = { show: false, file: null, url: null, tipo: null, caption: '' };
+}
+/**
+ * Devuelve un emoji representativo según el tipo de archivo.
+ */
+function getFileIcon(filename) {
+    const ext = filename.split('.').pop()?.toLowerCase();
+    const icons = {
+        pdf: '📕',
+        doc: '📘', docx: '📘',
+        xls: '📊', xlsx: '📊',
+        ppt: '📽️', pptx: '📽️',
+        zip: '📦', rar: '📦', '7z': '📦',
+        txt: '📄', csv: '📄',
+        mp3: '🎵', wav: '🎵', ogg: '🎵',
+        mp4: '🎬', mov: '🎬', avi: '🎬',
+        jpg: '🖼️', jpeg: '🖼️', png: '🖼️', gif: '🖼️', webp: '🖼️',
+    };
+    return icons[ext] || '📄';
+}
+
+/**
+ * Obtiene el nombre del archivo desde una URL.
+ */
+function getFileNameFromUrl(url) {
+    const parts = url.split('/');
+    const lastPart = parts[parts.length - 1];
+    // Decodificar caracteres especiales
+    return decodeURIComponent(lastPart.split('?')[0]);
+}
+
+/**
+ * Formatea el tamaño del archivo en KB/MB.
+ */
+function formatFileSize(bytes) {
+    if (!bytes) return '';
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(1024));
+    return (bytes / Math.pow(1024, i)).toFixed(1) + ' ' + sizes[i];
+}
 </script>
 
 <template>
@@ -601,11 +730,29 @@ onMounted(() => {
                 </div>
                 <div
                      :class="['flex', msg.from === 'agent' ? 'justify-end' : 'justify-start']">
-                    <div :class="['relative group max-w-[70%] rounded-lg px-4 py-2 text-sm', msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow']">
+                    <div :id="'msg-' + msg.id" :class="['relative group max-w-[70%] rounded-lg px-4 py-2 text-sm', msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow']">
                         <button @click="openForwardModal(msg)"
                                 class="absolute top-1 right-1 text-xs text-gray-400 hover:text-gray-600 hidden group-hover:block z-10">
+                            🔁
+                        </button>
+                        <!-- Botón responder (esquina inferior derecha) -->
+                        <button v-if="msg.from === 'contact' && !msg.eliminado"
+                                @click="startReply(msg)"
+                                class="absolute bottom-1 right-1 text-xs text-gray-400 hover:text-green-500 opacity-0 group-hover:opacity-100 transition">
                             ↩️
                         </button>
+                        <div v-if="msg.reply_to"
+                            :id="'ref-msg-' + msg.reply_to.id"
+                            class="mb-1 px-2 py-1 rounded border-l-4 text-xs cursor-pointer opacity-90 hover:opacity-100"
+                            :class="msg.from === 'agent' ? 'bg-blue-400/60 border-white' : 'bg-gray-100 border-green-500'"
+                            @click="scrollToMessage(msg.reply_to.id)">
+                            <p class="font-semibold" :class="msg.from === 'agent' ? 'text-white' : 'text-green-600'">
+                                {{ msg.reply_to.from === 'agent' ? 'Tú' : 'Cliente' }}
+                            </p>
+                            <p class="truncate" :class="msg.from === 'agent' ? 'text-white/90' : 'text-gray-600'">
+                                {{ msg.reply_to.body }}
+                            </p>
+                        </div>
                         <p v-if="msg.body" class="whitespace-pre-wrap break-words">
                             <template v-for="(part, i) in parseMessage(msg.body)" :key="i">
                                 <a v-if="part.isUrl" :href="part.text" target="_blank" rel="noopener noreferrer"
@@ -615,9 +762,7 @@ onMounted(() => {
                         </p>
 
                         <div v-for="(url, i) in (msg.urls || [])" :key="'url-'+i" class="mt-2">
-                            <LinkPreview v-if="isPreviewable(url)" :url="url" :is-agent="msg.from === 'agent'" />
-                            <a v-else :href="url" target="_blank" rel="noopener noreferrer"
-                               class="text-xs underline block mt-1" :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">{{ url }}</a>
+                            <LinkPreview :url="url" :is-agent="msg.from === 'agent'" />
                         </div>
 
                         <!-- Audio -->
@@ -641,10 +786,30 @@ onMounted(() => {
                         </div>
 
                         <!-- Documento -->
-                        <div v-if="msg.tipo === 'document' && msg.attachment?.url" class="mt-1">
-                            <a :href="msg.attachment.url" target="_blank" class="flex items-center space-x-2 underline"
-                               :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
-                                <span>📄</span><span class="text-xs">Descargar documento</span>
+                        <div v-if="msg.tipo === 'document' && msg.attachment?.url" class="mt-2">
+                            <a :href="msg.attachment.url" target="_blank" 
+                            class="block rounded-xl border overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-200 bg-white max-w-[280px]"
+                            :class="msg.from === 'agent' ? 'border-blue-300' : 'border-gray-200'">
+                                <!-- Vista previa si es PDF o imagen -->
+                                <div v-if="msg.attachment.mime_type === 'application/pdf'" class="bg-gray-100 h-32 flex items-center justify-center">
+                                    <iframe :src="msg.attachment.url" class="w-full h-full" frameborder="0" style="pointer-events: none;"></iframe>
+                                </div>
+                                <div v-else-if="msg.attachment.mime_type?.startsWith('image/')" class="h-32 bg-gray-100">
+                                    <img :src="msg.attachment.url" class="w-full h-full object-cover" />
+                                </div>
+                                <!-- Icono genérico para otros documentos -->
+                                <div v-else class="h-32 bg-gray-100 flex flex-col items-center justify-center text-gray-500">
+                                    <span class="text-5xl">📄</span>
+                                    <span class="text-xs mt-1">{{ msg.attachment.mime_type || 'Documento' }}</span>
+                                </div>
+                                <!-- Nombre del archivo y botón de descarga -->
+                                <div class="p-3">
+                                    <p class="text-sm font-medium text-gray-900 truncate">{{ msg.attachment.filename || 'Documento' }}</p>
+                                    <div class="flex items-center justify-between mt-1">
+                                        <span class="text-xs text-gray-500">{{ msg.attachment.mime_type || '' }}</span>
+                                        <span class="text-xs text-blue-600 hover:text-blue-800 font-medium">Descargar</span>
+                                    </div>
+                                </div>
                             </a>
                         </div>
 
@@ -676,14 +841,31 @@ onMounted(() => {
         </div>
             <!-- Barra de envío -->
             <div class="bg-white border-t px-4 pt-3 pb-6 sm:pb-4 shrink-0">
+            <!-- Indicador de cita -->
+                <div v-if="replyTo" class="bg-gray-200 rounded-t-lg px-3 py-2 text-xs flex items-center justify-between">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-gray-500 font-medium">Respondiendo a {{ replyTo.from === 'contact' ? 'cliente' : 'agente' }}:</p>
+                        <p class="text-gray-600 truncate">"{{ replyTo.body }}"</p>
+                    </div>
+                    <button @click="cancelReply" class="text-gray-500 hover:text-red-500 text-lg leading-none ml-2">&times;</button>
+                </div>
                 <form @submit.prevent="sendMessage" class="flex items-center space-x-2">
                     <!-- Botón multimedia -->
                     <button type="button" @click="openMediaModal"
                             class="text-gray-500 hover:text-gray-700 text-xl p-1">📎</button>
                     
                     <!-- Campo de texto -->
-                    <input v-model="form.message" type="text" placeholder="Escribe un mensaje..."
-                           class="flex-1 min-w-0 border rounded-full px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm" />
+                    <textarea
+                        v-model="form.message"
+                        ref="textareaRef"
+                        @keydown.enter.exact.prevent="sendMessage"
+                        @input="autoResize"
+                        placeholder="Escribe un mensaje..."
+                        rows="1"
+                        class="flex-1 min-w-0 border px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm resize-none overflow-y-auto"
+                        style="max-height: 120px;"
+                    ></textarea>
+
                     
                     <!-- Botón grabar audio -->
                     <template v-if="!isRecording">
@@ -855,5 +1037,61 @@ onMounted(() => {
                 </div>
             </div>
         </div>
+        <!-- Modal de vista previa y leyenda -->
+<div v-if="mediaPreview.show" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+    <!-- Imagen / Video / Documento -->
+    <div class="bg-gray-100 flex flex-col items-center justify-center h-64 p-4">
+        <!-- Imagen subida desde dispositivo -->
+        <template v-if="mediaPreview.file">
+            <img v-if="mediaPreview.tipo === 'image'"
+                :src="getFilePreviewUrl(mediaPreview.file)"
+                class="max-h-full max-w-full object-contain rounded" />
+            <div v-else class="text-center">
+                <span class="text-6xl">{{ getFileIcon(mediaPreview.file.name) }}</span>
+                <p class="mt-2 text-sm font-medium text-gray-700 truncate max-w-[200px]">{{ mediaPreview.file.name }}</p>
+                <p class="text-xs text-gray-500 mt-1">{{ formatFileSize(mediaPreview.file.size) }}</p>
+            </div>
+        </template>
+        <!-- Imagen desde galería -->
+        <template v-else-if="mediaPreview.url && mediaPreview.tipo === 'image'">
+            <img :src="mediaPreview.url"
+                class="max-h-full max-w-full object-contain rounded" />
+        </template>
+        <!-- Video desde galería -->
+        <template v-else-if="mediaPreview.url && mediaPreview.tipo === 'video'">
+            <video :src="mediaPreview.url" controls
+                class="max-h-full max-w-full rounded"></video>
+        </template>
+        <!-- Documento u otro desde galería -->
+        <template v-else-if="mediaPreview.url">
+            <div class="text-center">
+                <span class="text-6xl">{{ getFileIcon(mediaPreview.url) }}</span>
+                <p class="mt-2 text-sm font-medium text-gray-700 truncate max-w-[200px]">{{ getFileNameFromUrl(mediaPreview.url) }}</p>
+            </div>
+        </template>
+    </div>
+
+        <!-- Campo de leyenda -->
+        <div class="p-4">
+            <textarea v-model="mediaPreview.caption"
+                      placeholder="Añade una leyenda..."
+                      rows="2"
+                      class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"></textarea>
+        </div>
+
+        <!-- Botones -->
+        <div class="flex justify-end gap-2 px-4 pb-4">
+            <button @click="cancelMediaPreview"
+                    class="px-4 py-2 text-sm bg-gray-200 rounded-lg hover:bg-gray-300">
+                Cancelar
+            </button>
+            <button @click="sendMediaWithCaption"
+                    class="px-4 py-2 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600">
+                Enviar
+            </button>
+        </div>
+    </div>
+</div>
     </AuthenticatedLayout>
 </template>

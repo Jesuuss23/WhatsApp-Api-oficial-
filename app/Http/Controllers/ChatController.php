@@ -117,7 +117,8 @@ class ChatController extends Controller
         $conversation = Conversation::with([
             'contact.tags',
             'messages.attachments',
-            'messages.location'
+            'messages.location',
+            'messages.replyTo',
         ])->findOrFail($id);
 
         $messages = $conversation->messages->map(function ($message) {
@@ -142,17 +143,24 @@ class ChatController extends Controller
                 'date'          => $message->created_at->format('Y-m-d'),
                 'date_label'    => $message->created_at->format('d/m/Y'),
                 'status'        => $message->estado,
+                'urls' => $urls,
                 'attachment'    => $attachment ? [
                     'tipo_archivo' => $message->tipo,
                     'ruta'         => $attachment->ruta_archivo,
                     'mime_type'    => $attachment->mime_type,
                     'url'          => $attachment->ruta_archivo ? asset('storage/' . $attachment->ruta_archivo) : null,
+                    'filename' => $attachment->nombre_original ?: basename($attachment->ruta_archivo),
                 ] : null,
                 'location'      => $message->location ? [
                     'latitud'        => $message->location->latitud,
                     'longitud'       => $message->location->longitud,
                     'nombre_lugar'   => $message->location->nombre_lugar,
                     'direccion_lugar'=> $message->location->direccion_lugar,
+                ] : null,
+                'reply_to'      => $message->replyTo ? [
+                    'id'   => $message->replyTo->id,
+                    'body' => $message->replyTo->texto_cuerpo ?? 'Archivo',
+                    'from' => $message->replyTo->direccion === 'incoming' ? 'contact' : 'agent',
                 ] : null,
             ];
         });
@@ -234,6 +242,7 @@ class ChatController extends Controller
         $path = null;
         $mimeType = null;
         $tipo = $request->input('tipo', 'text');
+        $replyToId = $request->input('reply_to') ?: null;
 
         // --- Multimedia desde dispositivo/cámara/grabadora ---
         if ($request->hasFile('file')) {
@@ -288,7 +297,12 @@ class ChatController extends Controller
                     $result = $whatsappService->sendSticker($contact->whatsapp_id, $fileUrl);
                     break;
                 default:
-                    $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl, $request->file('file')->getClientOriginalName());
+                    $result = $whatsappService->sendDocument(
+                        $contact->whatsapp_id,
+                        $fileUrl,
+                        $request->file('file')->getClientOriginalName(),
+                        $request->message     
+                    );
                     break;
             }
         }
@@ -310,14 +324,26 @@ class ChatController extends Controller
                     $result = $whatsappService->sendSticker($contact->whatsapp_id, $fileUrl);
                     break;
                 default:
-                    $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl);
+                    $result = $whatsappService->sendDocument(
+                        $contact->whatsapp_id,
+                        $fileUrl,
+                        null,                 
+                        $request->message      
+                    );
                     break;
             }
         }
         // --- Solo texto ---
         else {
             $request->validate(['message' => 'required|string|max:4096']);
-            $result = $whatsappService->sendText($contact->whatsapp_id, $request->message);
+
+            $replyToMetaId = null;
+            if ($request->filled('reply_to')) {
+                $replyToMessage = Message::find($request->input('reply_to'));
+                $replyToMetaId = $replyToMessage?->meta_message_id;
+            }
+
+            $result = $whatsappService->sendText($contact->whatsapp_id, $request->message, $replyToMetaId);
         }
 
         // 1. Guardar el mensaje en la base de datos
@@ -330,6 +356,7 @@ class ChatController extends Controller
             'tipo'            => $tipo,
             'estado'          => 'sent',
             'texto_cuerpo'    => $request->message ?? null,
+            'reply_to_message_id' => $replyToId,
         ]);
 
         // 2. Guardar el archivo adjunto (si lo hay) – ¡antes de emitir el evento!
@@ -338,6 +365,7 @@ class ChatController extends Controller
                 'message_id'    => $message->id,
                 'meta_media_id' => $result['messages'][0]['id'] ?? null,
                 'ruta_archivo'  => $path,
+                'nombre_original' => $request->file('file')->getClientOriginalName(),
                 'mime_type'     => $mimeType,
                 'tamano_bytes'  => $request->file('file')->getSize(),
             ]);
@@ -364,7 +392,7 @@ class ChatController extends Controller
         $conversation->update(['ultimo_lector_id' => auth()->id()]);
         $conversation->refresh();
 
-        $message->load('attachments', 'location');
+        $message->load('attachments', 'location', 'replyTo');
 
         $messageData = [
             'id'               => $message->id,
@@ -373,6 +401,11 @@ class ChatController extends Controller
             'tipo'             => $message->tipo,
             'direccion'        => $message->direccion,
             'created_at'       => $message->created_at,
+            'reply_to'         => $message->replyTo ? [
+                'id'   => $message->replyTo->id,
+                'body' => $message->replyTo->texto_cuerpo ?? 'Archivo',
+                'from' => $message->replyTo->direccion === 'incoming' ? 'contact' : 'agent',
+            ] : null,
             'attachment'       => $message->attachments->first() ? [
                 'url'       => asset('storage/' . $message->attachments->first()->ruta_archivo),
                 'mime_type' => $message->attachments->first()->mime_type,

@@ -49,10 +49,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/media/upload', [App\Http\Controllers\MediaController::class, 'upload']);
     Route::post('/api/stickers/toggle-favorite', [App\Http\Controllers\MediaController::class, 'toggleFavorite']);
     Route::get('/api/stickers/favorites', [App\Http\Controllers\MediaController::class, 'favorites']);
-    //buscador contactos 
+    //buscador contactos - reenviar 
     Route::get('/api/contacts/search', [App\Http\Controllers\ContactController::class, 'search']);
     Route::post('/chat/{id}/forward', [ChatController::class, 'forward'])->name('chat.forward');
-
+    
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

@@ -12,6 +12,7 @@ class MessageAttachment extends Model
         'message_id',
         'meta_media_id',
         'ruta_archivo',
+        'nombre_original',
         'mime_type',
         'tamano_bytes',
     ];

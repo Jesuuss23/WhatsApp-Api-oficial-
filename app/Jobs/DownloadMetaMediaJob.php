@@ -69,12 +69,13 @@ class DownloadMetaMediaJob implements ShouldQueue
         $path      = $folder . '/' . $filename;
 
         Storage::disk('public')->put($path, $fileResponse->body());
-
+        $nombreOriginal = $this->type . '_' . $this->mediaId . '.' . $extension;
         // 4. Guardar registro de attachment
         \App\Models\MessageAttachment::create([
             'message_id'    => $this->messageId,
             'meta_media_id' => $this->mediaId,
             'ruta_archivo'  => $path,
+            'nombre_original' => $nombreOriginal,
             'mime_type'     => $mimeType,
             'tamano_bytes'  => $fileSize,
         ]);

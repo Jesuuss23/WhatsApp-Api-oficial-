@@ -15,6 +15,7 @@ class Message extends Model
         'tipo',
         'estado',
         'texto_cuerpo',
+        'reply_to_message_id',
     ];
 
     protected $touches = ['conversation'];
@@ -40,5 +41,9 @@ class Message extends Model
     public function location()
     {
         return $this->hasOne(MessageLocation::class);
+    }
+    public function replyTo()
+    {
+        return $this->belongsTo(Message::class, 'reply_to_message_id');
     }
 }

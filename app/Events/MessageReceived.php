@@ -6,6 +6,7 @@ use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
+use Carbon\Carbon;
 
 class MessageReceived implements ShouldBroadcast
 {
@@ -50,6 +51,8 @@ class MessageReceived implements ShouldBroadcast
     public function broadcastWith(): array
     {
         $data = $this->message;
+
+        $createdAt = isset($data['created_at']) ? Carbon::parse($data['created_at']) : now();
 
         // Determinar si el mensaje es entrante o saliente
         $direction = $data['direccion'] ?? ($data['from'] === 'agent' ? 'outgoing' : 'incoming');

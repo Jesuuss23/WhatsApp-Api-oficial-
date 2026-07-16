@@ -6,6 +6,7 @@ use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
+use Carbon\Carbon;
 
 class MessageSent implements ShouldBroadcast
 {
@@ -34,6 +35,8 @@ class MessageSent implements ShouldBroadcast
     public function broadcastWith(): array
     {
         $data = $this->message;
+
+        $createdAt = isset($data['created_at']) ? Carbon::parse($data['created_at']) : now();
         return [
             'id'              => $data['id'] ?? null,
             'conversation_id' => $data['conversation_id'] ?? null,
@@ -45,6 +48,7 @@ class MessageSent implements ShouldBroadcast
             'date_label'      => $createdAt->format('d/m/Y'),
             'attachment'      => $data['attachment'] ?? null,
             'location'        => $data['location'] ?? null,
+            'reply_to'        => $data['reply_to'] ?? null,
         ];
     }
 }

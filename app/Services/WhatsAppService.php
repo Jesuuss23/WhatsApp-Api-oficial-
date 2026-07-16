@@ -17,25 +17,33 @@ class WhatsAppService
         $this->phoneNumberId = config('services.whatsapp.phone_number_id');
     }
 
-    public function sendText(string $toPhoneNumber, string $body): array
+    public function sendText(string $toPhoneNumber, string $body, ?string $replyToMessageId = null): array
     {
         $url = $this->baseUrl . $this->phoneNumberId . '/messages';
 
-        $response = Http::withToken($this->token)
-            ->post($url, [
-                'messaging_product' => 'whatsapp',
-                'recipient_type'    => 'individual',
-                'to'                => $toPhoneNumber,
-                'type'              => 'text',
-                'text'              => ['preview_url' => false, 'body' => $body],
-            ]);
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type'    => 'individual',
+            'to'                => $toPhoneNumber,
+            'type'              => 'text',
+            'text'              => ['preview_url' => false, 'body' => $body],
+        ];
+
+        if ($replyToMessageId) {
+            $payload['context'] = [
+                'message_id' => $replyToMessageId,
+            ];
+        }
+
+        $response = Http::withToken($this->token)->post($url, $payload);
 
         if ($response->failed()) {
             throw new \Exception('Error al enviar mensaje: ' . $response->body());
         }
 
-        return $response->json(); 
+        return $response->json();
     }
+
     /**
      * Envía una imagen.
      */
@@ -55,7 +63,7 @@ class WhatsAppService
     /**
      * Envía un documento.
      */
-    public function sendDocument(string $toPhoneNumber, string $documentUrl, ?string $filename = null): array
+    public function sendDocument(string $toPhoneNumber, string $documentUrl, ?string $filename = null, ?string $caption = null): array
     {
         $url = $this->baseUrl . $this->phoneNumberId . '/messages';
 
@@ -71,6 +79,9 @@ class WhatsAppService
 
         if ($filename) {
             $payload['document']['filename'] = $filename;
+        }
+        if ($caption) {
+            $payload['document']['caption'] = $caption;
         }
 
         $response = Http::withToken($this->token)->post($url, $payload);
