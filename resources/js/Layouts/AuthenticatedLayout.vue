@@ -47,7 +47,9 @@ const showingNavigationDropdown = ref(false);
                                 <NavLink :href="route('chat.index')" :active="route().current('chat.index')">
                                     Chats
                                 </NavLink>
-                                                                 
+                                <NavLink :href="route('files.index')" :active="route().current('files.index')">
+                                    Archivos
+                                </NavLink>                                                                 
                             </div>
                         </div>
 

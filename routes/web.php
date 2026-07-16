@@ -52,7 +52,10 @@ Route::middleware('auth')->group(function () {
     //buscador contactos - reenviar 
     Route::get('/api/contacts/search', [App\Http\Controllers\ContactController::class, 'search']);
     Route::post('/chat/{id}/forward', [ChatController::class, 'forward'])->name('chat.forward');
-    
+    //Gestor de arhivos generales 
+    Route::get('/files', [App\Http\Controllers\FileManagerController::class, 'index'])->name('files.index');
+    Route::post('/files/delete', [App\Http\Controllers\FileManagerController::class, 'destroy'])->name('files.destroy');
+    Route::post('/files/send-to-chats', [App\Http\Controllers\FileManagerController::class, 'sendToChats'])->name('files.sendToChats');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
