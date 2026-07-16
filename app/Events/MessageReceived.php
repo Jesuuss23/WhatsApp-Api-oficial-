@@ -98,6 +98,7 @@ class MessageReceived implements ShouldBroadcast
             'date_label'      => $createdAt->format('d/m/Y'),
             'attachment'      => $attachment,
             'location'        => $location,
+            'reply_to'        => $data['reply_to'] ?? null,
         ];
     }
 }

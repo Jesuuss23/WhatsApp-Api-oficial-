@@ -183,7 +183,7 @@ class ChatController extends Controller
                 'read_at' => now(),
             ]
         );
-
+        \App\Jobs\MarkMessagesAsReadJob::dispatch($conversation->id);
         $contact = $conversation->contact;
         $contact->update(['contador_sin_leer' => 0]);
         $conversation->update(['ultimo_lector_id' => auth()->id()]);

@@ -60,15 +60,23 @@ class WebhookService
             ]);
         }
 
+        // 👇 Nuevo: si el cliente respondió a un mensaje específico desde WhatsApp,
+        // Meta manda el WAMID de ese mensaje en context.id. Lo resolvemos a nuestro ID interno.
+        $replyToMessage = null;
+        if (isset($message['context']['id'])) {
+            $replyToMessage = Message::where('meta_message_id', $message['context']['id'])->first();
+        }
+
         // Guardar mensaje según tipo
         $messageData = [
-            'conversation_id' => $conversation->id,
-            'contact_id'      => $contact->id,
-            'user_id'         => null,
-            'meta_message_id' => $messageId,
-            'direccion'       => 'incoming',
-            'tipo'            => $type,
-            'estado'          => 'delivered',
+            'conversation_id'     => $conversation->id,
+            'contact_id'          => $contact->id,
+            'user_id'             => null,
+            'meta_message_id'     => $messageId,
+            'direccion'           => 'incoming',
+            'tipo'                => $type,
+            'estado'              => 'delivered',
+            'reply_to_message_id' => $replyToMessage?->id, // 👈 nuevo
         ];
 
         switch ($type) {
@@ -131,13 +139,20 @@ class WebhookService
         }
 
         if (isset($savedMessage) && !in_array($type, ['image', 'audio', 'video', 'document', 'sticker'])) {
-            event(new \App\Events\MessageReceived($savedMessage->toArray()));
+            // 👇 Nuevo: agregamos manualmente el dato de la cita al payload del evento,
+            // porque toArray() no incluye relaciones que no estén explícitamente cargadas.
+            $eventData = $savedMessage->toArray();
+            $eventData['reply_to'] = $replyToMessage ? [
+                'id'   => $replyToMessage->id,
+                'body' => $replyToMessage->texto_cuerpo ?? 'Archivo',
+                'from' => $replyToMessage->direccion === 'incoming' ? 'contact' : 'agent',
+            ] : null;
+
+            event(new \App\Events\MessageReceived($eventData));
         }
 
         $contact->touch();
         $contact->increment('contador_sin_leer');
-
-        // Mensaje nuevo entrante: nadie lo leyó todavía → el frontend lo va a mostrar en rojo
         $conversation->update(['ultimo_lector_id' => null]);
 
         $lastAgentMessage = $conversation->lastAgentMessage;

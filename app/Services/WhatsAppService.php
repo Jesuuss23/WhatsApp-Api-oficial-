@@ -136,6 +136,26 @@ class WhatsAppService
 
         return $response->json();
     }
+    /**
+     * Marca un mensaje entrante como leído en WhatsApp (dispara el doble check azul del lado del cliente).
+     */
+    public function markAsRead(string $messageId): void
+    {
+        $url = $this->baseUrl . $this->phoneNumberId . '/messages';
+
+        $response = Http::withToken($this->token)->timeout(5)->post($url, [
+            'messaging_product' => 'whatsapp',
+            'status'            => 'read',
+            'message_id'        => $messageId,
+        ]);
+
+        if ($response->failed()) {
+            \Log::warning('No se pudo marcar mensaje como leído en WhatsApp', [
+                'message_id' => $messageId,
+                'body'       => $response->body(),
+            ]);
+        }
+    }
 
     /**
      * Método genérico para enviar multimedia.
