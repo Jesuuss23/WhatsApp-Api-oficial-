@@ -49,6 +49,9 @@ const showingNavigationDropdown = ref(false);
                                 </NavLink>
                                 <NavLink :href="route('files.index')" :active="route().current('files.index')">
                                     Archivos
+                                </NavLink>
+                                <NavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
+                                    Comandos
                                 </NavLink>                                                                 
                             </div>
                         </div>

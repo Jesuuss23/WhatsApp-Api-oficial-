@@ -59,6 +59,24 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    //enviar comandos
+    Route::post('/chat/{conversation}/quick-reply', [ChatController::class, 'sendQuickReply'])->name('chat.quick-reply.send');
+
+    // Administración de comandos
+    Route::prefix('admin')->name('admin.')->group(function () {
+        Route::get('/quick-replies', [App\Http\Controllers\Admin\QuickReplyController::class, 'index'])->name('quick-replies.index');
+        Route::post('/quick-replies/categories', [App\Http\Controllers\Admin\QuickReplyController::class, 'storeCategory'])->name('quick-replies.categories.store');
+        Route::put('/quick-replies/categories/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'updateCategory'])->name('quick-replies.categories.update');
+        Route::delete('/quick-replies/categories/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'destroyCategory'])->name('quick-replies.categories.destroy');
+        Route::post('/quick-replies', [App\Http\Controllers\Admin\QuickReplyController::class, 'store'])->name('quick-replies.store');
+        Route::put('/quick-replies/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'update'])->name('quick-replies.update');
+        Route::delete('/quick-replies/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'destroy'])->name('quick-replies.destroy');
+        Route::post('/quick-replies/files', [App\Http\Controllers\Admin\QuickReplyController::class, 'uploadFile'])->name('quick-replies.files.upload');
+        Route::delete('/quick-replies/files/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'destroyFile'])->name('quick-replies.files.destroy');
+    });
+
+    // API para el popup del chat
+    Route::get('/api/quick-replies', [App\Http\Controllers\Admin\QuickReplyController::class, 'listarParaChat']);
 });
 
 require __DIR__.'/auth.php';
