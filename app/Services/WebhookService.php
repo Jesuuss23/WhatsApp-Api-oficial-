@@ -103,13 +103,29 @@ class WebhookService
                 $messageData['texto_cuerpo'] = $message['location']['name'] ?? 'Ubicación';
                 $savedMessage = Message::create($messageData);
 
-                \App\Models\MessageLocation::create([
+                $location = \App\Models\MessageLocation::create([
                     'message_id'      => $savedMessage->id,
                     'latitud'         => $message['location']['latitude'],
                     'longitud'        => $message['location']['longitude'],
                     'nombre_lugar'    => $message['location']['name'] ?? null,
                     'direccion_lugar' => $message['location']['address'] ?? null,
                 ]);
+
+                // Emitir evento con los datos completos (incluyendo location)
+                event(new \App\Events\MessageReceived([
+                    'id'               => $savedMessage->id,
+                    'conversation_id'  => $savedMessage->conversation_id,
+                    'texto_cuerpo'     => $savedMessage->texto_cuerpo,
+                    'tipo'             => $savedMessage->tipo,
+                    'direccion'        => $savedMessage->direccion,
+                    'created_at'       => $savedMessage->created_at,
+                    'location'         => [
+                        'latitud'         => $location->latitud,
+                        'longitud'        => $location->longitud,
+                        'nombre_lugar'    => $location->nombre_lugar,
+                        'direccion_lugar' => $location->direccion_lugar,
+                    ],
+                ]));
                 break;
 
             case 'contacts':
@@ -138,9 +154,7 @@ class WebhookService
                 break;
         }
 
-        if (isset($savedMessage) && !in_array($type, ['image', 'audio', 'video', 'document', 'sticker'])) {
-            // 👇 Nuevo: agregamos manualmente el dato de la cita al payload del evento,
-            // porque toArray() no incluye relaciones que no estén explícitamente cargadas.
+        if (isset($savedMessage) && !in_array($type, ['image', 'audio', 'video', 'document', 'sticker', 'location'])) {
             $eventData = $savedMessage->toArray();
             $eventData['reply_to'] = $replyToMessage ? [
                 'id'   => $replyToMessage->id,
