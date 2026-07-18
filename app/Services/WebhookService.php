@@ -166,6 +166,14 @@ class WebhookService
         }
 
         $contact->touch();
+        // Aplicar etiquetado automático (incoming)
+        if (isset($savedMessage) && $savedMessage->texto_cuerpo) {
+            $taggingService = new \App\Services\ApplyAutomaticTaggingRule();
+            $tagId = $taggingService->apply($savedMessage->texto_cuerpo, 'incoming');
+            if ($tagId) {
+                $contact->tags()->syncWithoutDetaching([$tagId]);
+            }
+        }
         $contact->increment('contador_sin_leer');
         $conversation->update(['ultimo_lector_id' => null]);
 

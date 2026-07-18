@@ -10,6 +10,7 @@ use App\Http\Controllers\ChatController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\ContactController;
 use App\Events\TestBroadcast;
+use App\Http\Controllers\Admin\TagRuleController;
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
      ->middleware('meta.signature');
@@ -76,6 +77,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('/quick-replies/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'destroy'])->name('quick-replies.destroy');
         Route::post('/quick-replies/files', [App\Http\Controllers\Admin\QuickReplyController::class, 'uploadFile'])->name('quick-replies.files.upload');
         Route::delete('/quick-replies/files/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'destroyFile'])->name('quick-replies.files.destroy');
+        Route::get('/tag-rules', [TagRuleController::class, 'index'])->name('tag-rules.index');
+        Route::post('/tag-rules', [TagRuleController::class, 'store'])->name('tag-rules.store');
+        Route::put('/tag-rules/{id}', [TagRuleController::class, 'update'])->name('tag-rules.update');
+        Route::delete('/tag-rules/{id}', [TagRuleController::class, 'destroy'])->name('tag-rules.destroy');
     });
 
     // API para el popup del chat

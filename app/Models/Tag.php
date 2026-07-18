@@ -15,4 +15,8 @@ class Tag extends Model
     {
         return $this->belongsToMany(Contact::class, 'contact_tag');
     }
+    public function rules()
+    {
+        return $this->hasMany(TagRule::class);
+    }
 }

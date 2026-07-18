@@ -414,6 +414,14 @@ class ChatController extends Controller
                 'tamano_bytes'  => null,
             ]);
         }
+        // Aplicar etiquetado automático (outgoing)
+        if ($message->texto_cuerpo) {
+            $taggingService = new \App\Services\ApplyAutomaticTaggingRule();
+            $tagId = $taggingService->apply($message->texto_cuerpo, 'outgoing');
+            if ($tagId) {
+                $contact->tags()->syncWithoutDetaching([$tagId]);
+            }
+        }
 
         if (!$conversation->user_id) {
             $conversation->update(['user_id' => auth()->id()]);

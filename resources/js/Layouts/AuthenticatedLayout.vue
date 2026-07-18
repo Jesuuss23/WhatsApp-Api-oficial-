@@ -52,6 +52,9 @@ const showingNavigationDropdown = ref(false);
                                 </NavLink>
                                 <NavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
                                     Comandos
+                                </NavLink>
+                                <NavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
+                                    Reglas Tags
                                 </NavLink>                                                                 
                             </div>
                         </div>
