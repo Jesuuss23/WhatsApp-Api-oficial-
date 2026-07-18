@@ -9,6 +9,8 @@ use App\Models\ArchivoComando;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
+use App\Models\LinkComando;                   
+use App\Services\LinkPreviewService;            
 
 class QuickReplyController extends Controller
 {
@@ -17,11 +19,13 @@ class QuickReplyController extends Controller
         $categorias = QuickReplyCategory::withCount('quickReplies')->orderBy('nombre')->get();
         $comandos = QuickReply::with(['category', 'archivo'])->orderBy('atajo')->get();
         $archivos = ArchivoComando::orderBy('created_at', 'desc')->get();
+        $links = LinkComando::orderBy('created_at', 'desc')->get();
 
         return Inertia::render('Admin/QuickReplies/Index', [
             'categorias' => $categorias,
             'comandos'   => $comandos,
             'archivos'   => $archivos,
+            'links'      => $links,
         ]);
     }
 
@@ -51,7 +55,8 @@ class QuickReplyController extends Controller
             'atajo'       => 'required|string|max:50|unique:quick_replies,atajo',
             'titulo'      => 'nullable|string|max:150',
             'mensaje'     => 'required|string',
-            'tipo'        => 'required|in:texto,imagen,documento',
+            'tipo' => 'required|in:texto,imagen,documento,link',
+            'link_id' => 'nullable|exists:links_comandos,id',
             'category_id' => 'nullable|exists:quick_reply_categories,id',
             'archivo_id'  => 'nullable|exists:archivos_comandos,id',
         ]);
@@ -63,7 +68,7 @@ class QuickReplyController extends Controller
     public function update(Request $request, $id)
     {
         $comando = QuickReply::findOrFail($id);
-        $comando->update($request->only('atajo', 'titulo', 'mensaje', 'tipo', 'category_id', 'archivo_id'));
+        $comando->update($request->only('atajo', 'titulo', 'mensaje', 'tipo', 'category_id', 'archivo_id', 'link_id'));
         return back()->with('success', 'Comando actualizado');
     }
 
@@ -104,7 +109,7 @@ class QuickReplyController extends Controller
 
     public function listarParaChat()
     {
-        $comandos = QuickReply::with(['category', 'archivo'])
+        $comandos = QuickReply::with(['category', 'archivo', 'link'])
             ->where('activo', true)
             ->orderBy('atajo')
             ->get()
@@ -112,6 +117,47 @@ class QuickReplyController extends Controller
                 return $comando->category ? $comando->category->nombre : 'Sin categoría';
             });
 
-        return response()->json($comandos);
+        $result = [];
+        foreach ($comandos as $categoria => $items) {
+            $cat = $items->first()->category;
+            $result[$categoria] = [
+                'icono' => $cat->icono ?? null,
+                'comandos' => $items->map(function ($cmd) {
+                    return [
+                        'id'      => $cmd->id,
+                        'atajo'   => $cmd->atajo,
+                        'tipo'    => $cmd->tipo,
+                        'titulo'  => $cmd->titulo,
+                        'mensaje' => $cmd->mensaje,
+                    ];
+                })->values(),
+            ];
+        }
+
+        return response()->json($result);
+    }
+
+    public function storeLink(Request $request, LinkPreviewService $linkPreviewService)
+    {
+        $request->validate([
+            'url' => 'required|url|max:2048',
+        ]);
+
+        $preview = $linkPreviewService->fetch($request->url, useCache: false); // fresco, no cacheado
+
+        LinkComando::create([
+            'url'         => $request->url,
+            'titulo'      => $preview['title'] ?? parse_url($request->url, PHP_URL_HOST),
+            'descripcion' => $preview['description'] ?? null,
+            'imagen'      => $preview['image'] ?? null,
+            'domain'      => $preview['domain'] ?? parse_url($request->url, PHP_URL_HOST),
+        ]);
+
+        return back()->with('success', 'Link agregado');
+    }
+    public function destroyLink($id)
+    {
+        LinkComando::destroy($id);
+        return back()->with('success', 'Link eliminado');
     }
 }

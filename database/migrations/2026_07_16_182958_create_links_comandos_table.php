@@ -6,20 +6,19 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('links_comandos', function (Blueprint $table) {
             $table->id();
+            $table->string('url', 2048);
+            $table->string('titulo')->nullable();
+            $table->text('descripcion')->nullable();
+            $table->string('imagen', 2048)->nullable();
+            $table->string('domain')->nullable();
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('links_comandos');

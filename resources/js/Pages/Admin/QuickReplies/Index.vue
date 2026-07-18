@@ -4,11 +4,16 @@ import { Head, useForm, router } from '@inertiajs/vue3';
 import { ref, reactive, computed } from 'vue';
 const categoriaFiltro = ref('');
 const tipoFiltro = ref('todos');
-
+const archivoSubTab = ref('documento');
+const showLinkModal = ref(false);
+const formLink = useForm({
+    url: '',
+});
 const props = defineProps({
     categorias: Array,
     comandos: Array,
     archivos: Array,
+    links: Array,
 });
 
 // Pestaña activa
@@ -51,6 +56,7 @@ const formComando = useForm({
     tipo: 'texto',
     category_id: '',
     archivo_id: null,
+    link_id: null,
 });
 const editingComando = ref(null);
 const showComandoModal = ref(false);
@@ -133,6 +139,22 @@ const comandosFiltrados = computed(() => {
     
     return grouped;
 });
+function openLinkModal() {
+    formLink.reset();
+    showLinkModal.value = true;
+}
+
+function saveLink() {
+    formLink.post(route('admin.quick-replies.links.store'), {
+        onSuccess: () => showLinkModal.value = false,
+    });
+}
+
+function deleteLink(id) {
+    if (confirm('¿Eliminar link?')) {
+        router.delete(route('admin.quick-replies.links.destroy', id));
+    }
+}
 </script>
 
 <template>
@@ -206,6 +228,7 @@ const comandosFiltrados = computed(() => {
                         <option value="texto">📝 Texto</option>
                         <option value="imagen">🖼️ Imagen</option>
                         <option value="documento">📄 Documento</option>
+                        <option value="link">🔗 Link</option>
                     </select>
                 </div>
 
@@ -251,16 +274,27 @@ const comandosFiltrados = computed(() => {
                                         <option value="texto">Texto</option>
                                         <option value="imagen">Imagen</option>
                                         <option value="documento">Documento</option>
+                                        <option value="link">Link</option>
                                     </select>
                                     <input v-model="formComando.atajo" placeholder="/comando" class="w-full border rounded px-3 py-2" />
                                     <input v-model="formComando.titulo" placeholder="Título visible" class="w-full border rounded px-3 py-2" />
                                     <textarea v-model="formComando.mensaje" placeholder="Mensaje" class="w-full border rounded px-3 py-2" rows="3"></textarea>
-                                    <!-- Selector de archivo (si no es texto) -->
-                                    <div v-if="formComando.tipo !== 'texto'">
+                                    <!-- Selector de archivo: solo para imagen/documento -->
+                                    <div v-if="formComando.tipo === 'imagen' || formComando.tipo === 'documento'">
                                         <select v-model="formComando.archivo_id" class="w-full border rounded px-3 py-2">
                                             <option :value="null">Seleccionar archivo</option>
                                             <option v-for="arch in archivos.filter(a => a.tipo_archivo === formComando.tipo)" :key="arch.id" :value="arch.id">
                                                 {{ arch.nombre_original }}
+                                            </option>
+                                        </select>
+                                    </div>
+
+                                    <!-- Selector de link: solo para tipo link -->
+                                    <div v-if="formComando.tipo === 'link'">
+                                        <select v-model="formComando.link_id" class="w-full border rounded px-3 py-2">
+                                            <option :value="null">Seleccionar link</option>
+                                            <option v-for="link in links" :key="link.id" :value="link.id">
+                                                {{ link.titulo }} ({{ link.url }})
                                             </option>
                                         </select>
                                     </div>
@@ -272,24 +306,54 @@ const comandosFiltrados = computed(() => {
                             </div>
                         </div>
                     </div>
+            <!-- CONTENIDO ARCHIVOS -->
+            <div v-if="activeTab === 'archivos'" class="p-4">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-semibold text-lg">Archivos para comandos</h3>
+                    <div class="flex gap-2">
+                        <button @click="openUploadArchivo('documento')" class="bg-gray-200 px-3 py-1 rounded text-sm">+ Subir Documento</button>
+                        <button @click="openUploadArchivo('imagen')" class="bg-gray-200 px-3 py-1 rounded text-sm">+ Subir Imagen</button>
+                        <button @click="showLinkModal = true" class="bg-gray-200 px-3 py-1 rounded text-sm">+ Agregar Link</button>
+                    </div>
+                </div>
 
-                    <!-- CONTENIDO ARCHIVOS -->
-                    <div v-if="activeTab === 'archivos'" class="p-4">
-                        <div class="flex justify-between items-center mb-3">
-                            <h3 class="font-semibold text-lg">Archivos para comandos</h3>
-                            <div class="flex gap-2">
-                                <button @click="openUploadArchivo('documento')" class="bg-gray-200 px-3 py-1 rounded text-sm">+ Subir Documento</button>
-                                <button @click="openUploadArchivo('imagen')" class="bg-gray-200 px-3 py-1 rounded text-sm">+ Subir Imagen</button>
-                            </div>
+                <!-- Subpestañas -->
+                <div class="flex space-x-4 border-b mb-4">
+                    <button @click="archivoSubTab = 'documento'" :class="archivoSubTab === 'documento' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'" class="pb-1">📄 Documentos</button>
+                    <button @click="archivoSubTab = 'imagen'" :class="archivoSubTab === 'imagen' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'" class="pb-1">🖼️ Imágenes</button>
+                    <button @click="archivoSubTab = 'link'" :class="archivoSubTab === 'link' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'" class="pb-1">🔗 Links</button>
+                </div>
+
+                <!-- Documentos -->
+                <div v-if="archivoSubTab === 'documento'" class="grid grid-cols-3 gap-3">
+                    <div v-for="arch in archivos.filter(a => a.tipo_archivo === 'documento')" :key="arch.id" class="border rounded p-2 text-center">
+                        <span class="text-4xl">📄</span>
+                        <p class="text-xs truncate">{{ arch.nombre_original }}</p>
+                        <button @click="deleteArchivo(arch.id)" class="text-red-500 text-sm mt-1">Eliminar</button>
+                    </div>
+                </div>
+
+                <!-- Imágenes -->
+                <div v-if="archivoSubTab === 'imagen'" class="grid grid-cols-3 gap-3">
+                    <div v-for="arch in archivos.filter(a => a.tipo_archivo === 'imagen')" :key="arch.id" class="border rounded p-2 text-center">
+                        <img :src="'/storage/' + arch.ruta_archivo" class="h-20 mx-auto object-cover" />
+                        <p class="text-xs truncate">{{ arch.nombre_original }}</p>
+                        <button @click="deleteArchivo(arch.id)" class="text-red-500 text-sm mt-1">Eliminar</button>
+                    </div>
+                </div>
+
+                <!-- Links -->
+                <div v-if="archivoSubTab === 'link'" class="grid grid-cols-2 gap-3">
+                    <div v-for="link in links" :key="link.id" class="border rounded p-3">
+                        <div v-if="link.imagen" class="h-24 overflow-hidden">
+                            <img :src="link.imagen" class="w-full h-full object-cover rounded" />
                         </div>
-                        <div class="grid grid-cols-3 gap-3">
-                            <div v-for="arch in archivos" :key="arch.id" class="border rounded p-2 text-center">
-                                <img v-if="arch.tipo_archivo === 'imagen'" :src="'/storage/' + arch.ruta_archivo" class="h-20 mx-auto object-cover" />
-                                <span v-else class="text-4xl">📄</span>
-                                <p class="text-xs truncate">{{ arch.nombre_original }}</p>
-                                <button @click="deleteArchivo(arch.id)" class="text-red-500 text-sm mt-1">Eliminar</button>
-                            </div>
-                        </div>
+                        <div v-else class="h-24 bg-gray-100 flex items-center justify-center text-gray-400 text-sm">Sin vista previa</div>
+                        <p class="font-medium text-sm mt-1 truncate">{{ link.titulo }}</p>
+                        <p class="text-xs text-gray-500 truncate">{{ link.url }}</p>
+                        <button @click="deleteLink(link.id)" class="text-red-500 text-sm mt-1">Eliminar</button>
+                    </div>
+                </div>
 
                         <!-- Modal subir archivo -->
                         <div v-if="showArchivoModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -302,6 +366,17 @@ const comandosFiltrados = computed(() => {
                                 </div>
                             </div>
                         </div>
+                <!-- Modal para agregar link -->
+                <div v-if="showLinkModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+                    <div class="bg-white rounded-lg p-6 w-full max-w-md">
+                        <h3 class="text-lg font-semibold mb-4">Agregar Link</h3>
+                        <input v-model="formLink.url" type="url" placeholder="https://..." class="w-full border rounded px-3 py-2 mb-4" />
+                        <div class="flex justify-end gap-2">
+                            <button @click="showLinkModal = false" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
+                            <button @click="saveLink" class="px-4 py-2 bg-blue-500 text-white rounded">Guardar</button>
+                        </div>
+                    </div>
+                </div>
                     </div>
                 </div>
             </div>

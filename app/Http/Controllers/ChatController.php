@@ -624,7 +624,7 @@ class ChatController extends Controller
         $conversation = Conversation::findOrFail($conversationId);
         $contact = $conversation->contact;
 
-        $quickReply = \App\Models\QuickReply::with('archivo')->findOrFail($request->quick_reply_id);
+        $quickReply = \App\Models\QuickReply::with(['archivo', 'link'])->findOrFail($request->quick_reply_id);
         $whatsappService = new WhatsAppService();
 
         $tipo = $quickReply->tipo;
@@ -632,9 +632,12 @@ class ChatController extends Controller
         $result = null;
         $path = null;
         $mimeType = null;
+        $tipoMensaje = 'text'; // 👈 default, cada rama lo puede sobreescribir
 
         if ($tipo === 'texto') {
             $result = $whatsappService->sendText($contact->whatsapp_id, $texto);
+            $tipoMensaje = 'text';
+
         } elseif (in_array($tipo, ['imagen', 'documento'])) {
             $archivo = $quickReply->archivo;
             if (!$archivo) {
@@ -645,14 +648,25 @@ class ChatController extends Controller
 
             if ($tipo === 'imagen') {
                 $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $caption);
+                $tipoMensaje = 'image';
             } else {
                 $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl, $archivo->nombre_original, $caption);
+                $tipoMensaje = 'document';
             }
 
-            // Guardar archivo en message_attachments para que aparezca en el chat (opcional, porque el archivo ya está en archivos_comandos)
             $path = $archivo->ruta_archivo;
             $mimeType = $archivo->mime_type;
-        }
+
+        } elseif ($tipo === 'link') {
+            $link = $quickReply->link;
+            if (!$link) {
+                return response()->json(['error' => 'Link no encontrado para este comando'], 400);
+            }
+            $textoEnviar = $texto ? $texto . "\n" . $link->url : $link->url;
+            $result = $whatsappService->sendText($contact->whatsapp_id, $textoEnviar);
+            $texto = $textoEnviar; 
+            $tipoMensaje = 'text';
+            }
 
         $metaMessageId = $result['messages'][0]['id'] ?? null;
 
@@ -662,7 +676,7 @@ class ChatController extends Controller
             'user_id'         => auth()->id(),
             'meta_message_id' => $metaMessageId,
             'direccion'       => 'outgoing',
-            'tipo'            => $tipo === 'texto' ? 'text' : ($tipo === 'imagen' ? 'image' : 'document'),
+            'tipo'            => $tipoMensaje, // 👈 ahora viene de la variable, no del ternario roto
             'estado'          => 'sent',
             'texto_cuerpo'    => $texto,
             'quick_reply_id'  => $quickReply->id,
@@ -690,7 +704,6 @@ class ChatController extends Controller
             'created_at'       => $message->created_at,
             'attachment'       => $attachmentData,
             'location'         => $message->location ? $message->location->toArray() : null,
-            'attachment' => $attachmentData,
         ];
         \App\Events\MessageSent::dispatch($messageData);
 

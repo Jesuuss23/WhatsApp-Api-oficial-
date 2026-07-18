@@ -14,6 +14,7 @@ class QuickReply extends Model
         'category_id',
         'archivo_id',
         'activo',
+        'link_id',
     ];
 
     protected $casts = [
@@ -28,5 +29,9 @@ class QuickReply extends Model
     public function archivo()
     {
         return $this->belongsTo(ArchivoComando::class, 'archivo_id');
+    }
+    public function link()
+    {
+        return $this->belongsTo(LinkComando::class, 'link_id');
     }
 }

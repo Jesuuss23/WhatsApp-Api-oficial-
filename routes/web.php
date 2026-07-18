@@ -62,8 +62,11 @@ Route::middleware('auth')->group(function () {
     //enviar comandos
     Route::post('/chat/{conversation}/quick-reply', [ChatController::class, 'sendQuickReply'])->name('chat.quick-reply.send');
 
+
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {
+        Route::post('/quick-replies/links', [App\Http\Controllers\Admin\QuickReplyController::class, 'storeLink'])->name('quick-replies.links.store');
+        Route::delete('/quick-replies/links/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'destroyLink'])->name('quick-replies.links.destroy');
         Route::get('/quick-replies', [App\Http\Controllers\Admin\QuickReplyController::class, 'index'])->name('quick-replies.index');
         Route::post('/quick-replies/categories', [App\Http\Controllers\Admin\QuickReplyController::class, 'storeCategory'])->name('quick-replies.categories.store');
         Route::put('/quick-replies/categories/{id}', [App\Http\Controllers\Admin\QuickReplyController::class, 'updateCategory'])->name('quick-replies.categories.update');
