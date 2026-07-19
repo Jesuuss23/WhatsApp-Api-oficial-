@@ -17,7 +17,7 @@ class WhatsAppService
         $this->phoneNumberId = config('services.whatsapp.phone_number_id');
     }
 
-    public function sendText(string $toPhoneNumber, string $body, ?string $replyToMessageId = null): array
+    public function sendText(string $toPhoneNumber, string $body, ?string $replyToMessageId = null, bool $previewUrl = false): array
     {
         $url = $this->baseUrl . $this->phoneNumberId . '/messages';
 
@@ -26,7 +26,7 @@ class WhatsAppService
             'recipient_type'    => 'individual',
             'to'                => $toPhoneNumber,
             'type'              => 'text',
-            'text'              => ['preview_url' => false, 'body' => $body],
+            'text'              => ['preview_url' => $previewUrl, 'body' => $body],
         ];
 
         if ($replyToMessageId) {

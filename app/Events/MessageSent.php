@@ -49,6 +49,7 @@ class MessageSent implements ShouldBroadcast
             'attachment'      => $data['attachment'] ?? null,
             'location'        => $data['location'] ?? null,
             'reply_to'        => $data['reply_to'] ?? null,
+            'urls'            => $data['urls'] ?? [],
         ];
     }
 }

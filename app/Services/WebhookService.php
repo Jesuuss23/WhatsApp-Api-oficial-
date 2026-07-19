@@ -161,7 +161,10 @@ class WebhookService
                 'body' => $replyToMessage->texto_cuerpo ?? 'Archivo',
                 'from' => $replyToMessage->direccion === 'incoming' ? 'contact' : 'agent',
             ] : null;
-
+        if ($savedMessage->texto_cuerpo) {
+            preg_match_all('#\bhttps?://[^\s<>()]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#', $savedMessage->texto_cuerpo, $matches);
+            $eventData['urls'] = $matches[0] ?? [];
+        }
             event(new \App\Events\MessageReceived($eventData));
         }
 

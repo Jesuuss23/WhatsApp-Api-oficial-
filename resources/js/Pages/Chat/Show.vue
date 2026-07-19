@@ -1,7 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, Link, router } from '@inertiajs/vue3';
-import { ref, watch, nextTick, onMounted } from 'vue';
+import { ref, watch, nextTick, onMounted, reactive } from 'vue';
 import LinkPreview from '@/Components/LinkPreview.vue';
 import echo from '@/echo';
 import CommandPopup from '@/Components/CommandPopup.vue';
@@ -756,6 +756,35 @@ function handleEnter(event) {
     event.preventDefault();
     sendMessage();
 }
+
+/**
+ * Genera la URL de la imagen estática del mapa usando OpenStreetMap.
+ * OpenStreetMap es gratuito, no requiere API key y es confiable.
+ */
+function staticMapUrl(location) {
+    if (location.latitud && location.longitud) {
+        // Usamos OpenStreetMap Static API con un marcador rojo
+        return `https://staticmap.openstreetmap.de/staticmap.php?center=${location.latitud},${location.longitud}&zoom=16&size=600x300&markers=${location.latitud},${location.longitud},red-pushpin`;
+    }
+    return '';
+}
+
+/**
+ * Genera la URL de Google Maps similar a la que envía WhatsApp.
+ * Si hay nombre de lugar, usa /search/, si no, /place/ con coordenadas.
+ */
+function googleMapsUrl(location) {
+    const lat = location.latitud;
+    const lng = location.longitud;
+    const name = location.nombre_lugar || '';
+
+    if (name) {
+        return `https://www.google.com/maps/search/${encodeURIComponent(name)}/@${lat},${lng},17z`;
+    }
+    return `https://www.google.com/maps/place/${lat},${lng}/@${lat},${lng},17z`;
+}
+
+const mapImageError = reactive({});
 </script>
 
 <template>
@@ -905,13 +934,36 @@ function handleEnter(event) {
 
                         <!-- Ubicación -->
                         <div v-if="msg.tipo === 'location' && msg.location" class="mt-2">
-                            <a :href="`https://www.google.com/maps?q=${msg.location.latitud},${msg.location.longitud}`" target="_blank" class="block">
-                                <img :src="`https://staticmap.openstreetmap.de/staticmap.php?center=${msg.location.latitud},${msg.location.longitud}&zoom=16&size=300x150&markers=${msg.location.latitud},${msg.location.longitud},red-pushpin`"
-                                     class="w-full max-w-[300px] rounded border hover:opacity-90" loading="lazy" />
+                            <!-- Miniatura del mapa o placeholder -->
+                            <a :href="googleMapsUrl(msg.location)" target="_blank" class="block">
+                                <div class="w-full max-w-[300px] h-[150px] rounded-lg border border-gray-300 overflow-hidden bg-gray-100">
+                                    <img v-if="!mapImageError[msg.id]"
+                                        :src="staticMapUrl(msg.location)"
+                                        alt="Mapa de ubicación"
+                                        class="w-full h-full object-cover hover:opacity-90 transition"
+                                        loading="lazy"
+                                        @error="mapImageError[msg.id] = true" />
+                                    <div v-else class="w-full h-full flex flex-col items-center justify-center text-gray-500">
+                                        <span class="text-4xl">🗺️</span>
+                                        <span class="text-xs mt-1">Mapa no disponible</span>
+                                    </div>
+                                </div>
                             </a>
-                            <p v-if="msg.location.nombre_lugar" class="text-xs font-semibold mt-1">📍 {{ msg.location.nombre_lugar }}</p>
-                            <a :href="`https://www.google.com/maps?q=${msg.location.latitud},${msg.location.longitud}`" target="_blank"
-                               class="text-xs underline mt-1 inline-block" :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">Abrir en Google Maps ↗</a>
+                            <!-- Nombre y dirección -->
+                            <div class="mt-1">
+                                <p v-if="msg.location.nombre_lugar" class="text-xs font-semibold">
+                                    📍 {{ msg.location.nombre_lugar }}
+                                </p>
+                                <p v-if="msg.location.direccion_lugar" class="text-xs opacity-70">
+                                    {{ msg.location.direccion_lugar }}
+                                </p>
+                            </div>
+                            <!-- Enlace a Google Maps -->
+                            <a :href="googleMapsUrl(msg.location)" target="_blank"
+                            class="text-xs underline mt-1 inline-block"
+                            :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
+                                Abrir en Google Maps ↗
+                            </a>
                         </div>
 
                         <span class="text-xs opacity-70 block mt-1">{{ msg.time }}</span>

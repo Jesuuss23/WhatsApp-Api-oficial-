@@ -436,7 +436,11 @@ class ChatController extends Controller
         $conversation->refresh();
 
         $message->load('attachments', 'location', 'replyTo');
-
+        $urls = [];
+        if ($message->texto_cuerpo) {
+            preg_match_all('#\bhttps?://[^\s<>()]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#', $message->texto_cuerpo, $matches);
+            $urls = $matches[0] ?? [];
+        }
         $messageData = [
             'id'               => $message->id,
             'conversation_id'  => $message->conversation_id,
@@ -671,7 +675,7 @@ class ChatController extends Controller
                 return response()->json(['error' => 'Link no encontrado para este comando'], 400);
             }
             $textoEnviar = $texto ? $texto . "\n" . $link->url : $link->url;
-            $result = $whatsappService->sendText($contact->whatsapp_id, $textoEnviar);
+            $result = $whatsappService->sendText($contact->whatsapp_id, $textoEnviar, null, true);
             $texto = $textoEnviar; 
             $tipoMensaje = 'text';
             }
@@ -692,6 +696,11 @@ class ChatController extends Controller
 
         // Emitir eventos en tiempo real
         $message->load('attachments', 'location');
+        $urls = [];
+        if ($texto) {
+            preg_match_all('#\bhttps?://[^\s<>()]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#', $texto, $matches);
+            $urls = $matches[0] ?? [];
+        }
         $attachmentData = null;
         if ($quickReply->archivo) {
             $archivo = $quickReply->archivo;
