@@ -798,12 +798,20 @@ const mapImageError = reactive({});
                     <Link :href="route('chat.index')" class="text-blue-600 hover:underline md:hidden">&larr; Volver</Link>
                     <div class="flex flex-col sm:flex-row sm:items-center sm:space-x-2">
                         <h2 class="text-xl font-semibold">{{ conversation.contact_name }}</h2>
-                        <div class="flex flex-wrap gap-1 mt-1 sm:mt-0">
+                        <!-- Tags en móvil (solo 3 visibles) -->
+                        <div class="flex flex-wrap gap-1 mt-1 md:hidden">
                             <span v-for="(tag, i) in (contactTags || []).slice(0, 3)" :key="i"
-                                  class="px-2 py-0.5 rounded-full text-xs font-medium text-white"
-                                  :style="{ backgroundColor: tag.color_hex }">{{ tag.nombre }}</span>
+                                class="px-2 py-0.5 rounded-full text-xs font-medium text-white"
+                                :style="{ backgroundColor: tag.color_hex }">{{ tag.nombre }}</span>
                             <span v-if="(contactTags || []).length > 3"
-                                  class="px-2 py-0.5 rounded-full text-xs bg-gray-200">+{{ contactTags.length - 3 }}</span>
+                                class="px-2 py-0.5 rounded-full text-xs bg-gray-200">+{{ contactTags.length - 3 }}</span>
+                        </div>
+
+                        <!-- Tags en escritorio (todos visibles) -->
+                        <div class="hidden md:flex flex-wrap gap-1 mt-1">
+                            <span v-for="tag in (contactTags || [])" :key="tag.id"
+                                class="px-2 py-0.5 rounded-full text-xs font-medium text-white"
+                                :style="{ backgroundColor: tag.color_hex }">{{ tag.nombre }}</span>
                         </div>
                     </div>
                 </div>

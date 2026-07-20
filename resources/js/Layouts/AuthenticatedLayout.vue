@@ -55,6 +55,9 @@ const showingNavigationDropdown = ref(false);
                                 </NavLink>
                                 <NavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
                                     Reglas Tags
+                                </NavLink>
+                                <NavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
+                                    Exportar
                                 </NavLink>                                                                 
                             </div>
                         </div>

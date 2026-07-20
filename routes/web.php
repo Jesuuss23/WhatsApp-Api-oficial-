@@ -62,6 +62,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     //enviar comandos
     Route::post('/chat/{conversation}/quick-reply', [ChatController::class, 'sendQuickReply'])->name('chat.quick-reply.send');
+    //Exportar contactos 
+    Route::get('/admin/export', [App\Http\Controllers\Admin\ExportController::class, 'index'])->name('admin.exports.index');
+    Route::get('/admin/export/download', [App\Http\Controllers\Admin\ExportController::class, 'download'])->name('admin.exports.download');
 
 
     // Administración de comandos

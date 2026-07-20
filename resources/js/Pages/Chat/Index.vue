@@ -194,10 +194,29 @@ onMounted(() => {
                                 <!-- Dentro del <li> de cada conversación -->
                                 <div class="flex-1 min-w-0">
                                     <div class="flex justify-between">
-                                        <div class="flex items-center space-x-2 min-w-0">
-                                            <p class="text-sm font-medium text-gray-900 truncate">{{ conv.contact_name }}</p>
-                                            <div class="flex space-x-1 flex-shrink-0">
-                                                <!-- tags... -->
+                                            <div class="flex items-center space-x-2 min-w-0">
+                                                <p class="text-sm font-medium text-gray-900 truncate">{{ conv.contact_name }}</p>
+
+                                                <!-- Tags en móvil (solo 2 visibles) -->
+                                                <div class="flex space-x-1 flex-shrink-0 md:hidden">
+                                                    <span v-for="(tag, index) in conv.tags.slice(0, 2)" :key="tag.id"
+                                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium text-white truncate max-w-[80px]"
+                                                        :style="{ backgroundColor: tag.color_hex }">
+                                                        {{ tag.nombre }}
+                                                    </span>
+                                                    <span v-if="conv.tags.length > 2"
+                                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600">
+                                                        +{{ conv.tags.length - 2 }}
+                                                    </span>
+                                                </div>
+
+                                                <!-- Tags en escritorio (todos visibles) -->
+                                                <div class="hidden md:flex space-x-1 flex-shrink-0 flex-wrap gap-1">
+                                                    <span v-for="tag in conv.tags" :key="tag.id"
+                                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium text-white"
+                                                        :style="{ backgroundColor: tag.color_hex }">
+                                                        {{ tag.nombre }}
+                                                    </span>
                                             </div>
                                         </div>
                                         <p class="text-xs text-gray-500 flex-shrink-0 ml-2">{{ conv.last_time }}</p>
