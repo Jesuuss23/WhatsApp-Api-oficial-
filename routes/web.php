@@ -11,6 +11,7 @@ use App\Http\Controllers\TagController;
 use App\Http\Controllers\ContactController;
 use App\Events\TestBroadcast;
 use App\Http\Controllers\Admin\TagRuleController;
+use App\Http\Controllers\TemplateController;
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
      ->middleware('meta.signature');
@@ -65,6 +66,9 @@ Route::middleware('auth')->group(function () {
     //Exportar contactos 
     Route::get('/admin/export', [App\Http\Controllers\Admin\ExportController::class, 'index'])->name('admin.exports.index');
     Route::get('/admin/export/download', [App\Http\Controllers\Admin\ExportController::class, 'download'])->name('admin.exports.download');
+    //Templates iniciar conversacion 
+    Route::get('/api/templates', [TemplateController::class, 'index'])->name('templates.index');
+    Route::post('/chat/{conversation}/template', [TemplateController::class, 'send'])->name('templates.send');
 
 
     // Administración de comandos

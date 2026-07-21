@@ -9,12 +9,14 @@ class WhatsAppService
     protected string $baseUrl;
     protected string $token;
     protected string $phoneNumberId;
+    protected string $businessAccountId;
 
     public function __construct()
     {
         $this->baseUrl = config('services.whatsapp.api_base_url');
         $this->token = config('services.whatsapp.token');
         $this->phoneNumberId = config('services.whatsapp.phone_number_id');
+        $this->businessAccountId = config('services.whatsapp.business_account_id');
     }
 
     public function sendText(string $toPhoneNumber, string $body, ?string $replyToMessageId = null, bool $previewUrl = false): array
@@ -182,6 +184,64 @@ class WhatsAppService
 
         if ($response->failed()) {
             throw new \Exception("Error al enviar {$type}: " . $response->body());
+        }
+
+        return $response->json();
+    }
+    /**
+     * Obtiene las plantillas de mensaje de la cuenta de WhatsApp Business.
+     */
+    public function getTemplates(): array
+    {
+        $url = $this->baseUrl . $this->businessAccountId . '/message_templates';
+
+        $response = Http::withToken($this->token)->get($url, [
+            'status' => 'APPROVED', // O dejas sin filtro
+        ]);
+
+        if ($response->failed()) {
+            throw new \Exception('Error al obtener plantillas: ' . $response->body());
+        }
+
+        // Meta devuelve la lista dentro de la clave 'data'
+        return $response->json()['data'] ?? [];
+    }
+    /**
+     * Envía un mensaje usando una plantilla aprobada.
+     */
+    public function sendTemplate(string $to, string $templateName, string $languageCode = 'es', array $parameters = []): array
+    {
+        $url = $this->baseUrl . $this->phoneNumberId . '/messages';
+
+        $components = [];
+        if (!empty($parameters)) {
+            $components[] = [
+                'type'       => 'body',
+                'parameters' => collect($parameters)->map(fn($text) => ['type' => 'text', 'text' => $text])->toArray(),
+            ];
+        }
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type'    => 'individual',
+            'to'                => $to,
+            'type'              => 'template',
+            'template'          => [
+                'name'     => $templateName,
+                'language' => [
+                    'code' => $languageCode,
+                ],
+            ],
+        ];
+
+        if (!empty($components)) {
+            $payload['template']['components'] = $components;
+        }
+
+        $response = Http::withToken($this->token)->post($url, $payload);
+
+        if ($response->failed()) {
+            throw new \Exception('Error al enviar template: ' . $response->body());
         }
 
         return $response->json();

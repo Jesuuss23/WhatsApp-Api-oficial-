@@ -5,6 +5,7 @@ import { ref, watch, nextTick, onMounted, reactive } from 'vue';
 import LinkPreview from '@/Components/LinkPreview.vue';
 import echo from '@/echo';
 import CommandPopup from '@/Components/CommandPopup.vue';
+import TemplateModal from '@/Components/TemplateModal.vue';
 const facingMode = ref('user');
 const favoritedStickers = ref([]);
 const floatingDate = ref('');
@@ -18,6 +19,7 @@ const forwardSearch = ref('');
 const forwardResults = ref([]);
 const selectedContacts = ref([]);
 const isSendingCommand = ref(false);
+const showTemplateModal = ref(false);
 const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 async function openForwardModal(message) {
     forwardMessage.value = message;
@@ -816,6 +818,11 @@ const mapImageError = reactive({});
                     </div>
                 </div>
                 <button @click="openTagModal" class="bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-full text-sm font-bold">+ Etiquetas</button>
+                <button @click="showTemplateModal = true" class="bg-yellow-500 text-white px-3 py-2 rounded-full text-sm font-bold">
+                    📩 Template
+                </button>
+
+                <TemplateModal v-if="showTemplateModal" :conversation-id="conversation.id" @close="showTemplateModal = false" />
             </div>
             <Transition
                 enter-active-class="transition-opacity duration-200"
