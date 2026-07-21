@@ -16,7 +16,8 @@ class Message extends Model
         'estado',
         'texto_cuerpo',
         'reply_to_message_id',
-        'quick_reply_id'
+        'quick_reply_id',
+        'transcripcion'
     ];
 
     protected $touches = ['conversation'];

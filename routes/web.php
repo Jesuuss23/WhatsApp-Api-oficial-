@@ -12,6 +12,7 @@ use App\Http\Controllers\ContactController;
 use App\Events\TestBroadcast;
 use App\Http\Controllers\Admin\TagRuleController;
 use App\Http\Controllers\TemplateController;
+use App\Http\Controllers\AudioController;
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
      ->middleware('meta.signature');
@@ -69,6 +70,8 @@ Route::middleware('auth')->group(function () {
     //Templates iniciar conversacion 
     Route::get('/api/templates', [TemplateController::class, 'index'])->name('templates.index');
     Route::post('/chat/{conversation}/template', [TemplateController::class, 'send'])->name('templates.send');
+    //transcribir 
+    Route::post('/chat/message/{message}/transcribe', [AudioController::class, 'transcribe'])->name('audio.transcribe');
 
 
     // Administración de comandos

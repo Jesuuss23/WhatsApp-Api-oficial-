@@ -785,6 +785,26 @@ function googleMapsUrl(location) {
     }
     return `https://www.google.com/maps/place/${lat},${lng}/@${lat},${lng},17z`;
 }
+async function transcribirAudio(msg) {
+    if (msg.transcripcion) return;
+    try {
+        const res = await fetch(route('audio.transcribe', { message: msg.id }), {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+        });
+        if (res.ok) {
+            const data = await res.json();
+            msg.transcripcion = data.text;
+        } else {
+            const err = await res.json();
+            alert(err.error || 'Error al transcribir');
+        }
+    } catch (e) {
+        alert('Error de conexión');
+    }
+}
 
 const mapImageError = reactive({});
 </script>
@@ -891,10 +911,16 @@ const mapImageError = reactive({});
 
                         <!-- Audio -->
                         <div v-if="msg.tipo === 'audio' && msg.attachment?.url" class="mt-1">
-                            <audio controls class="max-w-full h-8"><source :src="msg.attachment.url" :type="msg.attachment.mime_type"></audio>
-                        </div>
-                        <div v-else-if="msg.tipo === 'audio' && !msg.attachment?.url" class="flex items-center space-x-2 text-gray-500">
-                            <span>🎤</span><span class="text-xs">Mensaje de voz</span>
+                            <audio controls class="max-w-full h-8">
+                                <source :src="msg.attachment.url" :type="msg.attachment.mime_type">
+                            </audio>
+                            <button @click="transcribirAudio(msg)"
+                                    class="text-xs text-blue-600 hover:underline mt-1">
+                                🎤 Transcribir
+                            </button>
+                            <p v-if="msg.transcripcion" class="text-xs italic text-gray-600 mt-1">
+                                "{{ msg.transcripcion }}"
+                            </p>
                         </div>
 
                         <!-- Imagen -->

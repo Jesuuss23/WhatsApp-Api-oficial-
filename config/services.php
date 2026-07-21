@@ -42,5 +42,8 @@ return [
     'verify_token'          => env('WHATSAPP_VERIFY_TOKEN'),
     'api_base_url'          => 'https://graph.facebook.com/v20.0/',
     ],
+    'openai' => [
+        'api_key' => env('OPENAI_API_KEY'),
+    ],
 
 ];
