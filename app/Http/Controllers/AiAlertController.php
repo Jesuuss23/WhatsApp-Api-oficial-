@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AiAlert;
+use App\Models\Order;
+use App\Models\Conversation;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+
+class AiAlertController extends Controller
+{
+    /**
+     * Listar todas las alertas de IA no resueltas o históricas
+     */
+    public function index()
+    {
+        $alerts = AiAlert::with(['conversation.contact', 'order.paymentMethod'])
+            ->orderBy('is_resolved', 'asc')
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return Inertia::render('AiAlerts/Index', [
+            'alerts' => $alerts
+        ]);
+    }
+
+    /**
+     * Resolver/Aprobar Pago desde el Centro de Alertas y enviar a Delivery
+     */
+    public function approvePayment(AiAlert $alert)
+    {
+        if ($alert->order) {
+            $alert->order->update([
+                'status'  => 'aprobado_delivery',
+                'user_id' => auth()->id(), // Atribución al asesor que aprueba
+            ]);
+        }
+
+        $alert->update([
+            'is_resolved'          => true,
+            'resolved_by_user_id' => auth()->id(),
+        ]);
+
+        return back()->with('success', 'Pago aprobado y orden enviada a la cola de Delivery.');
+    }
+
+    /**
+     * Rechazar Pago (Comprobante falso o erróneo)
+     */
+    public function rejectPayment(AiAlert $alert)
+    {
+        if ($alert->order) {
+            $alert->order->update(['status' => 'rechazado']);
+        }
+
+        $alert->update([
+            'is_resolved'          => true,
+            'resolved_by_user_id' => auth()->id(),
+        ]);
+
+        return back()->with('success', 'Comprobante rechazado.');
+    }
+
+    /**
+     * Marcar alerta como resuelta
+     */
+    public function resolveAlert(AiAlert $alert)
+    {
+        $alert->update([
+            'is_resolved'          => true,
+            'resolved_by_user_id' => auth()->id(),
+        ]);
+
+        return back()->with('success', 'Alerta marcada como resuelta.');
+    }
+}

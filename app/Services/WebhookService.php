@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
 use Illuminate\Support\Facades\Log;
+use App\Jobs\ProcessAiResponseJob;
 
 class WebhookService
 {
@@ -60,13 +61,13 @@ class WebhookService
             ]);
         }
 
-        // Si el cliente respondió a un mensaje específico desde WhatsApp
+        // Respuesta a mensaje citado
         $replyToMessage = null;
         if (isset($message['context']['id'])) {
             $replyToMessage = Message::where('meta_message_id', $message['context']['id'])->first();
         }
 
-        // 🟢 Normalizar los datos del anuncio si vienen en el payload
+        // Datos del anuncio
         $referralData = null;
         if (isset($message['referral'])) {
             $ref = $message['referral'];
@@ -80,7 +81,6 @@ class WebhookService
             ];
         }
 
-        // Guardar mensaje según tipo
         $messageData = [
             'conversation_id'     => $conversation->id,
             'contact_id'          => $contact->id,
@@ -90,7 +90,7 @@ class WebhookService
             'tipo'                => $type,
             'estado'              => 'delivered',
             'reply_to_message_id' => $replyToMessage?->id,
-            'referral_data'       => $referralData, 
+            'referral_data'       => $referralData,
         ];
 
         switch ($type) {
@@ -188,7 +188,7 @@ class WebhookService
 
         $contact->touch();
 
-        // Aplicar etiquetado automático (incoming)
+        // Etiquetado automático
         if (isset($savedMessage) && $savedMessage->texto_cuerpo) {
             $taggingService = new \App\Services\ApplyAutomaticTaggingRule();
             $tagId = $taggingService->apply($savedMessage->texto_cuerpo, 'incoming');
@@ -220,5 +220,10 @@ class WebhookService
                 'color_hex' => $t->color_hex,
             ]),
         ]);
+
+        // ✅ Único disparo del Job de IA (cuando esté en modo bot)
+        if ($conversation->estado === 'bot') {
+            \App\Jobs\ProcessAiResponseJob::dispatch($savedMessage);
+        }
     }
 }

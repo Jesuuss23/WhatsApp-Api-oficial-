@@ -78,7 +78,7 @@ async function sendCommand(cmd) {
         });
         if (!res.ok) throw new Error('Error');
     } catch (e) {
-        alert('Error al enviar comando');
+         console.error('Error al enviar comando:', e); 
     } finally {
         emit('sending', false);
     }

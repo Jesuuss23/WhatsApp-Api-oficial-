@@ -13,6 +13,12 @@ use App\Events\TestBroadcast;
 use App\Http\Controllers\Admin\TagRuleController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\AudioController;
+use App\Http\Controllers\AiSettingController;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\AiAlertController;
+use App\Http\Controllers\DeliveryController;
+
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
      ->middleware('meta.signature');
@@ -75,6 +81,25 @@ Route::middleware('auth')->group(function () {
     //transcribir 
     Route::post('/chat/message/{message}/transcribe', [AudioController::class, 'transcribe'])->name('audio.transcribe');
 
+
+    //Integraciones
+    Route::post('/orders/store', [OrderController::class, 'storeOrUpdate'])->name('orders.store');
+    Route::get('/ai-settings', [AiSettingController::class, 'index'])->name('ai-settings.index');
+    Route::post('/ai-settings/update', [AiSettingController::class, 'updateSettings'])->name('ai-settings.update');
+    Route::post('/ai-settings/payment-methods', [AiSettingController::class, 'storePaymentMethod'])->name('ai-settings.payment-methods.store');
+    Route::post('/ai-settings/delivery-zones', [AiSettingController::class, 'storeDeliveryZone'])->name('ai-settings.delivery-zones.store');
+    // Panel y acciones del Repartidor
+    Route::get('/delivery', [DeliveryController::class, 'index'])->name('delivery.index');
+    Route::post('/delivery/orders/{order}/messages', [DeliveryController::class, 'sendMessage'])->name('delivery.messages.store');
+    Route::post('/delivery/orders/{order}/complete', [DeliveryController::class, 'completeOrder'])->name('delivery.complete');
+    // Centro de Alertas e Insights de IA
+    Route::get('/ai-alerts', [AiAlertController::class, 'index'])->name('ai-alerts.index');
+    Route::post('/ai-alerts/{alert}/approve-payment', [AiAlertController::class, 'approvePayment'])->name('ai-alerts.approve-payment');
+    Route::post('/ai-alerts/{alert}/reject-payment', [AiAlertController::class, 'rejectPayment'])->name('ai-alerts.reject-payment');
+    Route::post('/ai-alerts/{alert}/resolve', [AiAlertController::class, 'resolveAlert'])->name('ai-alerts.resolve');
+    //reports
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::post('/chat/{id}/toggle-ai', [ChatController::class, 'toggleAi'])->name('chat.toggle-ai');
 
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {

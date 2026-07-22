@@ -83,6 +83,7 @@ const props = defineProps({
     conversation: Object,
     messages: Array,
     contactTags: Array,
+    contact: Object
 });
 const form = useForm({
     message: '',
@@ -809,6 +810,35 @@ async function transcribirAudio(msg) {
         alert('Error de conexión');
     }
 }
+// Estado local para el interruptor IA
+const isIntervened = ref(Boolean(props.conversation?.estado === 'en_atencion' || props.conversation?.estado === 'pendiente'));
+watch(() => props.conversation?.estado, (newEstado) => {
+    isIntervened.value = newEstado !== 'bot';
+});
+
+// Función para alternar el modo IA
+const toggleAi = async () => {
+    try {
+        const response = await fetch(`/chat/${props.conversation.id}/toggle-ai`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+        });
+        const data = await response.json();
+        if (response.ok) {
+            isIntervened.value = data.estado !== 'bot';
+        } else {
+            alert(data.error || 'Error al cambiar estado');
+            isIntervened.value = !isIntervened.value; // Revertir el switch en caso de error
+        }
+    } catch (error) {
+        console.error('Error al cambiar estado de IA:', error);
+        isIntervened.value = !isIntervened.value; // Revertir
+    }
+};
+
 
 const mapImageError = reactive({});
 </script>
@@ -845,7 +875,36 @@ const mapImageError = reactive({});
                 <button @click="showTemplateModal = true" class="bg-yellow-500 text-white px-3 py-2 rounded-full text-sm font-bold">
                     📩 Template
                 </button>
+                <div class="flex items-center space-x-2">
+                    <span class="text-sm font-medium text-gray-600">
+                        {{ isIntervened ? 'Apagar Bot' : 'IA Respondiendo' }}
+                    </span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input 
+                            type="checkbox" 
+                            v-model="isIntervened" 
+                            @change="toggleAi"
+                            class="sr-only peer"
+                        />
+                        <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                    </label>
+                </div>
+                <button 
+                    @click="isOrderModalOpen = true" 
+                    class="bg-green-500 hover:bg-green-600 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 shadow transition"
+                >
+                    🛍️ Crear / Ver Pedido
+                </button>
 
+                <!-- Renderizar el Modal -->
+                <OrderCardModal 
+                    :is-open="isOrderModalOpen" 
+                    :conversation="conversation" 
+                    :contact="contact" 
+                    :payment-methods="paymentMethods"
+                    :delivery-zones="deliveryZones"
+                    @close="isOrderModalOpen = false" 
+                />
                 <TemplateModal v-if="showTemplateModal" :conversation-id="conversation.id" @close="showTemplateModal = false" />
             </div>
 

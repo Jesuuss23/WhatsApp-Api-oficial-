@@ -426,14 +426,6 @@ class ChatController extends Controller
             }
         }
 
-        if (!$conversation->user_id) {
-            $conversation->update(['user_id' => auth()->id()]);
-        }
-
-        if ($conversation->estado === 'bot') {
-            $conversation->update(['estado' => 'pendiente']);
-        }
-
         // Quien envía un mensaje, por definición, acaba de "leer" la conversación
         $conversation->update(['ultimo_lector_id' => auth()->id()]);
         $conversation->refresh();
@@ -697,12 +689,6 @@ class ChatController extends Controller
             'estado'          => 'sent',
             'texto_cuerpo'    => $texto,
             'quick_reply_id'  => $quickReply->id,
-            'referral_data'   => $referral ? [
-                    'headline'    => $referral['headline'] ?? 'Anuncio de facebook',
-                    'body'        => $referral['body'] ?? '',
-                    'source_url'  => $referral['source_url'] ?? null,
-                    'image_url'   => $referral['image_url'] ?? ($referral['video_url'] ?? null),
-                ] : null,
         ]);
 
         // Emitir eventos en tiempo real
@@ -757,5 +743,18 @@ class ChatController extends Controller
         ]);
 
         return response()->json(['success' => true]);
+    }
+    public function toggleAi(Request $request, $id)
+    {
+        $conversation = Conversation::findOrFail($id);
+
+        // Alternar estado: bot ↔ pendiente
+        if ($conversation->estado === 'bot') {
+            $conversation->update(['estado' => 'pendiente']);
+        } else {
+            $conversation->update(['estado' => 'bot']);
+        }
+
+        return response()->json(['estado' => $conversation->estado]);
     }
 }

@@ -7,17 +7,13 @@ import NavLink from '@/Components/NavLink.vue';
 import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
 import { Link } from '@inertiajs/vue3';
 
-
-
 const showingNavigationDropdown = ref(false);
 </script>
 
 <template>
     <div>
         <div class="min-h-screen bg-gray-100">
-            <nav
-                class="border-b border-gray-100 bg-white"
-            >
+            <nav class="border-b border-gray-100 bg-white">
                 <!-- Primary Navigation Menu -->
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                     <div class="flex h-16 justify-between">
@@ -31,21 +27,40 @@ const showingNavigationDropdown = ref(false);
                                 </Link>
                             </div>
 
-                            <!-- Navigation Links -->
-                            <div
-                                class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex"
-                            >
+                            <!-- Navigation Links (Desktop) -->
+                            <div class="hidden space-x-4 sm:-my-px sm:ms-6 sm:flex items-center text-xs">
+                                <!-- 1. OPERACIÓN Y CHATS -->
                                 <NavLink
                                     :href="route('dashboard')"
                                     :active="route().current('dashboard')"
                                 >
                                     Dashboard
                                 </NavLink>
-                                <NavLink :href="route('tags.index')" :active="route().current('tags.index')">
-                                    Etiquetas
-                                </NavLink>
                                 <NavLink :href="route('chat.index')" :active="route().current('chat.index')">
                                     Chats
+                                </NavLink>
+
+                                <div class="h-4 w-px bg-gray-200"></div>
+
+                                <!-- 2. MÓDULOS IA Y VENTAS -->
+                                <NavLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
+                                    Config IA
+                                </NavLink>
+                                <NavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
+                                    Alertas
+                                </NavLink>
+                                <NavLink :href="route('delivery.index')" :active="route().current('delivery.index')">
+                                    Repartos
+                                </NavLink>
+                                <NavLink :href="route('reports.index')" :active="route().current('reports.index')">
+                                    Reportes
+                                </NavLink>
+
+                                <div class="h-4 w-px bg-gray-200"></div>
+
+                                <!-- 3. GESTIÓN Y ADMINISTRACIÓN (RUTAS ORIGINALES) -->
+                                <NavLink :href="route('tags.index')" :active="route().current('tags.index')">
+                                    Etiquetas
                                 </NavLink>
                                 <NavLink :href="route('files.index')" :active="route().current('files.index')">
                                     Archivos
@@ -58,7 +73,7 @@ const showingNavigationDropdown = ref(false);
                                 </NavLink>
                                 <NavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
                                     Exportar
-                                </NavLink>                                                                 
+                                </NavLink> 
                             </div>
                         </div>
 
@@ -151,7 +166,7 @@ const showingNavigationDropdown = ref(false);
                     </div>
                 </div>
 
-                <!-- Responsive Navigation Menu -->
+                <!-- Responsive Navigation Menu (Móviles) -->
                 <div
                     :class="{
                         block: showingNavigationDropdown,
@@ -165,6 +180,36 @@ const showingNavigationDropdown = ref(false);
                             :active="route().current('dashboard')"
                         >
                             Dashboard
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('chat.index')" :active="route().current('chat.index')">
+                            Chats
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
+                            Config IA
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
+                            Alertas
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('delivery.index')" :active="route().current('delivery.index')">
+                            Repartos
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('reports.index')" :active="route().current('reports.index')">
+                            Reportes
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('tags.index')" :active="route().current('tags.index')">
+                            Etiquetas
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('files.index')" :active="route().current('files.index')">
+                            Archivos
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
+                            Comandos
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
+                            Reglas Tags
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
+                            Exportar
                         </ResponsiveNavLink>
                     </div>
 
@@ -201,11 +246,9 @@ const showingNavigationDropdown = ref(false);
 
             <!-- Page Heading -->
             <header
-            
                 class="bg-white shadow"
                 v-if="$slots.header"
             >
-            <meta name="csrf-token" content="{{ csrf_token() }}">
                 <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
                     <slot name="header" />
                 </div>
