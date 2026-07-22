@@ -16,6 +16,8 @@ use App\Http\Controllers\AudioController;
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
      ->middleware('meta.signature');
+// Ruta de pruebas sin middleware meta.signature
+Route::post('/webhook/test-ad', [WhatsAppController::class, 'receiveMessage']);
 Route::get('/', function () {
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),

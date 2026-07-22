@@ -17,11 +17,14 @@ class Message extends Model
         'texto_cuerpo',
         'reply_to_message_id',
         'quick_reply_id',
-        'transcripcion'
+        'transcripcion',
+        'referral_data'
     ];
 
     protected $touches = ['conversation'];
-
+    protected $casts = [
+        'referral_data' => 'array',
+    ];
     public function conversation()
     {
         return $this->belongsTo(Conversation::class);

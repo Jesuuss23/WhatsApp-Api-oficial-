@@ -99,6 +99,7 @@ class MessageReceived implements ShouldBroadcast
             'attachment'      => $attachment,
             'location'        => $location,
             'reply_to'        => $data['reply_to'] ?? null,
+            'referral_data'   => $data['referral_data'] ?? null, 
         ];
     }
 }

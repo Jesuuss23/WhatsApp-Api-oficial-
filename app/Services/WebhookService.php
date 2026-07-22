@@ -1,12 +1,12 @@
 <?php
 
 namespace App\Services;
+
 use App\Jobs\DownloadMetaMediaJob;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
 use Illuminate\Support\Facades\Log;
-
 
 class WebhookService
 {
@@ -60,11 +60,24 @@ class WebhookService
             ]);
         }
 
-        // 👇 Nuevo: si el cliente respondió a un mensaje específico desde WhatsApp,
-        // Meta manda el WAMID de ese mensaje en context.id. Lo resolvemos a nuestro ID interno.
+        // Si el cliente respondió a un mensaje específico desde WhatsApp
         $replyToMessage = null;
         if (isset($message['context']['id'])) {
             $replyToMessage = Message::where('meta_message_id', $message['context']['id'])->first();
+        }
+
+        // 🟢 Normalizar los datos del anuncio si vienen en el payload
+        $referralData = null;
+        if (isset($message['referral'])) {
+            $ref = $message['referral'];
+            $referralData = [
+                'headline'   => $ref['headline'] ?? 'Anuncio de facebook',
+                'body'       => $ref['body'] ?? '',
+                'source_url' => $ref['source_url'] ?? null,
+                'source_id'  => $ref['source_id'] ?? null,
+                'media_type' => $ref['media_type'] ?? 'image',
+                'image_url'  => $ref['image_url'] ?? ($ref['video_url'] ?? null),
+            ];
         }
 
         // Guardar mensaje según tipo
@@ -76,12 +89,13 @@ class WebhookService
             'direccion'           => 'incoming',
             'tipo'                => $type,
             'estado'              => 'delivered',
-            'reply_to_message_id' => $replyToMessage?->id, // 👈 nuevo
+            'reply_to_message_id' => $replyToMessage?->id,
+            'referral_data'       => $referralData, 
         ];
 
         switch ($type) {
             case 'text':
-                $messageData['texto_cuerpo'] = $message['text']['body'];
+                $messageData['texto_cuerpo'] = $message['text']['body'] ?? '';
                 $savedMessage = Message::create($messageData);
                 break;
 
@@ -111,15 +125,15 @@ class WebhookService
                     'direccion_lugar' => $message['location']['address'] ?? null,
                 ]);
 
-                // Emitir evento con los datos completos (incluyendo location)
                 event(new \App\Events\MessageReceived([
-                    'id'               => $savedMessage->id,
-                    'conversation_id'  => $savedMessage->conversation_id,
-                    'texto_cuerpo'     => $savedMessage->texto_cuerpo,
-                    'tipo'             => $savedMessage->tipo,
-                    'direccion'        => $savedMessage->direccion,
-                    'created_at'       => $savedMessage->created_at,
-                    'location'         => [
+                    'id'              => $savedMessage->id,
+                    'conversation_id' => $savedMessage->conversation_id,
+                    'texto_cuerpo'    => $savedMessage->texto_cuerpo,
+                    'tipo'            => $savedMessage->tipo,
+                    'direccion'       => $savedMessage->direccion,
+                    'referral_data'   => $savedMessage->referral_data,
+                    'created_at'      => $savedMessage->created_at,
+                    'location'        => [
                         'latitud'         => $location->latitud,
                         'longitud'        => $location->longitud,
                         'nombre_lugar'    => $location->nombre_lugar,
@@ -156,19 +170,24 @@ class WebhookService
 
         if (isset($savedMessage) && !in_array($type, ['image', 'audio', 'video', 'document', 'sticker', 'location'])) {
             $eventData = $savedMessage->toArray();
+            $eventData['body']          = $savedMessage->texto_cuerpo;
+            $eventData['from']          = $savedMessage->direccion === 'incoming' ? 'contact' : 'agent';
+            $eventData['referral_data'] = $savedMessage->referral_data;
             $eventData['reply_to'] = $replyToMessage ? [
                 'id'   => $replyToMessage->id,
                 'body' => $replyToMessage->texto_cuerpo ?? 'Archivo',
                 'from' => $replyToMessage->direccion === 'incoming' ? 'contact' : 'agent',
             ] : null;
-        if ($savedMessage->texto_cuerpo) {
-            preg_match_all('#\bhttps?://[^\s<>()]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#', $savedMessage->texto_cuerpo, $matches);
-            $eventData['urls'] = $matches[0] ?? [];
-        }
+
+            if ($savedMessage->texto_cuerpo) {
+                preg_match_all('#\bhttps?://[^\s<>()]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#', $savedMessage->texto_cuerpo, $matches);
+                $eventData['urls'] = $matches[0] ?? [];
+            }
             event(new \App\Events\MessageReceived($eventData));
         }
 
         $contact->touch();
+
         // Aplicar etiquetado automático (incoming)
         if (isset($savedMessage) && $savedMessage->texto_cuerpo) {
             $taggingService = new \App\Services\ApplyAutomaticTaggingRule();
@@ -177,6 +196,7 @@ class WebhookService
                 $contact->tags()->syncWithoutDetaching([$tagId]);
             }
         }
+
         $contact->increment('contador_sin_leer');
         $conversation->update(['ultimo_lector_id' => null]);
 

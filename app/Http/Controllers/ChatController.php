@@ -166,6 +166,7 @@ class ChatController extends Controller
                     'nombre_lugar'   => $message->location->nombre_lugar,
                     'direccion_lugar'=> $message->location->direccion_lugar,
                 ] : null,
+                'referral_data' => $message->referral_data,
                 'reply_to'      => $message->replyTo ? [
                     'id'   => $message->replyTo->id,
                     'body' => $message->replyTo->texto_cuerpo ?? 'Archivo',
@@ -392,7 +393,9 @@ class ChatController extends Controller
             'estado'          => 'sent',
             'texto_cuerpo'    => $request->message ?? null,
             'reply_to_message_id' => $replyToId,
+            'referral_data'   => null,
         ]);
+
 
         // 2. Guardar el archivo adjunto (si lo hay) – ¡antes de emitir el evento!
         if ($request->hasFile('file') && $path) {
@@ -453,6 +456,7 @@ class ChatController extends Controller
                 'body' => $message->replyTo->texto_cuerpo ?? 'Archivo',
                 'from' => $message->replyTo->direccion === 'incoming' ? 'contact' : 'agent',
             ] : null,
+            'referral_data' => $message->referral_data,
             'attachment'       => $message->attachments->first() ? [
                 'url'       => asset('storage/' . $message->attachments->first()->ruta_archivo),
                 'mime_type' => $message->attachments->first()->mime_type,
@@ -480,6 +484,7 @@ class ChatController extends Controller
             'last_time'                 => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
             'unread_count'              => $contact->contador_sin_leer,
             'ultimo_lector_id'          => auth()->id(),
+            'referral_data' => $message->referral_data,
             'tags'                      => $contact->tags->map(fn($t) => [
                 'id'        => $t->id,
                 'nombre'    => $t->nombre,
@@ -644,7 +649,7 @@ class ChatController extends Controller
         $result = null;
         $path = null;
         $mimeType = null;
-        $tipoMensaje = 'text'; // 👈 default, cada rama lo puede sobreescribir
+        $tipoMensaje = 'text'; 
 
         if ($tipo === 'texto') {
             $result = $whatsappService->sendText($contact->whatsapp_id, $texto);
@@ -688,10 +693,16 @@ class ChatController extends Controller
             'user_id'         => auth()->id(),
             'meta_message_id' => $metaMessageId,
             'direccion'       => 'outgoing',
-            'tipo'            => $tipoMensaje, // 👈 ahora viene de la variable, no del ternario roto
+            'tipo'            => $tipoMensaje,
             'estado'          => 'sent',
             'texto_cuerpo'    => $texto,
             'quick_reply_id'  => $quickReply->id,
+            'referral_data'   => $referral ? [
+                    'headline'    => $referral['headline'] ?? 'Anuncio de facebook',
+                    'body'        => $referral['body'] ?? '',
+                    'source_url'  => $referral['source_url'] ?? null,
+                    'image_url'   => $referral['image_url'] ?? ($referral['video_url'] ?? null),
+                ] : null,
         ]);
 
         // Emitir eventos en tiempo real
