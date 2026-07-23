@@ -100,7 +100,16 @@ Route::middleware('auth')->group(function () {
     //reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::post('/chat/{id}/toggle-ai', [ChatController::class, 'toggleAi'])->name('chat.toggle-ai');
-
+    Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
+    Route::get('/orders/delivery-today', [OrderController::class, 'deliveryIndex'])->name('delivery.index');
+    Route::get('/api/products/search', [App\Http\Controllers\ProductController::class, 'search'])->name('api.products.search');
+// Métodos de pago
+Route::put('/ai-settings/payment-methods/{id}', [AiSettingController::class, 'updatePaymentMethod'])->name('ai-settings.payment-methods.update');
+Route::delete('/ai-settings/payment-methods/{id}', [AiSettingController::class, 'destroyPaymentMethod'])->name('ai-settings.payment-methods.destroy');
+Route::match(['PUT', 'POST'], '/orders/{order}/payment', [OrderController::class, 'updatePayment'])->name('orders.updatePayment');
+// Zonas de delivery
+Route::put('/ai-settings/delivery-zones/{id}', [AiSettingController::class, 'updateDeliveryZone'])->name('ai-settings.delivery-zones.update');
+Route::delete('/ai-settings/delivery-zones/{id}', [AiSettingController::class, 'destroyDeliveryZone'])->name('ai-settings.delivery-zones.destroy'); 
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/quick-replies/links', [App\Http\Controllers\Admin\QuickReplyController::class, 'storeLink'])->name('quick-replies.links.store');

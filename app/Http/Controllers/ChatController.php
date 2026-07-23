@@ -10,6 +10,8 @@ use Inertia\Inertia;
 use Carbon\Carbon;
 use App\Models\MessageRead;
 use App\Models\Contact;
+use App\Models\PaymentMethod;
+use App\Models\DeliveryZone;
 
 class ChatController extends Controller
 {
@@ -142,7 +144,6 @@ class ChatController extends Controller
                 );
                 $urls = $matches[0] ?? [];
             }
-
             return [
                 'id'            => $message->id,
                 'body'          => $message->texto_cuerpo,
@@ -220,7 +221,8 @@ class ChatController extends Controller
                 'color_hex' => $t->color_hex,
             ]),
         ]);
-
+        $paymentMethods = PaymentMethod::where('is_active', true)->get();
+        $deliveryZones = DeliveryZone::where('is_active', true)->get();
         return Inertia::render('Chat/Show', [
             'conversation' => [
                 'id'            => $conversation->id,
@@ -231,6 +233,9 @@ class ChatController extends Controller
             ],
             'messages'     => $messages,
             'contactTags'  => $contactTags,
+            'paymentMethods' => $paymentMethods,
+            'deliveryZones'  => $deliveryZones, 
+            'contact'      => $conversation->contact,
         ]);
     }
 

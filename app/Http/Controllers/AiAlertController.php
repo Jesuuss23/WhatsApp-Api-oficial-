@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Conversation;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use App\Models\PaymentMethod;
 
 class AiAlertController extends Controller
 {
@@ -21,7 +22,8 @@ class AiAlertController extends Controller
             ->get();
 
         return Inertia::render('AiAlerts/Index', [
-            'alerts' => $alerts
+            'alerts' => $alerts,
+            'paymentMethods' => PaymentMethod::all(),
         ]);
     }
 

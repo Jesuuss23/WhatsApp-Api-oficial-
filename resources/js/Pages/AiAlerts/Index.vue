@@ -1,12 +1,24 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Link, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import OrderCardModal from '@/Components/OrderCardModal.vue';
 
 const props = defineProps({
     alerts: Array,
+    paymentMethods: Array, // se pasa desde el controlador
 });
 
 const form = useForm({});
+
+const showOrderModal = ref(false);
+const selectedOrder = ref(null);
+
+const openOrderModal = (order) => {
+    console.log('Orden recibida:', order);
+    selectedOrder.value = order;
+    showOrderModal.value = true;
+};
 
 const approvePayment = (alertId) => {
     form.post(route('ai-alerts.approve-payment', alertId));
@@ -104,11 +116,11 @@ const formatTime = (dateString) => {
                 <div v-if="alert.order && alert.order.payment_proof_photo" class="grid grid-cols-2 gap-4 bg-white p-3 rounded-xl border">
                     <div>
                         <p class="text-[10px] font-bold text-gray-400 uppercase mb-2">Comprobante Enviado:</p>
-                        <img :src="alert.order.payment_proof_photo" class="h-32 object-contain rounded-lg border bg-black/5" />
+                        <img :src="'/storage/' + alert.order.payment_proof_photo" class="h-32 object-contain rounded-lg border bg-black/5" />
                     </div>
                     <div class="text-xs space-y-1 self-center">
                         <p><span class="font-bold text-gray-700">Monto Detectado:</span> <span class="font-mono text-green-600 font-bold">S/ {{ alert.order.total }}</span></p>
-                        <p><span class="font-bold text-gray-700">N° Operación:</span> {{ alert.order.operation_number || 'No detectado' }}</p>
+                        <p><span class="font-bold text-gray-700">Fecha:</span> {{ new Date(alert.order.created_at).toLocaleDateString('es-PE') }}</p>
                         <p><span class="font-bold text-gray-700">Método:</span> {{ alert.order.payment_method ? alert.order.payment_method.title : 'Yape / Plin' }}</p>
                     </div>
                 </div>
@@ -140,9 +152,24 @@ const formatTime = (dateString) => {
                             ✅ Marcar como Atendido
                         </button>
                     </template>
+
+                    <!-- Botón Ver Orden (común a todas) -->
+                    <button @click="openOrderModal(alert.order)" class="bg-blue-100 text-blue-700 px-3 py-1 rounded text-xs">
+                        📋 Ver Orden
+                    </button>
                 </div>
             </div>
         </div>
+
+        <!-- Modal de Orden (solo lectura) -->
+        <OrderCardModal 
+            v-if="showOrderModal"
+            :is-open="showOrderModal" 
+            :existing-order="selectedOrder"
+            :read-only="true"
+            :payment-methods="paymentMethods"
+            @close="showOrderModal = false" 
+        />
     </div>
     </AuthenticatedLayout>
 </template>

@@ -9,5 +9,5 @@ class PaymentMethod extends Model
 {
     use HasFactory;
 
-    protected $guarded = [];
+    protected $fillable = ['type', 'title', 'account_number', 'account_holder', 'qr_image', 'is_active'];
 }

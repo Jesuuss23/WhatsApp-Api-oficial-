@@ -7,6 +7,8 @@ import echo from '@/echo';
 import CommandPopup from '@/Components/CommandPopup.vue';
 import TemplateModal from '@/Components/TemplateModal.vue';
 import AdReferralCard from '@/Components/AdReferralCard.vue';
+import OrderCardModal from '@/Components/OrderCardModal.vue';
+const isOrderModalOpen = ref(false);
 const facingMode = ref('user');
 const favoritedStickers = ref([]);
 const floatingDate = ref('');
@@ -83,7 +85,9 @@ const props = defineProps({
     conversation: Object,
     messages: Array,
     contactTags: Array,
-    contact: Object
+    paymentMethods: Array,   
+    deliveryZones: Array, 
+    contact: Object,    
 });
 const form = useForm({
     message: '',
@@ -900,7 +904,7 @@ const mapImageError = reactive({});
                 <OrderCardModal 
                     :is-open="isOrderModalOpen" 
                     :conversation="conversation" 
-                    :contact="contact" 
+                    :contact="contact"  
                     :payment-methods="paymentMethods"
                     :delivery-zones="deliveryZones"
                     @close="isOrderModalOpen = false" 

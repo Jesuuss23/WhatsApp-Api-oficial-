@@ -1,8 +1,32 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { ref } from 'vue';
-import { useForm, Link } from '@inertiajs/vue3';
+import { useForm, Link, router } from '@inertiajs/vue3';
+const editingPaymentId = ref(null);
 
+function openEditPayment(method) {
+    editingPaymentId.value = method.id;
+    paymentForm.type = method.type;
+    paymentForm.title = method.title;
+    paymentForm.account_number = method.account_number;
+    paymentForm.account_holder = method.account_holder;
+    paymentForm.qr_image = null; // no se puede previsualizar archivo, se subirá uno nuevo si se desea
+}
+
+function updatePaymentMethod() {
+    paymentForm.put(route('ai-settings.payment-methods.update', editingPaymentId.value), {
+        onSuccess: () => {
+            editingPaymentId.value = null;
+            paymentForm.reset();
+        }
+    });
+}
+
+function deletePaymentMethod(id) {
+    if (confirm('¿Eliminar método de pago?')) {
+        router.delete(route('ai-settings.payment-methods.destroy', id));
+    }
+}
 const props = defineProps({
     settings: Object,
     paymentMethods: Array,
@@ -28,6 +52,7 @@ const paymentForm = useForm({
     title: '',
     account_number: '',
     account_holder: '',
+    qr_image: null,
 });
 
 // Formulario de Zona de Delivery
@@ -137,7 +162,7 @@ const saveDeliveryZone = () => {
 
         <!-- TAB 3: Métodos de Pago -->
         <div v-if="activeTab === 'payments'" class="space-y-6">
-            <form @submit.prevent="savePaymentMethod" class="bg-white p-4 rounded-xl border shadow-sm grid grid-cols-4 gap-3 text-xs">
+           <form @submit.prevent="editingPaymentId ? updatePaymentMethod() : savePaymentMethod()" class="bg-white p-4 rounded-xl border shadow-sm grid grid-cols-4 gap-3 text-xs">
                 <div>
                     <label class="font-bold text-gray-700">Tipo</label>
                     <select v-model="paymentForm.type" class="w-full border rounded p-2 mt-1">
@@ -156,19 +181,37 @@ const saveDeliveryZone = () => {
                     <label class="font-bold text-gray-700">Número de Celular / Cuenta</label>
                     <input v-model="paymentForm.account_number" type="text" class="w-full border rounded p-2 mt-1" placeholder="987654321" />
                 </div>
-                <div class="flex items-end">
-                    <button type="submit" class="w-full bg-green-600 text-white font-bold p-2 rounded hover:bg-green-700">➕ Agregar Pago</button>
-                </div>
+                <div>
+                     <label class="font-bold text-gray-700">Imagen QR (opcional)</label>
+                    <input 
+                        type="file" 
+                        accept="image/*" 
+                        @input="paymentForm.qr_image = $event.target.files[0]" 
+                        class="w-full border rounded p-2 mt-1 text-xs" 
+                    />
+                </div> 
+                    <div class="flex items-end">
+        <button type="submit" class="w-full bg-green-600 text-white font-bold p-2 rounded hover:bg-green-700">
+            {{ editingPaymentId ? 'Actualizar' : '➕ Agregar Pago' }}
+        </button>
+    </div>              
             </form>
 
             <div class="bg-white rounded-xl border p-4">
                 <h4 class="font-bold text-xs text-gray-700 mb-3">Métodos Registrados para la IA</h4>
                 <div class="grid grid-cols-3 gap-3 text-xs">
-                    <div v-for="method in paymentMethods" :key="method.id" class="border p-3 rounded-lg bg-gray-50">
-                        <span class="font-bold uppercase text-green-700">{{ method.type }}</span>
-                        <p class="font-semibold mt-1">{{ method.title }}</p>
-                        <p class="text-gray-500 font-mono">{{ method.account_number }}</p>
+                <div v-for="method in paymentMethods" :key="method.id" class="border p-3 rounded-lg bg-gray-50">
+                    <span class="font-bold uppercase text-green-700">{{ method.type }}</span>
+                    <p class="font-semibold mt-1">{{ method.title }}</p>
+                    <p class="text-gray-500 font-mono">{{ method.account_number }}</p>
+                    <div v-if="method.qr_image" class="mt-1">
+                        <img :src="'/storage/' + method.qr_image" class="h-16 object-contain rounded border" />
                     </div>
+                    <div class="flex gap-2 mt-2">
+                        <button @click="openEditPayment(method)" class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">✏️ Editar</button>
+                        <button @click="deletePaymentMethod(method.id)" class="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">🗑️ Eliminar</button>
+                    </div>
+                </div>
                 </div>
             </div>
         </div>

@@ -4,8 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Conversation;
+use App\Models\AiAlert;
+use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
-
+use Illuminate\Support\Facades\Storage;
+use App\Models\Message;
+use App\Events\MessageSent;
+use App\Events\ConversationUpdated;
 class OrderController extends Controller
 {
     /**
@@ -27,9 +32,17 @@ class OrderController extends Controller
             'total'             => 'required|numeric|min:0',
             'payment_method_id' => 'nullable|exists:payment_methods,id',
             'seller_type'       => 'required|in:ia,humano',
+            'context'           => 'nullable|string',
+            'payment_proof'     => 'nullable|image|max:2048', // comprobante de pago
         ]);
 
-        // Si la orden ya existe para esta conversación en estado revisión/pendiente, la actualizamos
+        // Guardar comprobante si se adjuntó
+        if ($request->hasFile('payment_proof')) {
+            $path = $request->file('payment_proof')->store('payment_proofs', 'public');
+            $validated['payment_proof_photo'] = $path;
+        }
+
+        // Crear o actualizar la orden
         $order = Order::updateOrCreate(
             [
                 'conversation_id' => $validated['conversation_id'],
@@ -37,10 +50,114 @@ class OrderController extends Controller
             ],
             array_merge($validated, [
                 'user_id' => auth()->id(), // Atribución al asesor que guarda/aprueba
-                'status'  => 'aprobado_delivery', // Al guardar el asesor, pasa directo a cola de repartidores
+                'status'  => 'aprobado_delivery',
+                'context' => $validated['context'] ?? null,
             ])
         );
 
+        // Crear alerta en el centro de alertas
+        AiAlert::create([
+            'conversation_id' => $validated['conversation_id'],
+            'order_id'        => $order->id,
+            'type'            => 'pago_revision',
+            'severity'        => 'alta',
+            'key_message'     => 'Pedido confirmado por ' . (auth()->user()->name ?? 'Asesor'),
+            'ai_context'      => $order->context ?? 'Pedido registrado desde el chat.',
+            'is_resolved'     => false,
+        ]);
+
+        // Enviar mensaje al cliente por WhatsApp
+        $contact = \App\Models\Contact::find($validated['contact_id']);
+        if ($contact) {
+            $whatsapp = new WhatsAppService();
+            if ($order->payment_proof_photo) {
+                $mensaje = "✅ ¡Gracias por tu compra! Tu pedido ha sido confirmado. " .
+                           "Recibirás tu entrega antes del " . now()->addWeek()->format('d/m/Y') . ". " .
+                           "Resumen: " . $order->order_details . ". Total: S/ " . $order->total;
+            } else {
+                $mensaje = "📝 Tu pedido ha sido registrado. Por favor envía tu comprobante de pago para confirmarlo. " .
+                           "Resumen: " . $order->order_details . ". Total: S/ " . $order->total;
+            }
+            try {
+                $whatsapp->sendText($contact->whatsapp_id, $mensaje);
+            } catch (\Exception $e) {
+                \Log::error("Error al enviar mensaje de pedido: " . $e->getMessage());
+            }
+            // Guardar mensaje en el chat
+            $conversation = Conversation::find($validated['conversation_id']);
+            $metaMessageId = $result['messages'][0]['id'] ?? null;
+
+            $message = Message::create([
+                'conversation_id' => $order->conversation_id,
+                'contact_id'      => $order->contact_id,
+                'user_id'         => auth()->id(),
+                'meta_message_id' => $metaMessageId,
+                'direccion'       => 'outgoing',
+                'tipo'            => 'text',
+                'estado'          => 'sent',
+                'texto_cuerpo'    => $mensaje,
+            ]);
+
+            // Emitir evento en tiempo real
+            $messageData = [
+                'id'               => $message->id,
+                'conversation_id'  => $message->conversation_id,
+                'texto_cuerpo'     => $message->texto_cuerpo,
+                'tipo'             => $message->tipo,
+                'direccion'        => $message->direccion,
+                'created_at'       => $message->created_at,
+                'attachment'       => null,
+                'location'         => null,
+                'reply_to'         => null,
+                'urls'             => [],
+            ];
+            \App\Events\MessageSent::dispatch($messageData);
+
+            // Actualizar lista de chats
+            $contact = $conversation->contact;
+            \App\Events\ConversationUpdated::dispatch([
+                'id'                        => $conversation->id,
+                'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+                'whatsapp_id'               => $contact->whatsapp_id,
+                'estado'                    => $conversation->estado,
+                'asignado_a'                => $conversation->user ? $conversation->user->nombre : null,
+                'ultimo_agente'             => auth()->user()->nombre,
+                'ultimo_mensaje_agente_hace'=> 'ahora',
+                'last_message'              => 'Tú: ' . ($mensaje ?? 'Pedido'),
+                'last_time'                 => now()->diffForHumans(),
+                'unread_count'              => $contact->contador_sin_leer,
+                'ultimo_lector_id'          => auth()->id(),
+                'tags'                      => $contact->tags->map(fn($t) => [
+                    'id'        => $t->id,
+                    'nombre'    => $t->nombre,
+                    'color_hex' => $t->color_hex,
+                ]),
+            ]);
+        }
+
         return back()->with('success', 'Pedido confirmado y enviado a la cola de Delivery correctamente.');
+    }
+
+    /**
+     * Actualizar solo la información de pago de una orden (desde el centro de alertas)
+     */
+    public function updatePayment(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'payment_method_id' => 'required|exists:payment_methods,id',
+            'payment_proof'     => 'nullable|image|max:2048',
+        ]);
+
+        if ($request->hasFile('payment_proof')) {
+            if ($order->payment_proof_photo) {
+                Storage::disk('public')->delete($order->payment_proof_photo);
+            }
+            $path = $request->file('payment_proof')->store('payment_proofs', 'public');
+            $validated['payment_proof_photo'] = $path;
+        }
+
+        $order->update($validated);
+
+        return back()->with('success', 'Información de pago actualizada.');
     }
 }
