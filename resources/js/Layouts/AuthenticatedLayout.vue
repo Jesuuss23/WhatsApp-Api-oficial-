@@ -28,52 +28,151 @@ const showingNavigationDropdown = ref(false);
                             </div>
 
                             <!-- Navigation Links (Desktop) -->
-                            <div class="hidden space-x-4 sm:-my-px sm:ms-6 sm:flex items-center text-xs">
-                                <!-- 1. OPERACIÓN Y CHATS -->
-                                <NavLink
-                                    :href="route('dashboard')"
-                                    :active="route().current('dashboard')"
-                                >
+                            <div class="hidden sm:flex sm:items-center sm:space-x-4 text-xs">
+                                <!-- Dashboard (siempre visible) -->
+                                <NavLink :href="route('dashboard')" :active="route().current('dashboard')">
                                     Dashboard
                                 </NavLink>
-                                <NavLink :href="route('chat.index')" :active="route().current('chat.index')">
-                                    Chats
-                                </NavLink>
 
+                                <!-- Separador -->
                                 <div class="h-4 w-px bg-gray-200"></div>
 
-                                <!-- 2. MÓDULOS IA Y VENTAS -->
-                                <NavLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
-                                    Config IA
-                                </NavLink>
-                                <NavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
-                                    Alertas
-                                </NavLink>
-                                <NavLink :href="route('delivery.index')" :active="route().current('delivery.index')">
-                                    Repartos
-                                </NavLink>
-                                <NavLink :href="route('reports.index')" :active="route().current('reports.index')">
-                                    Reportes
-                                </NavLink>
+                                <!-- 💬 Conversaciones (dropdown) -->
+                                <Dropdown align="left" width="48">
+                                    <template #trigger>
+                                        <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
+                                            💬 Conversaciones
+                                            <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                            </svg>
+                                        </button>
+                                    </template>
+                                    <template #content>
+                                        <DropdownLink :href="route('chat.index')" :active="route().current('chat.index')">
+                                            Chats
+                                        </DropdownLink>
+                                        <DropdownLink :href="route('internal-chat.index')" :active="route().current('internal-chat.index')">
+                                            Chats Internos
+                                        </DropdownLink>
+                                    </template>
+                                </Dropdown>
 
+                                <!-- Separador -->
                                 <div class="h-4 w-px bg-gray-200"></div>
 
-                                <!-- 3. GESTIÓN Y ADMINISTRACIÓN (RUTAS ORIGINALES) -->
-                                <NavLink :href="route('tags.index')" :active="route().current('tags.index')">
-                                    Etiquetas
-                                </NavLink>
-                                <NavLink :href="route('files.index')" :active="route().current('files.index')">
-                                    Archivos
-                                </NavLink>
-                                <NavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
-                                    Comandos
-                                </NavLink>
-                                <NavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
-                                    Reglas Tags
-                                </NavLink>
-                                <NavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
-                                    Exportar
-                                </NavLink> 
+                                <!-- Grupos solo para NO repartidores -->
+                                <template v-if="$page.props.auth.rol !== 'Repartidor'">
+                                    <!-- 🤖 Inteligencia Artificial (dropdown) -->
+                                    <Dropdown align="left" width="48">
+                                        <template #trigger>
+                                            <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
+                                                🤖 Inteligencia Artificial
+                                                <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                                </svg>
+                                            </button>
+                                        </template>
+                                        <template #content>
+                                            <DropdownLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
+                                                Config IA
+                                            </DropdownLink>
+                                            <DropdownLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
+                                                Alertas
+                                            </DropdownLink>
+                                        </template>
+                                    </Dropdown>
+
+                                    <!-- Separador -->
+                                    <div class="h-4 w-px bg-gray-200"></div>
+
+                                    <!-- 📊 Gestión (dropdown) -->
+                                    <Dropdown align="left" width="48">
+                                        <template #trigger>
+                                            <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
+                                                📊 Gestión
+                                                <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                                </svg>
+                                            </button>
+                                        </template>
+                                        <template #content>
+                                            <DropdownLink :href="route('reports.index')" :active="route().current('reports.index')">
+                                                Reportes
+                                            </DropdownLink>
+                                            <DropdownLink :href="route('tags.index')" :active="route().current('tags.index')">
+                                                Etiquetas
+                                            </DropdownLink>
+                                            <DropdownLink :href="route('files.index')" :active="route().current('files.index')">
+                                                Archivos
+                                            </DropdownLink>
+                                            <DropdownLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
+                                                Exportar
+                                            </DropdownLink>
+                                        </template>
+                                    </Dropdown>
+
+                                    <!-- Separador -->
+                                    <div class="h-4 w-px bg-gray-200"></div>
+
+                                    <!-- ⚙️ Administración (dropdown) -->
+                                    <Dropdown align="left" width="48">
+                                        <template #trigger>
+                                            <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
+                                                ⚙️ Administración
+                                                <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                                </svg>
+                                            </button>
+                                        </template>
+                                        <template #content>
+                                            <DropdownLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
+                                                Comandos
+                                            </DropdownLink>
+                                            <DropdownLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
+                                                Reglas Tags
+                                            </DropdownLink>
+                                            <DropdownLink :href="route('admin.users.index')" :active="route().current('admin.users.index')">
+                                                Usuarios
+                                            </DropdownLink>
+                                        </template>
+                                    </Dropdown>
+
+                                    <!-- Separador -->
+                                    <div class="h-4 w-px bg-gray-200"></div>
+                                </template>
+                                <!-- 🛍️ Productos (dropdown) -->
+                                <Dropdown align="left" width="48">
+                                    <template #trigger>
+                                        <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
+                                            🛍️ Productos
+                                            <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                            </svg>
+                                        </button>
+                                    </template>
+                                    <template #content>
+                                        <DropdownLink :href="route('admin.products.index')" :active="route().current('admin.products.index')">
+                                            Productos
+                                        </DropdownLink>
+                                    </template>
+                                </Dropdown>
+
+                                <!-- 🚚 Repartos (dropdown) -->
+                                <Dropdown align="left" width="48">
+                                    <template #trigger>
+                                        <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
+                                            🚚 Repartos
+                                            <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                            </svg>
+                                        </button>
+                                    </template>
+                                    <template #content>
+                                        <DropdownLink :href="route('delivery.index')" :active="route().current('delivery.index')">
+                                            Repartos
+                                        </DropdownLink>
+                                    </template>
+                                </Dropdown>
                             </div>
                         </div>
 
@@ -175,52 +274,107 @@ const showingNavigationDropdown = ref(false);
                     class="sm:hidden"
                 >
                     <div class="space-y-1 pb-3 pt-2">
-                        <ResponsiveNavLink
-                            :href="route('dashboard')"
-                            :active="route().current('dashboard')"
-                        >
+                        <!-- Dashboard (siempre visible) -->
+                        <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')">
                             Dashboard
                         </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('chat.index')" :active="route().current('chat.index')">
-                            Chats
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
-                            Config IA
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
-                            Alertas
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('delivery.index')" :active="route().current('delivery.index')">
-                            Repartos
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('reports.index')" :active="route().current('reports.index')">
-                            Reportes
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('tags.index')" :active="route().current('tags.index')">
-                            Etiquetas
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('files.index')" :active="route().current('files.index')">
-                            Archivos
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
-                            Comandos
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
-                            Reglas Tags
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
-                            Exportar
-                        </ResponsiveNavLink>
+
+                        <!-- 💬 Conversaciones -->
+                        <div class="mt-2">
+                            <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                                💬 Conversaciones
+                            </div>
+                            <div class="ml-4 space-y-1">
+                                <ResponsiveNavLink :href="route('chat.index')" :active="route().current('chat.index')">
+                                    Chats
+                                </ResponsiveNavLink>
+                                <ResponsiveNavLink :href="route('internal-chat.index')" :active="route().current('internal-chat.index')">
+                                    Chats Internos
+                                </ResponsiveNavLink>
+                            </div>
+                        </div>
+
+                        <!-- Grupos solo para NO repartidores -->
+                        <template v-if="$page.props.auth.rol !== 'Repartidor'">
+                            <!-- 🤖 Inteligencia Artificial -->
+                            <div class="mt-2">
+                                <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                                    🤖 Inteligencia Artificial
+                                </div>
+                                <div class="ml-4 space-y-1">
+                                    <ResponsiveNavLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
+                                        Config IA
+                                    </ResponsiveNavLink>
+                                    <ResponsiveNavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
+                                        Alertas
+                                    </ResponsiveNavLink>
+                                </div>
+                            </div>
+
+                            <!-- 📊 Gestión -->
+                            <div class="mt-2">
+                                <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                                    📊 Gestión
+                                </div>
+                                <div class="ml-4 space-y-1">
+                                    <ResponsiveNavLink :href="route('reports.index')" :active="route().current('reports.index')">
+                                        Reportes
+                                    </ResponsiveNavLink>
+                                    <ResponsiveNavLink :href="route('tags.index')" :active="route().current('tags.index')">
+                                        Etiquetas
+                                    </ResponsiveNavLink>
+                                    <ResponsiveNavLink :href="route('files.index')" :active="route().current('files.index')">
+                                        Archivos
+                                    </ResponsiveNavLink>
+                                    <ResponsiveNavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
+                                        Exportar
+                                    </ResponsiveNavLink>
+                                </div>
+                            </div>
+
+                            <!-- ⚙️ Administración -->
+                            <div class="mt-2">
+                                <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                                    ⚙️ Administración
+                                </div>
+                                <div class="ml-4 space-y-1">
+                                    <ResponsiveNavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
+                                        Comandos
+                                    </ResponsiveNavLink>
+                                    <ResponsiveNavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
+                                        Reglas Tags
+                                    </ResponsiveNavLink>
+                                </div>
+                            </div>
+                        </template>
+                        <!-- 🛍️ Productos -->
+                        <div class="mt-2">
+                            <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                                🛍️ Productos
+                            </div>
+                            <div class="ml-4 space-y-1">
+                                <ResponsiveNavLink :href="route('admin.products.index')" :active="route().current('admin.products.index')">
+                                    Productos
+                                </ResponsiveNavLink>
+                            </div>
+                        </div>
+                        <!-- 🚚 Repartos (siempre visible) -->
+                        <div class="mt-2">
+                            <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                                🚚 Repartos
+                            </div>
+                            <div class="ml-4 space-y-1">
+                                <ResponsiveNavLink :href="route('delivery.index')" :active="route().current('delivery.index')">
+                                    Repartos
+                                </ResponsiveNavLink>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Responsive Settings Options -->
-                    <div
-                        class="border-t border-gray-200 pb-1 pt-4"
-                    >
+                    <div class="border-t border-gray-200 pb-1 pt-4">
                         <div class="px-4">
-                            <div
-                                class="text-base font-medium text-gray-800"
-                            >
+                            <div class="text-base font-medium text-gray-800">
                                 {{ $page.props.auth.user.name }}
                             </div>
                             <div class="text-sm font-medium text-gray-500">

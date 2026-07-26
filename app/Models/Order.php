@@ -50,4 +50,8 @@ class Order extends Model
     {
         return $this->hasMany(OrderMessage::class);
     }
+    public function internalConversation()
+    {
+        return $this->belongsTo(InternalConversation::class, 'internal_conversation_id');
+    }
 }

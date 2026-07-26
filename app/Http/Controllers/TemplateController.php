@@ -8,21 +8,19 @@ use Illuminate\Http\Request;
 
 class TemplateController extends Controller
 {
+
     public function index(WhatsAppService $ws)
     {
         try {
             $rawTemplates = $ws->getTemplates();
 
-            // Transformación segura soportando Array u Objeto
             $templates = collect($rawTemplates)->map(function ($template) {
-                // Convertimos a array por si viene como stdClass/Objeto
                 $t = (array) $template;
 
                 return [
-                    'id'         => $t['id'] ?? ($t['name'] ?? 'tpl_' . rand(100, 999)),
-                    'name'       => $t['name'] ?? 'Sin nombre',
-                    'nombre'     => $t['name'] ?? 'Sin nombre',
-                    'language'   => $t['language'] ?? 'en_US', // Mantenemos el código exacto de Meta (ej: 'en_US')
+                    'id'         => $t['id'] ?? $t['name'],
+                    'name'       => $t['name'],
+                    'language'   => $t['language'] ?? 'es', // Extrae "es" directamente desde la API
                     'category'   => $t['category'] ?? 'UTILITY',
                     'components' => $t['components'] ?? [],
                 ];
@@ -30,11 +28,7 @@ class TemplateController extends Controller
 
             return response()->json($templates);
         } catch (\Throwable $e) {
-            // Throwable captura tanto Exceptions como Fatal Errors/TypeErrors
-            return response()->json([
-                'error' => $e->getMessage(),
-                'line'  => $e->getLine()
-            ], 500);
+            return response()->json(['error' => $e->getMessage()], 500);
         }
     }
 
@@ -45,7 +39,7 @@ class TemplateController extends Controller
 
         $request->validate([
             'template_name' => 'required|string',
-            'language'      => 'required|string|max:10', // Acepta 'en_US', 'es', etc.
+            'language'      => 'required|string|max:10',
             'parameters'    => 'nullable|array',
         ]);
 
@@ -57,23 +51,49 @@ class TemplateController extends Controller
                 $request->parameters ?? []
             );
 
-            // Guardar mensaje en BD
+            // Obtener el contenido real de la plantilla
+            $templateData = $ws->getTemplateByNameAndLanguage($request->template_name, $request->language);
+            $realText = '';
+            if ($templateData) {
+                $bodyComponent = collect($templateData['components'] ?? [])->firstWhere('type', 'BODY');
+                if ($bodyComponent && isset($bodyComponent['text'])) {
+                    $realText = $bodyComponent['text'];
+                    foreach (($request->parameters ?? []) as $i => $param) {
+                        $realText = str_replace('{{' . ($i + 1) . '}}', $param, $realText);
+                    }
+                }
+            }
+            if (empty($realText)) {
+                $realText = 'Template: ' . $request->template_name;
+            }
+
             $message = \App\Models\Message::create([
                 'conversation_id' => $conversation->id,
                 'contact_id'      => $conversation->contact_id,
                 'user_id'         => auth()->id(),
                 'meta_message_id' => $result['messages'][0]['id'] ?? null,
                 'direccion'       => 'outgoing',
-                'tipo'            => 'template',
+                'tipo'            => 'text',
                 'estado'          => 'sent',
-                'texto_cuerpo'    => 'Template: ' . $request->template_name,
+                'texto_cuerpo'    => $realText,
             ]);
 
-            // Emitir evento en tiempo real
-            \App\Events\MessageSent::dispatch($message->toArray());
+            $messageData = [
+                'id'               => $message->id,
+                'conversation_id'  => $message->conversation_id,
+                'texto_cuerpo'     => $message->texto_cuerpo,
+                'tipo'             => $message->tipo,
+                'direccion'        => $message->direccion,
+                'created_at'       => $message->created_at,
+                'attachment'       => null,
+                'location'         => null,
+                'reply_to'         => null,
+                'urls'             => [],
+            ];
+            \App\Events\MessageSent::dispatch($messageData);
 
             return response()->json(['success' => true]);
-        } catch (\Throwable $e) {
+        } catch (\Exception $e) {
             return response()->json(['error' => $e->getMessage()], 500);
         }
     }

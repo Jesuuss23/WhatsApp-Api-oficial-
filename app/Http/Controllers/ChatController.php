@@ -762,4 +762,119 @@ class ChatController extends Controller
 
         return response()->json(['estado' => $conversation->estado]);
     }
+public function newConversation(Request $request)
+{
+    $request->validate([
+        'phone'         => 'required|string|max:20',
+        'template_name' => 'required|string',
+        'language'      => 'required|string|max:10',
+        'parameters'    => 'nullable|array',
+    ]);
+
+    // Formatear número de teléfono
+    $cleanPhone = preg_replace('/[^0-9]/', '', $request->phone);
+
+    // Buscar o crear contacto
+    $contact = Contact::firstOrCreate(
+        ['whatsapp_id' => $cleanPhone],
+        ['nombre_whatsapp' => null]
+    );
+
+    // Buscar conversación abierta o crear una nueva
+    $conversation = Conversation::where('contact_id', $contact->id)
+        ->where('estado', '!=', 'cerrada')
+        ->first();
+
+    if (!$conversation) {
+        $conversation = Conversation::create([
+            'contact_id' => $contact->id,
+            'estado'     => 'bot',
+        ]);
+    }
+
+    // Enviar la plantilla usando el servicio
+    $whatsappService = app(WhatsAppService::class);
+
+    try {
+        $result = $whatsappService->sendTemplate(
+            $contact->whatsapp_id,
+            $request->template_name,
+            $request->language,
+            $request->parameters ?? []
+        );
+
+        // Obtener el contenido real de la plantilla desde la API de Meta
+        $templateData = $whatsappService->getTemplateByNameAndLanguage($request->template_name, $request->language);
+        $realText = '';
+        if ($templateData) {
+            $bodyComponent = collect($templateData['components'] ?? [])
+                ->firstWhere('type', 'BODY');
+
+            if ($bodyComponent && isset($bodyComponent['text'])) {
+                $realText = $bodyComponent['text'];
+                foreach (($request->parameters ?? []) as $i => $param) {
+                    $realText = str_replace('{{' . ($i + 1) . '}}', $param, $realText);
+                }
+            }
+        }
+
+        // Si no se pudo obtener, usar un texto genérico
+        if (empty($realText)) {
+            $realText = 'Mensaje automático: ' . $request->template_name;
+        }
+
+        // Guardar mensaje en BD
+        $message = Message::create([
+            'conversation_id' => $conversation->id,
+            'contact_id'      => $contact->id,
+            'user_id'         => auth()->id(),
+            'meta_message_id' => $result['messages'][0]['id'] ?? null,
+            'direccion'       => 'outgoing',
+            'tipo'            => 'text',
+            'estado'          => 'sent',
+            'texto_cuerpo'    => $realText,
+        ]);
+
+        // Emitir eventos en tiempo real
+        $messageData = [
+            'id'               => $message->id,
+            'conversation_id'  => $message->conversation_id,
+            'texto_cuerpo'     => $message->texto_cuerpo,
+            'tipo'             => $message->tipo,
+            'direccion'        => $message->direccion,
+            'created_at'       => $message->created_at,
+            'attachment'       => null,
+            'location'         => null,
+            'reply_to'         => null,
+            'urls'             => [],
+        ];
+        \App\Events\MessageSent::dispatch($messageData);
+
+        // Actualizar lista de chats
+        \App\Events\ConversationUpdated::dispatch([
+            'id'                        => $conversation->id,
+            'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+            'whatsapp_id'               => $contact->whatsapp_id,
+            'estado'                    => $conversation->estado,
+            'asignado_a'                => $conversation->user ? $conversation->user->nombre : null,
+            'ultimo_agente'             => auth()->user()->nombre,
+            'ultimo_mensaje_agente_hace'=> 'ahora',
+            'last_message'              => 'Tú: ' . ($realText ?? 'Template enviado'),
+            'last_time'                 => now()->diffForHumans(),
+            'unread_count'              => 0,
+            'ultimo_lector_id'          => auth()->id(),
+            'tags'                      => $contact->tags->map(fn($t) => [
+                'id'        => $t->id,
+                'nombre'    => $t->nombre,
+                'color_hex' => $t->color_hex,
+            ]),
+        ]);
+
+        return redirect()->route('chat.show', $conversation->id)
+            ->with('success', 'Plantilla enviada correctamente.');
+    } catch (\Exception $e) {
+        \Log::error('Error enviando template en newConversation: ' . $e->getMessage());
+        return back()->withErrors(['error' => 'Error al enviar template: ' . $e->getMessage()]);
+    }
+}
 }

@@ -18,6 +18,8 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\AiAlertController;
 use App\Http\Controllers\DeliveryController;
+use App\Http\Controllers\InternalChatController;
+use App\Http\Controllers\ProductController;
 
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
@@ -101,8 +103,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::post('/chat/{id}/toggle-ai', [ChatController::class, 'toggleAi'])->name('chat.toggle-ai');
     Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
-    Route::get('/orders/delivery-today', [OrderController::class, 'deliveryIndex'])->name('delivery.index');
     Route::get('/api/products/search', [App\Http\Controllers\ProductController::class, 'search'])->name('api.products.search');
+
+    Route::get('/api/delivery-users', [App\Http\Controllers\UserController::class, 'deliveryUsers'])->name('api.delivery.users');
+    Route::post('/orders/{order}/assign-delivery', [OrderController::class, 'assignDelivery'])->name('orders.assignDelivery');
+    Route::post('/internal/conversations/{conversation}/messages', [InternalChatController::class, 'store'])->name('internal.messages.store');
+    Route::get('/internal-chat', [InternalChatController::class, 'index'])->name('internal-chat.index');
+Route::get('/internal-chat/{id}', [InternalChatController::class, 'show'])->name('internal-chat.show');
 // Métodos de pago
 Route::put('/ai-settings/payment-methods/{id}', [AiSettingController::class, 'updatePaymentMethod'])->name('ai-settings.payment-methods.update');
 Route::delete('/ai-settings/payment-methods/{id}', [AiSettingController::class, 'destroyPaymentMethod'])->name('ai-settings.payment-methods.destroy');
@@ -110,6 +117,14 @@ Route::match(['PUT', 'POST'], '/orders/{order}/payment', [OrderController::class
 // Zonas de delivery
 Route::put('/ai-settings/delivery-zones/{id}', [AiSettingController::class, 'updateDeliveryZone'])->name('ai-settings.delivery-zones.update');
 Route::delete('/ai-settings/delivery-zones/{id}', [AiSettingController::class, 'destroyDeliveryZone'])->name('ai-settings.delivery-zones.destroy'); 
+Route::get('/api/users/search', [App\Http\Controllers\UserController::class, 'searchUsers'])->name('api.users.search');
+Route::post('/internal/conversations', [InternalChatController::class, 'storeConversation'])->name('internal.conversations.store');
+Route::post('/chat/new-conversation', [ChatController::class, 'newConversation'])->name('chat.new-conversation');
+    Route::get('/admin/products', [ProductController::class, 'index'])->name('admin.products.index');
+    Route::post('/admin/products', [ProductController::class, 'store'])->name('admin.products.store');
+    Route::put('/admin/products/{product}', [ProductController::class, 'update'])->name('admin.products.update');
+    Route::delete('/admin/products/{product}', [ProductController::class, 'destroy'])->name('admin.products.destroy');
+
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/quick-replies/links', [App\Http\Controllers\Admin\QuickReplyController::class, 'storeLink'])->name('quick-replies.links.store');

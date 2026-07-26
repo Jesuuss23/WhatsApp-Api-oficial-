@@ -20,8 +20,8 @@ const evidenceForm = useForm({
     evidence: null,
 });
 
-const sendMessage = (orderId) => {
-    messageForm.post(route('delivery.messages.store', orderId), {
+const sendMessage = (conversationId) => {
+    messageForm.post(route('internal.messages.store', conversationId), {
         onSuccess: () => messageForm.reset(),
     });
 };
@@ -40,13 +40,20 @@ const handleFileUpload = (e) => {
 };
 
 const openGoogleMaps = (address, district) => {
-    const query = encodeURIComponent(`${address}, ${district}, Lima, Perú`);
+    if (/^https?:\/\//i.test(address)) {
+        window.open(address, '_blank');
+        return;
+    }
+    const cleanAddress = address.replace(/https?:\/\/\S+/g, '').trim();
+    const query = encodeURIComponent(`${cleanAddress}, ${district}, Lima, Perú`);
     window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank');
 };
 </script>
 
 <template>
+    
     <AuthenticatedLayout>
+        
     <div class="min-h-screen bg-gray-100 p-4 max-w-md mx-auto space-y-4 font-sans pb-20">
         <!-- Encabezado Repartidor -->
         <div class="bg-slate-900 text-white p-4 rounded-2xl shadow-md flex justify-between items-center">
@@ -85,8 +92,9 @@ const openGoogleMaps = (address, district) => {
                 <p v-if="order.reference"><span class="font-bold text-gray-700">🔍 Ref:</span> {{ order.reference }}</p>
                 <p><span class="font-bold text-gray-700">📞 Teléfono:</span> <a :href="'tel:' + order.phone" class="text-blue-600 underline font-bold">{{ order.phone }}</a></p>
                 <p><span class="font-bold text-gray-700">👤 Asesor Venta:</span> {{ order.seller ? order.seller.name : 'IA' }}</p>
+                <p v-if="order.repartidor"><span class="font-bold text-gray-700">🛵 Repartidor:</span> {{ order.repartidor.name }}</p>
+                <p><span class="font-bold text-gray-700">📌 Estado:</span> {{ order.status === 'entregado' ? 'Entregado' : order.status === 'en_ruta' ? 'En ruta' : order.status === 'aprobado_delivery' ? 'Aprobado' : order.status }}</p>
             </div>
-
             <!-- Botones de Acción Rápida -->
             <div class="grid grid-cols-2 gap-2 text-xs">
                 <button 
@@ -95,12 +103,13 @@ const openGoogleMaps = (address, district) => {
                 >
                     🗺️ Ver Mapa
                 </button>
-                <button 
-                    @click="activeChatOrder = activeChatOrder === order.id ? null : order.id" 
-                    class="bg-indigo-50 text-indigo-700 font-bold p-2.5 rounded-xl border border-indigo-200 flex items-center justify-center gap-1"
+                <Link
+                    v-if="order.internal_conversation_id"
+                    :href="route('internal-chat.show', order.internal_conversation_id)"
+                    class="bg-indigo-50 text-indigo-700 font-bold p-2.5 rounded-xl border border-indigo-200 flex items-center justify-center gap-1 text-xs"
                 >
-                    💬 Chat Asesor ({{ order.internal_messages ? order.internal_messages.length : 0 }})
-                </button>
+                    💬 Chat Asesor
+                </Link>
             </div>
 
             <!-- CHAT INTERNO DESPLEGABLE (Asesor <-> Repartidor) -->
@@ -137,7 +146,7 @@ const openGoogleMaps = (address, district) => {
             </div>
 
             <!-- BOTÓN COMPLETAR ENTREGA -->
-            <button 
+            <button v-if="$page.props.auth.rol === 'Repartidor'"
                 @click="activeEvidenceOrder = activeEvidenceOrder === order.id ? null : order.id"
                 class="w-full bg-green-600 hover:bg-green-700 text-white font-bold p-3 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1"
             >

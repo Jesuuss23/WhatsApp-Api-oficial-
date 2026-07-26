@@ -3,66 +3,54 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Models\OrderMessage;
+use App\Models\InternalConversation;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class DeliveryController extends Controller
 {
-    /**
-     * Vista principal del panel del repartidor (solo muestra sus pedidos asignados)
-     */
-    public function index()
-    {
-        $orders = Order::with(['seller', 'paymentMethod', 'internalMessages.sender'])
-            ->where('repartidor_id', auth()->id())
+public function index()
+{
+    $user = auth()->user();
+
+    if ($user->rol?->nombre === 'Repartidor') {
+        $orders = Order::with(['seller', 'paymentMethod', 'internalConversation.messages.sender'])
+            ->where('repartidor_id', $user->id)
             ->whereIn('status', ['aprobado_delivery', 'en_ruta'])
             ->orderBy('created_at', 'desc')
             ->get();
-
-        return Inertia::render('Delivery/Dashboard', [
-            'orders' => $orders
-        ]);
+    } else {
+        // Asesor o Admin: ver todos los pedidos en curso o entregados recientemente
+        $orders = Order::with(['seller', 'repartidor', 'paymentMethod', 'internalConversation'])
+            ->orderBy('created_at', 'desc')
+            ->limit(100)
+            ->get();
     }
 
-    /**
-     * Enviar mensaje en el Chat Interno (Asesor <-> Repartidor)
-     */
-    public function sendMessage(Request $request, Order $order)
-    {
-        $validated = $request->validate([
-            'message' => 'required|string|max:1000',
-        ]);
+    $conversations = InternalConversation::whereHas('users', fn($q) => $q->where('user_id', auth()->id()))
+        ->with(['users', 'messages.sender'])
+        ->get();
 
-        $message = OrderMessage::create([
-            'order_id'  => $order->id,
-            'sender_id' => auth()->id(),
-            'message'   => $validated['message'],
-        ]);
-
-        return back()->with('success', 'Mensaje enviado.');
-    }
-
-    /**
-     * Marcar pedido como entregado y subir foto evidencia
-     */
+    return Inertia::render('Delivery/Dashboard', [
+        'orders'        => $orders,
+        'conversations' => $conversations,
+    ]);
+}
     public function completeOrder(Request $request, Order $order)
     {
         $request->validate([
-            'evidence' => 'required|image|max:5120', // Máximo 5MB
+            'evidence' => 'required|image|max:5120', // máximo 5 MB
         ]);
 
-        $path = null;
         if ($request->hasFile('evidence')) {
             $path = $request->file('evidence')->store('delivery_evidences', 'public');
+            $order->update([
+                'status'                  => 'entregado',
+                'delivery_evidence_photo' => $path,
+                'delivered_at'            => now(),
+            ]);
         }
 
-        $order->update([
-            'status'                  => 'entregado',
-            'delivery_evidence_photo' => $path ? '/storage/' . $path : null,
-            'delivered_at'            => now(),
-        ]);
-
-        return back()->with('success', '¡Entrega confirmada con éxito!');
+        return back()->with('success', 'Entrega confirmada con éxito.');
     }
 }

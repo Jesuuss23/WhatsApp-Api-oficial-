@@ -196,7 +196,7 @@ class WhatsAppService
         $url = $this->baseUrl . $this->businessAccountId . '/message_templates';
 
         $response = Http::withToken($this->token)->get($url, [
-            'status' => 'APPROVED', // O dejas sin filtro
+            'fields' => 'name,language,category,components', 
         ]);
 
         if ($response->failed()) {
@@ -213,37 +213,89 @@ class WhatsAppService
     {
         $url = $this->baseUrl . $this->phoneNumberId . '/messages';
 
+        // Lista de idiomas a intentar si falla el primero
+        $languagesToTry = array_unique([$languageCode, 'es', 'es_LA', 'es_PE', 'es_ES']);
+    
         $components = [];
         if (!empty($parameters)) {
             $components[] = [
                 'type'       => 'body',
-                'parameters' => collect($parameters)->map(fn($text) => ['type' => 'text', 'text' => $text])->toArray(),
+                'parameters' => collect($parameters)->map(fn($text) => ['type' => 'text', 'text' => (string)$text])->toArray(),
             ];
         }
 
-        $payload = [
-            'messaging_product' => 'whatsapp',
-            'recipient_type'    => 'individual',
-            'to'                => $to,
-            'type'              => 'template',
-            'template'          => [
-                'name'     => $templateName,
-                'language' => [
-                    'code' => $languageCode,
-                ],
-            ],
-        ];
+        $lastException = null;
 
-        if (!empty($components)) {
-            $payload['template']['components'] = $components;
+        foreach ($languagesToTry as $lang) {
+            $payload = [
+                'messaging_product' => 'whatsapp',
+                'recipient_type'    => 'individual',
+                'to'                => $to,
+                'type'              => 'template',
+                'template'          => [
+                    'name'     => $templateName,
+                    'language' => [
+                        'code' => $lang,
+                    ],
+                ],
+            ];
+
+            if (!empty($components)) {
+                $payload['template']['components'] = $components;
+            }
+
+            $response = Http::withToken($this->token)->post($url, $payload);
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            $body = $response->json();
+            
+            // Si no es el error 132001 (idioma no encontrado), rompemos el bucle y lanzamos la excepción
+            if (($body['error']['code'] ?? null) !== 132001) {
+                throw new \Exception('Error al enviar template: ' . $response->body());
+            }
+
+            $lastException = new \Exception('Error al enviar template: ' . $response->body());
         }
 
-        $response = Http::withToken($this->token)->post($url, $payload);
+        throw $lastException;
+    }
+    public function getTemplateByNameAndLanguage(string $name, string $language): ?array
+    {
+        $url = $this->baseUrl . $this->businessAccountId . '/message_templates';
+
+        $response = Http::withToken($this->token)->get($url, [
+            'name' => $name,
+            'fields' => 'name,language,category,components',
+        ]);
 
         if ($response->failed()) {
-            throw new \Exception('Error al enviar template: ' . $response->body());
+            \Log::warning('Error al buscar plantilla por nombre', [
+                'name' => $name,
+                'body' => $response->body(),
+            ]);
+            return null;
         }
 
-        return $response->json();
+        $templates = $response->json('data', []);
+
+        if (empty($templates)) {
+            return null;
+        }
+
+        // 1. Coincidencia exacta de idioma (ej: pediste 'es_PE' y existe 'es_PE')
+        $match = collect($templates)->first(fn($t) => ($t['language'] ?? '') === $language);
+
+        // 2. Si no hay exacta, probamos por prefijo (pediste 'es', Meta tiene 'es_PE')
+        if (!$match) {
+            $match = collect($templates)->first(
+                fn($t) => str_starts_with($t['language'] ?? '', $language)
+            );
+        }
+
+        // 3. Último recurso: la primera variante disponible, para no dejar el mensaje sin texto
+        return $match ?: $templates[0];
     }
 }

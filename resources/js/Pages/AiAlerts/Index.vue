@@ -3,7 +3,14 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import OrderCardModal from '@/Components/OrderCardModal.vue';
+import AssignDeliveryModal from '@/Components/AssignDeliveryModal.vue';
+const showAssignModal = ref(false);
+const selectedOrderForAssign = ref(null);
 
+const openAssignModal = (order) => {
+    selectedOrderForAssign.value = order;
+    showAssignModal.value = true;
+};
 const props = defineProps({
     alerts: Array,
     paymentMethods: Array, // se pasa desde el controlador
@@ -136,7 +143,7 @@ const formatTime = (dateString) => {
                             🔴 Rechazar Comprobante
                         </button>
                         <button 
-                            @click="approvePayment(alert.id)" 
+                            @click="openAssignModal(alert.order)"
                             class="bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs transition shadow-sm"
                         >
                             🟢 Aprobar y Enviar a Delivery
@@ -171,5 +178,10 @@ const formatTime = (dateString) => {
             @close="showOrderModal = false" 
         />
     </div>
+    <AssignDeliveryModal 
+    v-if="showAssignModal"
+    :order="selectedOrderForAssign"
+    @close="showAssignModal = false"
+/>
     </AuthenticatedLayout>
 </template>

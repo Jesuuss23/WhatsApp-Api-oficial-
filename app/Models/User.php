@@ -42,4 +42,8 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Role::class, 'rol_id');
     }
+    public function internalConversations()
+    {
+        return $this->belongsToMany(InternalConversation::class, 'internal_conversation_user');
+    }
 }

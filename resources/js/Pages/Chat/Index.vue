@@ -4,7 +4,8 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ref, watch, reactive, computed } from 'vue';
 import echo from '@/echo';
 import { onMounted } from 'vue';
-
+import NewChatModal from '@/Components/NewChatModal.vue';
+const showNewChatModal = ref(false);
 const page = usePage();
 const myUserId = computed(() => page.props.auth.user.id);
 
@@ -114,6 +115,13 @@ onMounted(() => {
                     <!-- Encabezado -->
                     <div class="p-4 border-b">
                         <h2 class="text-lg font-semibold">Conversaciones activas</h2>
+                    </div>
+                    <div>
+                        <button @click="showNewChatModal = true" class="bg-blue-500 text-white px-4 py-2 rounded-full text-sm">
+                            + Nuevo Chat
+                        </button>
+
+                        <NewChatModal v-if="showNewChatModal" @close="showNewChatModal = false" />
                     </div>
 
                     <!-- Buscador -->
