@@ -46,4 +46,8 @@ class User extends Authenticatable
     {
         return $this->belongsToMany(InternalConversation::class, 'internal_conversation_user');
     }
+    public function orders()
+    {
+        return $this->hasMany(Order::class, 'repartidor_id');
+    }
 }

@@ -14,7 +14,10 @@ const props = defineProps({
 const isFullyReadOnly = computed(() => props.readOnly && props.existingOrder?.payment_proof_photo);
 const canEditPayment = computed(() => props.readOnly && !props.existingOrder?.payment_proof_photo);
 const emit = defineEmits(['close']);
-
+const isEfectivo = computed(() => {
+    const method = props.paymentMethods.find(m => m.id === form.payment_method_id);
+    return method?.type === 'efectivo';
+});
 // Productos seleccionados en la ficha
 const selectedProducts = ref([]);
 const searchQuery = ref('');
@@ -182,13 +185,14 @@ const updatePaymentOrder = () => {
                                 {{ method.title }} ({{ method.type.toUpperCase() }})
                             </option>
                         </select>
-                        <div v-if="form.payment_method_id">
+                        <!-- Comprobante (solo si no es efectivo) -->
+                        <div v-if="form.payment_method_id && !isEfectivo">
                             <label class="font-semibold text-gray-700">Comprobante de Pago (foto)</label>
                             <input type="file" accept="image/*" @input="form.payment_proof = $event.target.files[0]"
-                                   class="w-full border rounded p-2 mt-1 text-xs" :disabled="readOnly && !canEditPayment"/>
-                            <div v-if="existingOrder?.payment_proof_photo && !form.payment_proof" class="mt-1">
-                                <img :src="'/storage/' + existingOrder.payment_proof_photo" class="h-16 object-contain rounded border" />
-                            </div>
+                                class="w-full border rounded p-2 mt-1 text-xs" />
+                        </div>
+                        <div v-if="isEfectivo" class="text-xs text-green-600 font-semibold mt-1">
+                            💵 El cliente pagará en efectivo al recibir el pedido.
                         </div>
                     </div>
                 </div>

@@ -131,42 +131,46 @@ const formatTime = (dateString) => {
                         <p><span class="font-bold text-gray-700">Método:</span> {{ alert.order.payment_method ? alert.order.payment_method.title : 'Yape / Plin' }}</p>
                     </div>
                 </div>
+                <!-- Si el pago es en efectivo, mostrar etiqueta y solo botón Aprobar -->
+                <template v-if="alert.order?.payment_method?.type === 'efectivo'">
+                    <div class="bg-green-50 p-3 rounded-xl border border-green-200 text-xs space-y-2">
+                        <p><span class="font-bold text-green-700">Método de pago:</span> Efectivo (contra entrega)</p>
+                        <p><span class="font-bold text-green-700">Monto:</span> S/ {{ alert.order.total }}</p>
+                    </div>
+                </template>
 
-                <!-- Acciones Rápidas del Asesor -->
-                <div v-if="!alert.is_resolved" class="flex justify-end gap-2 pt-2 border-t">
-                    <!-- Si es revisión de pago -->
-                    <template v-if="alert.type === 'pago_revision'">
-                        <button 
-                            @click="rejectPayment(alert.id)" 
-                            class="bg-red-100 text-red-700 hover:bg-red-200 font-bold px-3 py-1.5 rounded-lg text-xs transition"
-                        >
-                            🔴 Rechazar Comprobante
-                        </button>
-                        <button 
-                            @click="openAssignModal(alert.order)"
-                            class="bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs transition shadow-sm"
-                        >
-                            🟢 Aprobar y Enviar a Delivery
-                        </button>
-                    </template>
-
-                    <!-- Para otros tipos de alerta -->
-                    <template v-else>
-                        <button 
-                            @click="resolveAlert(alert.id)" 
-                            class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold px-4 py-1.5 rounded-lg text-xs transition"
-                        >
-                            ✅ Marcar como Atendido
-                        </button>
-                    </template>
-
-                    <!-- Botón Ver Orden (común a todas) -->
-                    <button @click="openOrderModal(alert.order)" class="bg-blue-100 text-blue-700 px-3 py-1 rounded text-xs">
-                        📋 Ver Orden
-                    </button>
-                </div>
-            </div>
-        </div>
+ <!-- Acciones Rápidas del Asesor -->
+<div v-if="!alert.is_resolved" class="flex justify-end gap-2 pt-2 border-t">
+    <template v-if="alert.type === 'pago_revision'">
+        <!-- Si es efectivo, solo aprobar -->
+        <template v-if="alert.order?.payment_method?.type === 'efectivo'">
+            <button @click="openAssignModal(alert.order)" 
+                    class="bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs transition shadow-sm">
+                🟢 Aprobar y Enviar a Delivery
+            </button>
+        </template>
+        <!-- Si no, mostrar revisión de comprobante -->
+        <template v-else>
+            <button @click="rejectPayment(alert.id)" 
+                    class="bg-red-100 text-red-700 hover:bg-red-200 font-bold px-3 py-1.5 rounded-lg text-xs transition">
+                🔴 Rechazar Comprobante
+            </button>
+            <button @click="openAssignModal(alert.order)"
+                    class="bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs transition shadow-sm">
+                🟢 Aprobar y Enviar a Delivery
+            </button>
+        </template>
+    </template>
+    <template v-else>
+        <button @click="resolveAlert(alert.id)" 
+                class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold px-4 py-1.5 rounded-lg text-xs transition">
+            ✅ Marcar como Atendido
+        </button>
+    </template>
+    <button @click="openOrderModal(alert.order)" class="bg-blue-100 text-blue-700 px-3 py-1 rounded text-xs">
+        📋 Ver Orden
+    </button>
+</div></div></div>
 
         <!-- Modal de Orden (solo lectura) -->
         <OrderCardModal 

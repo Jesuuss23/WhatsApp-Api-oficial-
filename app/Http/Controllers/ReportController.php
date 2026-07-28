@@ -17,7 +17,7 @@ class ReportController extends Controller
         $totalSales = Order::where('status', 'entregado')->sum('total');
         $totalOrders = Order::where('status', 'entregado')->count();
 
-        // 2. Ventas por Origen/Atribución (IA vs Asesor Humano)
+        // 2. Ventas por Origen (IA vs Humano)
         $salesBySeller = Order::where('status', 'entregado')
             ->select('seller_type', DB::raw('SUM(total) as total_amount'), DB::raw('COUNT(*) as total_orders'))
             ->groupBy('seller_type')
@@ -32,12 +32,16 @@ class ReportController extends Controller
             ->groupBy('user_id')
             ->get();
 
-        // 4. Rendimiento por Repartidor
-        $deliveryPerformance = Order::where('status', 'entregado')
-            ->whereNotNull('repartidor_id')
-            ->with('repartidor')
-            ->select('repartidor_id', DB::raw('COUNT(*) as total_delivered'))
+        // 4. Rendimiento por Repartidor (con entregas hoy y pendientes)
+        $deliveryPerformance = Order::whereNotNull('repartidor_id')
+            ->select(
+                'repartidor_id',
+                DB::raw('COUNT(*) as total_delivered'),
+                DB::raw("SUM(CASE WHEN status = 'entregado' AND DATE(delivered_at) = CURDATE() THEN 1 ELSE 0 END) as delivered_today"),
+                DB::raw("SUM(CASE WHEN status IN ('aprobado_delivery', 'en_ruta') THEN 1 ELSE 0 END) as pending")
+            )
             ->groupBy('repartidor_id')
+            ->with('repartidor')
             ->get();
 
         // 5. Métrica de Alertas IA
@@ -55,5 +59,48 @@ class ReportController extends Controller
                 'alertStats'          => $alertStats,
             ]
         ]);
+    }
+
+    /**
+     * API: Órdenes de un asesor humano específico
+     */
+    public function ordersBySeller(User $user)
+    {
+        $orders = Order::where('user_id', $user->id)
+            ->where('seller_type', 'humano')
+            ->where('status', 'entregado')
+            ->with('contact')
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn($o) => [
+                'id'              => $o->id,
+                'client_name'     => $o->client_name,
+                'total'           => $o->total,
+                'created_at'      => $o->created_at->format('d/m/Y H:i'),
+                'conversation_id' => $o->conversation_id,
+            ]);
+
+        return response()->json($orders);
+    }
+
+    /**
+     * API: Órdenes de un repartidor específico
+     */
+    public function ordersByRepartidor(User $user)
+    {
+        $orders = Order::where('repartidor_id', $user->id)
+            ->whereIn('status', ['entregado', 'en_ruta', 'aprobado_delivery'])
+            ->with('contact')
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn($o) => [
+                'id'          => $o->id,
+                'client_name' => $o->client_name,
+                'total'       => $o->total,
+                'status'      => $o->status,
+                'created_at'  => $o->created_at->format('d/m/Y H:i'),
+            ]);
+
+        return response()->json($orders);
     }
 }

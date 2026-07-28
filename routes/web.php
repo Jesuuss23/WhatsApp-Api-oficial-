@@ -124,6 +124,8 @@ Route::post('/chat/new-conversation', [ChatController::class, 'newConversation']
     Route::post('/admin/products', [ProductController::class, 'store'])->name('admin.products.store');
     Route::put('/admin/products/{product}', [ProductController::class, 'update'])->name('admin.products.update');
     Route::delete('/admin/products/{product}', [ProductController::class, 'destroy'])->name('admin.products.destroy');
+    Route::get('/api/reports/orders-by-seller/{user}', [ReportController::class, 'ordersBySeller'])->name('api.reports.ordersBySeller');
+Route::get('/api/reports/orders-by-repartidor/{user}', [ReportController::class, 'ordersByRepartidor'])->name('api.reports.ordersByRepartidor');
 
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {

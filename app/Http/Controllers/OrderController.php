@@ -12,7 +12,8 @@ use App\Models\Message;
 use App\Events\MessageSent;
 use App\Events\ConversationUpdated;    
 use App\Models\InternalConversation;
-    use App\Models\InternalMessage;
+use App\Models\InternalMessage;
+use App\Models\PaymentMethod;
 class OrderController extends Controller
 {
     /**
@@ -72,16 +73,40 @@ class OrderController extends Controller
         $contact = \App\Models\Contact::find($validated['contact_id']);
         if ($contact) {
             $whatsapp = new WhatsAppService();
-            if ($order->payment_proof_photo) {
+            
+            // Determinar el mensaje según el método de pago
+            $paymentMethod = PaymentMethod::find($order->payment_method_id);
+            $isEfectivo = $paymentMethod && $paymentMethod->type === 'efectivo';
+            
+            if ($isEfectivo) {
+                $mensaje = "📝 Tu pedido ha sido registrado. El pago se realizará en efectivo al momento de la entrega. " .
+                        "Recibirás tu pedido antes del " . now()->addWeek()->format('d/m/Y') . ". " .
+                        "Resumen: " . $order->order_details . ". Total: S/ " . $order->total;
+            } elseif ($order->payment_proof_photo) {
                 $mensaje = "✅ ¡Gracias por tu compra! Tu pedido ha sido confirmado. " .
-                           "Recibirás tu entrega antes del " . now()->addWeek()->format('d/m/Y') . ". " .
-                           "Resumen: " . $order->order_details . ". Total: S/ " . $order->total;
+                        "Recibirás tu entrega antes del " . now()->addWeek()->format('d/m/Y') . ". " .
+                        "Resumen: " . $order->order_details . ". Total: S/ " . $order->total;
             } else {
                 $mensaje = "📝 Tu pedido ha sido registrado. Por favor envía tu comprobante de pago para confirmarlo. " .
-                           "Resumen: " . $order->order_details . ". Total: S/ " . $order->total;
+                        "Resumen: " . $order->order_details . ". Total: S/ " . $order->total;
             }
+
             try {
-                $whatsapp->sendText($contact->whatsapp_id, $mensaje);
+                // Verificar ventana de 24 horas
+                $lastMessage = $order->conversation->messages()->latest()->first();
+                $canSendFree = $lastMessage && $lastMessage->created_at->diffInHours(now()) < 24;
+
+                if ($canSendFree) {
+                    $whatsapp->sendText($contact->whatsapp_id, $mensaje);
+                } else {
+                    // Usar template de pedido registrado
+                    $whatsapp->sendTemplate($contact->whatsapp_id, 'pedido_registrado', 'es', [
+                        $order->client_name,
+                        $order->order_details,
+                        number_format($order->total, 2),
+                        $isEfectivo ? 'en efectivo al recibir su pedido' : 'con el comprobante enviado'
+                    ]);
+                }
             } catch (\Exception $e) {
                 \Log::error("Error al enviar mensaje de pedido: " . $e->getMessage());
             }
@@ -199,6 +224,6 @@ class OrderController extends Controller
             $alert->update(['is_resolved' => true, 'resolved_by_user_id' => auth()->id()]);
         }
 
-        return response()->json(['success' => true]);
+         return back()->with('success', 'Repartidor asignado correctamente.');
     }
 }
