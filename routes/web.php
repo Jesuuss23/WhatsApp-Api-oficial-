@@ -20,7 +20,7 @@ use App\Http\Controllers\AiAlertController;
 use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\InternalChatController;
 use App\Http\Controllers\ProductController;
-
+use App\Http\Controllers\IaSectionController;
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
      ->middleware('meta.signature');
@@ -126,7 +126,19 @@ Route::post('/chat/new-conversation', [ChatController::class, 'newConversation']
     Route::delete('/admin/products/{product}', [ProductController::class, 'destroy'])->name('admin.products.destroy');
     Route::get('/api/reports/orders-by-seller/{user}', [ReportController::class, 'ordersBySeller'])->name('api.reports.ordersBySeller');
 Route::get('/api/reports/orders-by-repartidor/{user}', [ReportController::class, 'ordersByRepartidor'])->name('api.reports.ordersByRepartidor');
+Route::prefix('ia-sections')->name('ia-sections.')->group(function () {
+    Route::get('/', [IaSectionController::class, 'index'])->name('index');
+    Route::post('/sections', [IaSectionController::class, 'storeSection'])->name('sections.store');
+    Route::put('/sections/{section}', [IaSectionController::class, 'updateSection'])->name('sections.update');
+    Route::delete('/sections/{section}', [IaSectionController::class, 'destroySection'])->name('sections.destroy');
+    Route::post('/sections/{section}/products', [IaSectionController::class, 'assignProducts'])->name('sections.products');
+    Route::post('/sections/{section}/resources', [IaSectionController::class, 'assignResourceToSection'])->name('sections.resources.assign');
+    Route::delete('/sections/{section}/resources/{resource}', [IaSectionController::class, 'unassignResourceFromSection'])->name('sections.resources.unassign');
 
+    Route::post('/resources', [IaSectionController::class, 'storeResource'])->name('resources.store');
+    Route::put('/resources/{resource}', [IaSectionController::class, 'updateResource'])->name('resources.update');
+    Route::delete('/resources/{resource}', [IaSectionController::class, 'destroyResource'])->name('resources.destroy');
+});
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/quick-replies/links', [App\Http\Controllers\Admin\QuickReplyController::class, 'storeLink'])->name('quick-replies.links.store');

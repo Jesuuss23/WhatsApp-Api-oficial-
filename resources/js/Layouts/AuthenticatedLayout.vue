@@ -76,6 +76,9 @@ const showingNavigationDropdown = ref(false);
                                             <DropdownLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
                                                 Config IA
                                             </DropdownLink>
+                                            <DropdownLink :href="route('ia-sections.index')" :active="route().current('ia-sections.index')">
+                                                Recursos IA
+                                            </DropdownLink>
                                             <DropdownLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
                                                 Alertas
                                             </DropdownLink>
