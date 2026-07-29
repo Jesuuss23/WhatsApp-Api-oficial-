@@ -184,7 +184,11 @@ class WebhookService
         }
 
         $contact->touch();
-
+        // Quitar etiqueta 24H si existe, porque hubo actividad
+        $tag24 = \App\Models\Tag::where('nombre', '24H')->first();
+        if ($tag24) {
+            $contact->tags()->detach($tag24->id);
+        }
         // Etiquetado automático
         if (isset($savedMessage) && $savedMessage->texto_cuerpo) {
             $taggingService = new \App\Services\ApplyAutomaticTaggingRule();

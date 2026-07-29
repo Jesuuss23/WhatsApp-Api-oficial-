@@ -490,7 +490,10 @@ class ChatController extends Controller
         ]);
 
         \Log::info('ChatController@send finalizado', ['result' => $result]);
-
+        $tag24 = \App\Models\Tag::where('nombre', '24H')->first();
+        if ($tag24) {
+            $contact->tags()->detach($tag24->id);
+        }
         return redirect()->route('chat.show', $id);
     }
 
