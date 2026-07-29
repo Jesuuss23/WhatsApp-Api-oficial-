@@ -108,9 +108,6 @@ class WebhookService
                 $messageData['texto_cuerpo'] = $message[$type]['caption'] ?? null;
                 $savedMessage = Message::create($messageData);
 
-                if ($mediaId) {
-                    DownloadMetaMediaJob::dispatch($savedMessage->id, $mediaId, $type);
-                }
                 break;
 
             case 'location':
@@ -221,9 +218,16 @@ class WebhookService
             ]),
         ]);
 
-        // ✅ Único disparo del Job de IA (cuando esté en modo bot)
+        // ✅ Disparo encadenado 
         if ($conversation->estado === 'bot') {
-            \App\Jobs\ProcessAiResponseJob::dispatch($savedMessage);
+            if (in_array($type, ['image', 'audio', 'video', 'document']) && !empty($mediaId)) {
+                \Illuminate\Support\Facades\Bus::chain([
+                    new \App\Jobs\DownloadMetaMediaJob($savedMessage->id, $mediaId, $type),
+                    new \App\Jobs\ProcessAiResponseJob($savedMessage),
+                ])->dispatch();
+            } else {
+                \App\Jobs\ProcessAiResponseJob::dispatch($savedMessage);
+            }
         }
     }
 }

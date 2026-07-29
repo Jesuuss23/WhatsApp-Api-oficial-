@@ -70,39 +70,71 @@ class DownloadMetaMediaJob implements ShouldQueue
 
         Storage::disk('public')->put($path, $fileResponse->body());
         $nombreOriginal = $this->type . '_' . $this->mediaId . '.' . $extension;
+
         // 4. Guardar registro de attachment
         \App\Models\MessageAttachment::create([
-            'message_id'    => $this->messageId,
-            'meta_media_id' => $this->mediaId,
-            'ruta_archivo'  => $path,
+            'message_id'      => $this->messageId,
+            'meta_media_id'   => $this->mediaId,
+            'ruta_archivo'    => $path,
             'nombre_original' => $nombreOriginal,
-            'mime_type'     => $mimeType,
-            'tamano_bytes'  => $fileSize,
+            'mime_type'       => $mimeType,
+            'tamano_bytes'    => $fileSize,
         ]);
 
-        // 5. ¡Ahora sí! Emitir el evento de mensaje recibido con los datos completos
-        $message->refresh(); // cargar el attachment recién creado
+        // ============================================================
+        // 5. NUEVO: TRANSCRIBIR AUTOMÁTICAMENTE SI ES UN AUDIO
+        // ============================================================
+        if ($this->type === 'audio') {
+            try {
+                // Reemplaza esto con la llamada real a tu servicio/clase de transcripción
+                // Ejemplo: $transcribedText = app(\App\Services\TranscriptionService::class)->transcribe($path);
+                
+                $fullPath = Storage::disk('public')->path($path);
+                
+                // Si usas un servicio propio o la API de OpenAI Whisper directa:
+                $responseTranscription = Http::withToken(config('services.openai.api_key'))
+                    ->attach('file', file_get_contents($fullPath), $filename)
+                    ->post('https://api.openai.com/v1/audio/transcriptions', [
+                        'model' => 'whisper-1',
+                        'language' => 'es',
+                    ]);
+
+                if ($responseTranscription->successful()) {
+                    $transcribedText = $responseTranscription->json('text');
+                    
+                    // Actualizamos el cuerpo del mensaje con la transcripción
+                    $message->update([
+                        'texto_cuerpo' => $transcribedText,
+                    ]);
+                }
+            } catch (\Exception $e) {
+                Log::error("Error transcribiendo audio automáticamente: " . $e->getMessage());
+            }
+        }
+
+        // 6. Emitir el evento de mensaje recibido con los datos actualizados
+        $message->refresh(); // Cargar la transcripción y el attachment recién creados
         $attachment = $message->attachments->first();
 
         $payload = [
-            'id'         => $message->id,
-            'conversation_id'  => $message->conversation_id,
-            'body'       => $message->texto_cuerpo,
-            'tipo'       => $message->tipo,
-            'from'       => $message->direccion === 'incoming' ? 'contact' : 'agent',
-            'time'       => $message->created_at->format('H:i'),
-            'status'     => $message->estado,
-            'attachment' => $attachment ? [
+            'id'              => $message->id,
+            'conversation_id' => $message->conversation_id,
+            'body'            => $message->texto_cuerpo, // 👈 ¡Aquí viajará el texto traducido del audio!
+            'tipo'            => $message->tipo,
+            'from'            => $message->direccion === 'incoming' ? 'contact' : 'agent',
+            'time'            => $message->created_at->format('H:i'),
+            'status'          => $message->estado,
+            'attachment'      => $attachment ? [
                 'tipo_archivo' => $message->tipo,
                 'ruta'         => $attachment->ruta_archivo,
                 'mime_type'    => $attachment->mime_type,
                 'url'          => asset('storage/' . $attachment->ruta_archivo),
             ] : null,
             'location'   => $message->location ? [
-                'latitud'        => $message->location->latitud,
-                'longitud'       => $message->location->longitud,
-                'nombre_lugar'   => $message->location->nombre_lugar,
-                'direccion_lugar'=> $message->location->direccion_lugar,
+                'latitud'         => $message->location->latitud,
+                'longitud'        => $message->location->longitud,
+                'nombre_lugar'    => $message->location->nombre_lugar,
+                'direccion_lugar' => $message->location->direccion_lugar,
             ] : null,
         ];
 
@@ -112,13 +144,13 @@ class DownloadMetaMediaJob implements ShouldQueue
     private function getExtensionFromMime(?string $mimeType, string $type): string
     {
         $map = [
-            'image/jpeg'     => 'jpg',
-            'image/png'      => 'png',
-            'image/webp'     => 'webp',
+            'image/jpeg'             => 'jpg',
+            'image/png'              => 'png',
+            'image/webp'             => 'webp',
             'audio/ogg; codecs=opus' => 'ogg',
-            'audio/mp4'      => 'm4a',
-            'audio/mpeg'     => 'mp3',
-            'video/mp4'      => 'mp4',
+            'audio/mp4'              => 'm4a',
+            'audio/mpeg'             => 'mp3',
+            'video/mp4'              => 'mp4',
         ];
 
         if ($mimeType && isset($map[$mimeType])) {
