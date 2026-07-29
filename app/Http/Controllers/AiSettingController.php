@@ -34,7 +34,8 @@ class AiSettingController extends Controller
             'title'          => 'required|string',
             'account_number' => 'nullable|string',
             'account_holder' => 'nullable|string',
-            'qr_image'       => 'nullable|image|max:2048', 
+            'qr_image'       => 'nullable|image|max:2048',
+            'is_active'      => 'sometimes|boolean',          
         ]);
 
         if ($request->hasFile('qr_image')) {
@@ -68,15 +69,15 @@ class AiSettingController extends Controller
         $method = PaymentMethod::findOrFail($id);
 
         $validated = $request->validate([
-            'type'           => 'required|string',
-            'title'          => 'required|string',
+            'type'           => 'sometimes|string',
+            'title'          => 'sometimes|string',
             'account_number' => 'nullable|string',
             'account_holder' => 'nullable|string',
             'qr_image'       => 'nullable|image|max:2048',
+            'is_active'      => 'sometimes|boolean',
         ]);
 
         if ($request->hasFile('qr_image')) {
-            // Eliminar imagen anterior si existe
             if ($method->qr_image) {
                 Storage::disk('public')->delete($method->qr_image);
             }

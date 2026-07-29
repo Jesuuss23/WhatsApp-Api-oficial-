@@ -10,7 +10,7 @@ function openEditPayment(method) {
     paymentForm.title = method.title;
     paymentForm.account_number = method.account_number;
     paymentForm.account_holder = method.account_holder;
-    paymentForm.qr_image = null; // no se puede previsualizar archivo, se subirá uno nuevo si se desea
+    paymentForm.qr_image = null; 
 }
 
 function updatePaymentMethod() {
@@ -84,6 +84,15 @@ const saveDeliveryZone = () => {
         onSuccess: () => zoneForm.reset(),
     });
 };
+function togglePaymentActive(method) {
+    router.put(route('ai-settings.payment-methods.update', method.id), {
+        is_active: !method.is_active,
+    }, {
+        onSuccess: () => {
+            method.is_active = !method.is_active;
+        }
+    });
+}
 </script>
 
 <template>
@@ -200,16 +209,30 @@ const saveDeliveryZone = () => {
             <div class="bg-white rounded-xl border p-4">
                 <h4 class="font-bold text-xs text-gray-700 mb-3">Métodos Registrados para la IA</h4>
                 <div class="grid grid-cols-3 gap-3 text-xs">
-                <div v-for="method in paymentMethods" :key="method.id" class="border p-3 rounded-lg bg-gray-50">
-                    <span class="font-bold uppercase text-green-700">{{ method.type }}</span>
-                    <p class="font-semibold mt-1">{{ method.title }}</p>
-                    <p class="text-gray-500 font-mono">{{ method.account_number }}</p>
-                    <div v-if="method.qr_image" class="mt-1">
-                        <img :src="'/storage/' + method.qr_image" class="h-16 object-contain rounded border" />
+                <div v-for="method in paymentMethods" :key="method.id" class="border p-3 rounded-lg bg-gray-50 flex flex-col justify-between">
+                    <div>
+                        <span class="font-bold uppercase text-green-700">{{ method.type }}</span>
+                        <p class="font-semibold mt-1">{{ method.title }}</p>
+                        <p class="text-gray-500 font-mono">{{ method.account_number }}</p>
+                        <div v-if="method.qr_image" class="mt-1">
+                            <img :src="'/storage/' + method.qr_image" class="h-16 object-contain rounded border" />
+                        </div>
                     </div>
-                    <div class="flex gap-2 mt-2">
+                    
+                    <!-- Fila de acciones: Editar + Toggle Activar/Desactivar -->
+                    <div class="flex items-center justify-between mt-3 gap-2">
                         <button @click="openEditPayment(method)" class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">✏️ Editar</button>
-                        <button @click="deletePaymentMethod(method.id)" class="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">🗑️ Eliminar</button>
+                        
+                        <label class="flex items-center gap-1 cursor-pointer">
+                            <span class="text-xs text-gray-500">{{ method.is_active ? 'Activo' : 'Inactivo' }}</span>
+                            <button 
+                                @click="togglePaymentActive(method)"
+                                :class="method.is_active ? 'bg-green-500' : 'bg-gray-300'"
+                                class="relative inline-flex h-5 w-10 items-center rounded-full transition-colors"
+                            >
+                                <span :class="method.is_active ? 'translate-x-6' : 'translate-x-1'" class="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform"></span>
+                            </button>
+                        </label>
                     </div>
                 </div>
                 </div>
