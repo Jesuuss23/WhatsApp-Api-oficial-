@@ -6,7 +6,7 @@ use App\Models\Tag;
 use App\Models\Contact;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-
+use App\Events\ContactTagAttached;
 class TagController extends Controller
 {
     /**
@@ -115,11 +115,20 @@ public function show($id)
         $contact = Contact::findOrFail($contactId);
 
         $request->validate([
-            'tag_ids' => 'array',
+            'tag_ids'   => 'array',
             'tag_ids.*' => 'exists:tags,id',
         ]);
 
-        $contact->tags()->sync($request->input('tag_ids', []));
+        // 1. Ejecutamos el sync() y guardamos el resultado
+        $changes = $contact->tags()->sync($request->input('tag_ids', []));
+
+        // 2. Extraemos solo los IDs de las etiquetas NUEVAS que se adjuntaron
+        $attachedTagIds = $changes['attached'] ?? [];
+
+        // 3. Disparamos el evento para cada etiqueta recién agregada
+        foreach ($attachedTagIds as $tagId) {
+            event(new ContactTagAttached($contact->id, $tagId));
+        }
 
         return back()->with('success', 'Etiquetas actualizadas');
     }

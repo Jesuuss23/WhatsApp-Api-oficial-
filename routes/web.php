@@ -21,6 +21,7 @@ use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\InternalChatController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\IaSectionController;
+use App\Http\Controllers\AutomationController;
 Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
      ->middleware('meta.signature');
@@ -138,6 +139,12 @@ Route::prefix('ia-sections')->name('ia-sections.')->group(function () {
     Route::post('/resources', [IaSectionController::class, 'storeResource'])->name('resources.store');
     Route::put('/resources/{resource}', [IaSectionController::class, 'updateResource'])->name('resources.update');
     Route::delete('/resources/{resource}', [IaSectionController::class, 'destroyResource'])->name('resources.destroy');
+});
+Route::prefix('automations')->name('automations.')->group(function () {
+    Route::get('/', [AutomationController::class, 'index'])->name('index');
+    Route::post('/', [AutomationController::class, 'store'])->name('store');
+    Route::put('/{automation}', [AutomationController::class, 'update'])->name('update');
+    Route::delete('/{automation}', [AutomationController::class, 'destroy'])->name('destroy');
 });
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {

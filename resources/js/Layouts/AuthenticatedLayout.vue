@@ -34,9 +34,12 @@ const showingNavigationDropdown = ref(false);
                                     Dashboard
                                 </NavLink>
 
+
                                 <!-- Separador -->
                                 <div class="h-4 w-px bg-gray-200"></div>
-
+                                <NavLink :href="route('automations.index')" :active="route().current('automations.index')">
+                                    Automatizaciones
+                                </NavLink>
                                 <!-- 💬 Conversaciones (dropdown) -->
                                 <Dropdown align="left" width="48">
                                     <template #trigger>

@@ -10,6 +10,7 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule)
     {
         $schedule->command('tags:inactive-contacts')->hourly();
+         $schedule->command('automations:process')->everyFiveMinutes();
     }
 
     protected function commands()
