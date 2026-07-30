@@ -146,6 +146,7 @@ Route::prefix('automations')->name('automations.')->group(function () {
     Route::put('/{automation}', [AutomationController::class, 'update'])->name('update');
     Route::delete('/{automation}', [AutomationController::class, 'destroy'])->name('destroy');
 });
+Route::post('/automations/{automation}/run', [AutomationController::class, 'run'])->name('automations.run');
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/quick-replies/links', [App\Http\Controllers\Admin\QuickReplyController::class, 'storeLink'])->name('quick-replies.links.store');

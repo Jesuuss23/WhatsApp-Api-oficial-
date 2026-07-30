@@ -99,4 +99,9 @@ class AutomationController extends Controller
         $automation->delete();
         return redirect()->route('automations.index')->with('success', 'Automatización eliminada.');
     }
+        public function run(Automation $automation)
+        {
+            \Artisan::call('automation:run', ['id' => $automation->id]);
+            return back()->with('success', 'Automatización ejecutada.');
+        }
 }

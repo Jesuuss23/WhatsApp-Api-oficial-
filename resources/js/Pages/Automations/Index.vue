@@ -129,6 +129,11 @@ function toggleTag(tagId) {
         form.tag_ids.push(tagId);
     }
 }
+function runAutomation(id) {
+    if (confirm('¿Ejecutar esta automatización ahora?')) {
+        router.post(route('automations.run', id));
+    }
+}
 </script>
 
 <template>
@@ -175,6 +180,7 @@ function toggleTag(tagId) {
                                     <td class="px-4 py-2 text-right">
                                         <button @click="openEditModal(automation)" class="text-blue-600 mr-2">Editar</button>
                                         <button @click="deleteAutomation(automation.id)" class="text-red-600">Eliminar</button>
+                                        <button @click="runAutomation(automation.id)" class="text-green-600 mr-2">▶️ Ejecutar</button>
                                     </td>
                                 </tr>
                             </tbody>

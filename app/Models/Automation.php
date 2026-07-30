@@ -16,5 +16,6 @@ class Automation extends Model
         'tag_ids'            => 'array',
         'is_active'           => 'boolean',
         'use_ia_for_message' => 'boolean',
+        'last_run_at' => 'datetime',
     ];
 }
