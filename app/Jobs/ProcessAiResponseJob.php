@@ -215,12 +215,12 @@ class ProcessAiResponseJob implements ShouldQueue
                     ]);
                 }
 
-                // 6. Procesar envío de recurso (Soporta Catálogo y QR de Métodos de Pago)
                 $sectionName = $aiResult['resource_section'] ?? null;
                 $resourceType = $aiResult['resource_type'] ?? null;
 
                 if ($sectionName && $resourceType) {
                     $path = null;
+                    $rawStoragePath = null; 
 
                     // A) Buscar en catálogo por sección
                     $section = collect($iaSections)->first(function ($s) use ($sectionName) {
@@ -233,10 +233,11 @@ class ProcessAiResponseJob implements ShouldQueue
                     } 
                     // B) Si no es catálogo, buscar si es un QR de Pago
                     elseif (in_array(mb_strtolower($sectionName), ['pago', 'metodopago', 'yape', 'plin', 'qr'])) {
-                        $pmWithQr = collect($paymentMethods)->first(function($pm) {
-                            return !empty($pm['qr_image']);
-                        });
-                        $path = $pmWithQr['qr_image'] ?? null;
+                        $pmWithQr = PaymentMethod::where('is_active', true)->whereNotNull('qr_image')->first();
+                        if ($pmWithQr) {
+                            $rawStoragePath = $pmWithQr->qr_image; // ej: "payment_methods/qr.png"
+                            $path = asset('storage/' . $pmWithQr->qr_image);
+                        }
                     }
 
                     // C) Si se encontró un Path válido, se realiza el envío
@@ -261,6 +262,7 @@ class ProcessAiResponseJob implements ShouldQueue
                         if ($resultResource) {
                             $metaResourceMessageId = $resultResource['messages'][0]['id'] ?? null;
 
+                            // 1. Crear el Mensaje Outgoing
                             $newResourceMessage = Message::create([
                                 'conversation_id' => $conversation->id,
                                 'contact_id'      => $conversation->contact->id,
@@ -272,26 +274,41 @@ class ProcessAiResponseJob implements ShouldQueue
                                 'texto_cuerpo'    => $textoCuerpo,
                             ]);
 
+                            // 2. 💡 GUARDAR EL REGISTRO EN LA TABLA message_attachments (CRUCIAL)
+                            if ($tipoMensaje !== 'text' && $rawStoragePath) {
+                                \App\Models\MessageAttachment::create([
+                                    'message_id'      => $newResourceMessage->id,
+                                    'ruta_archivo'    => $rawStoragePath,
+                                    'mime_type'       => $tipoMensaje === 'image' ? 'image/png' : 'application/pdf',
+                                    'tamano_bytes'    => \Illuminate\Support\Facades\Storage::disk('public')->exists($rawStoragePath) 
+                                                            ? \Illuminate\Support\Facades\Storage::disk('public')->size($rawStoragePath) 
+                                                            : 0,
+                                    'nombre_original' => basename($rawStoragePath),
+                                ]);
+                            }
+
+                            // 3. Estructurar el adjunto para WebSockets en tiempo real
                             $attachmentData = null;
                             if ($tipoMensaje !== 'text') {
                                 $attachmentData = [
                                     'url'       => $path,
                                     'mime_type' => $tipoMensaje === 'image' ? 'image/png' : 'application/pdf',
-                                    'file_name' => basename($path),
+                                    'filename'  => basename($path),
+                                    'ruta'      => $rawStoragePath,
                                 ];
                             }
 
                             $resourceMessageData = [
-                                'id'              => $newResourceMessage->id,
-                                'conversation_id' => $newResourceMessage->conversation_id,
-                                'texto_cuerpo'    => $newResourceMessage->texto_cuerpo,
-                                'tipo'            => $newResourceMessage->tipo,
-                                'direccion'       => $newResourceMessage->direccion,
-                                'created_at'      => $newResourceMessage->created_at,
-                                'attachment'      => $attachmentData,
-                                'location'        => null,
-                                'reply_to'        => null,
-                                'urls'            => [],
+                                'id'               => $newResourceMessage->id,
+                                'conversation_id'  => $newResourceMessage->conversation_id,
+                                'texto_cuerpo'     => $newResourceMessage->texto_cuerpo,
+                                'tipo'             => $newResourceMessage->tipo,
+                                'direccion'        => $newResourceMessage->direccion,
+                                'created_at'       => $newResourceMessage->created_at,
+                                'attachment'       => $attachmentData, // 👈 Lleva la URL directa para la vista en tiempo real
+                                'location'         => null,
+                                'reply_to'         => null,
+                                'urls'             => [],
                             ];
 
                             \App\Events\MessageSent::dispatch($resourceMessageData);

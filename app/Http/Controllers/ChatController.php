@@ -36,9 +36,16 @@ class ChatController extends Controller
         // Filtro por estado (bot / humano)
         if ($request->filled('estado')) {
             if ($request->estado === 'humano') {
-                $query->whereIn('estado', ['en_atencion', 'pendiente']);
+                $query->where(function ($q) {
+                    $q->where('estado', 'humano')
+                    ->orWhere('estado', 'pendiente')
+                    ->orWhere('estado', 'en_atencion')
+                    ->orWhere('estado', '!=', 'bot');
+                });
             } elseif ($request->estado === 'bot') {
                 $query->where('estado', 'bot');
+            } else {
+                $query->where('estado', $request->estado);
             }
         }
 

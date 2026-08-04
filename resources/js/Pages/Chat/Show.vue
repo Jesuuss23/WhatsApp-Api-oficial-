@@ -685,6 +685,16 @@ onMounted(() => {
                 });
             }
         })
+    // Dentro de onMounted, después de los listeners de mensajes
+    echo.channel('conversations')
+        .listen('.conversation.updated', (data) => {
+            const conv = data.conversation ?? data;
+            // Solo actualizar si es la conversación que estamos viendo
+            if (conv.id === props.conversation.id) {
+                // Asignar los nuevos datos a la prop (esto disparará el watch)
+                Object.assign(props.conversation, conv);
+            }
+        });
 });
 function getFilePreviewUrl(file) {
     return file ? URL.createObjectURL(file) : '';
@@ -815,12 +825,11 @@ async function transcribirAudio(msg) {
     }
 }
 // Estado local para el interruptor IA
-const isIntervened = ref(Boolean(props.conversation?.estado === 'en_atencion' || props.conversation?.estado === 'pendiente'));
+const isBotOn = ref(props.conversation?.estado === 'bot');
 watch(() => props.conversation?.estado, (newEstado) => {
-    isIntervened.value = newEstado !== 'bot';
+    isBotOn.value = newEstado === 'bot';
 });
 
-// Función para alternar el modo IA
 const toggleAi = async () => {
     try {
         const response = await fetch(`/chat/${props.conversation.id}/toggle-ai`, {
@@ -832,14 +841,14 @@ const toggleAi = async () => {
         });
         const data = await response.json();
         if (response.ok) {
-            isIntervened.value = data.estado !== 'bot';
+            isBotOn.value = data.estado === 'bot';
         } else {
             alert(data.error || 'Error al cambiar estado');
-            isIntervened.value = !isIntervened.value; // Revertir el switch en caso de error
+            isBotOn.value = !isBotOn.value;
         }
     } catch (error) {
         console.error('Error al cambiar estado de IA:', error);
-        isIntervened.value = !isIntervened.value; // Revertir
+        isBotOn.value = !isBotOn.value; 
     }
 };
 
@@ -881,12 +890,12 @@ const mapImageError = reactive({});
                 </button>
                 <div class="flex items-center space-x-2">
                     <span class="text-sm font-medium text-gray-600">
-                        {{ isIntervened ? 'Apagar Bot' : 'IA Respondiendo' }}
+                        {{ isBotOn ? 'IA On' : 'IA Off' }}
                     </span>
                     <label class="relative inline-flex items-center cursor-pointer">
                         <input 
                             type="checkbox" 
-                            v-model="isIntervened" 
+                            v-model="isBotOn" 
                             @change="toggleAi"
                             class="sr-only peer"
                         />

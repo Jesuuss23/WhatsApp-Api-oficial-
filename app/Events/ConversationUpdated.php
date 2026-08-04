@@ -23,7 +23,10 @@ class ConversationUpdated implements ShouldBroadcast
 
     public function broadcastOn(): array
     {
-        return [new Channel('conversations')];
+        return [
+            new Channel('conversations'), 
+            new PrivateChannel('conversation.' . $this->conversation['id']), 
+        ];
     }
 
     public function broadcastAs(): string

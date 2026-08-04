@@ -236,7 +236,8 @@ onMounted(() => {
                                             :class="{
                                                 'bg-green-100 text-green-800': conv.estado === 'en_atencion',
                                                 'bg-yellow-100 text-yellow-800': conv.estado === 'pendiente',
-                                                'bg-blue-100 text-blue-800': conv.estado === 'bot'
+                                                'bg-blue-100 text-blue-800': conv.estado === 'bot',
+                                                'bg-yellow-100 text-orange-800': conv.estado === 'humano'
                                             }">
                                             {{ conv.estado === 'bot' ? 'Bot' : 'Humano' }}
                                         </span>

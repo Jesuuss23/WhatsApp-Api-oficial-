@@ -17,7 +17,6 @@ class ProcessAutomations extends Command
 
 public function handle()
 {
-    // Traemos todas las activas, y filtramos la frecuencia en PHP (evita el desfase de timezone con MySQL)
     $automations = Automation::where('is_active', true)->get();
 
     foreach ($automations as $automation) {
