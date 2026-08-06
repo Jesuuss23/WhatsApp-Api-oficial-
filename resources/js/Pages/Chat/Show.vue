@@ -859,57 +859,90 @@ const mapImageError = reactive({});
 <template>
     <Head :title="conversation.contact_name" />
     <AuthenticatedLayout>
-        <div class="fixed inset-x-0 bottom-0 top-16 md:relative md:top-0 md:h-[calc(100dvh-4rem)] flex flex-col max-w-4xl mx-auto overflow-hidden overflow-x-hidden">
+        <!-- 💡 PANTALLA COMPLETA EN MÓVIL: fixed inset-0 z-50 oculta el logo de Laravel y el menú hamburguesa en celulares -->
+        <div class="fixed inset-0 z-50 bg-gray-100 md:relative md:inset-auto md:z-auto md:h-[calc(100dvh-4rem)] flex flex-col max-w-5xl mx-auto overflow-hidden shadow-xl md:rounded-2xl md:my-2 md:border border-gray-200">
             
-            <!-- Encabezado -->
-            <div class="bg-white border-b p-4 flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                    <Link :href="route('chat.index')" class="text-blue-600 hover:underline md:hidden">&larr; Volver</Link>
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:space-x-2">
-                        <h2 class="text-xl font-semibold">{{ conversation.contact_name }}</h2>
-                        <!-- Tags en móvil (solo 3 visibles) -->
-                        <div class="flex flex-wrap gap-1 mt-1 md:hidden">
-                            <span v-for="(tag, i) in (contactTags || []).slice(0, 3)" :key="i"
-                                class="px-2 py-0.5 rounded-full text-xs font-medium text-white"
-                                :style="{ backgroundColor: tag.color_hex }">{{ tag.nombre }}</span>
-                            <span v-if="(contactTags || []).length > 3"
-                                class="px-2 py-0.5 rounded-full text-xs bg-gray-200">+{{ contactTags.length - 3 }}</span>
-                        </div>
-
-                        <!-- Tags en escritorio (todos visibles) -->
-                        <div class="hidden md:flex flex-wrap gap-1 mt-1">
-                            <span v-for="tag in (contactTags || [])" :key="tag.id"
-                                class="px-2 py-0.5 rounded-full text-xs font-medium text-white"
-                                :style="{ backgroundColor: tag.color_hex }">{{ tag.nombre }}</span>
+            <!-- ENCABEZADO SUPERIOR OPTIMIZADO -->
+            <div class="bg-white border-b border-gray-200 px-3 py-2 flex flex-col gap-2 shrink-0 z-20 shadow-2xs">
+                
+                <!-- Fila 1: Volver, Nombre, IA, Template y Pedido -->
+                <div class="flex items-center justify-between gap-1.5">
+                    
+                    <!-- Botón Volver + Nombre -->
+                    <div class="flex items-center space-x-1.5 min-w-0 flex-1">
+                        <Link :href="route('chat.index')" class="p-1 text-gray-600 hover:text-blue-600 md:hidden rounded-lg hover:bg-gray-100 flex-shrink-0">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+                            </svg>
+                        </Link>
+                        
+                        <div class="min-w-0 flex-1">
+                            <h2 class="text-base font-bold text-gray-900 truncate leading-tight">
+                                {{ conversation.contact_name }}
+                            </h2>
+                            <!-- Tags resumidos en móvil -->
+                            <div class="flex flex-wrap gap-1 mt-0.5 md:hidden">
+                                <span v-for="(tag, i) in (contactTags || []).slice(0, 2)" :key="i"
+                                    class="px-1.5 py-0.2 rounded-md text-[9px] font-bold text-white truncate max-w-[65px]"
+                                    :style="{ backgroundColor: tag.color_hex }">{{ tag.nombre }}</span>
+                                <span v-if="(contactTags || []).length > 2"
+                                    class="px-1.5 py-0.2 rounded-md text-[9px] font-medium bg-gray-200 text-gray-600">+{{ contactTags.length - 2 }}</span>
+                            </div>
                         </div>
                     </div>
-                </div>
-                <button @click="openTagModal" class="bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-full text-sm font-bold">+ Etiquetas</button>
-                <button @click="showTemplateModal = true" class="bg-yellow-500 text-white px-3 py-2 rounded-full text-sm font-bold">
-                    📩 Template
-                </button>
-                <div class="flex items-center space-x-2">
-                    <span class="text-sm font-medium text-gray-600">
-                        {{ isBotOn ? 'IA On' : 'IA Off' }}
-                    </span>
-                    <label class="relative inline-flex items-center cursor-pointer">
-                        <input 
-                            type="checkbox" 
-                            v-model="isBotOn" 
-                            @change="toggleAi"
-                            class="sr-only peer"
-                        />
-                        <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-                    </label>
-                </div>
-                <button 
-                    @click="isOrderModalOpen = true" 
-                    class="bg-green-500 hover:bg-green-600 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 shadow transition"
-                >
-                    🛍️ Crear / Ver Pedido
-                </button>
 
-                <!-- Renderizar el Modal -->
+                    <!-- Botones de Acción (Sin deformaciones) -->
+                    <div class="flex items-center gap-1.5 flex-shrink-0">
+                        
+                        <!-- Toggle IA limpio -->
+                        <div class="flex items-center gap-1 bg-gray-100 px-2 py-1 rounded-xl border border-gray-200 flex-shrink-0">
+                            <span class="text-[10px] font-bold text-gray-700">IA</span>
+                            <button 
+                                type="button" 
+                                @click="toggleAi"
+                                :class="[
+                                    'w-8 h-4 rounded-full p-0.5 transition-colors duration-200 ease-in-out flex items-center',
+                                    isBotOn ? 'bg-indigo-600' : 'bg-gray-300'
+                                ]">
+                                <div :class="[
+                                    'w-3 h-3 rounded-full bg-white shadow-md transform transition-transform duration-200 ease-in-out',
+                                    isBotOn ? 'translate-x-4' : 'translate-x-0'
+                                ]"></div>
+                            </button>
+                        </div>
+
+                        <!-- Template -->
+                        <button @click="showTemplateModal = true" 
+                                class="bg-amber-500 hover:bg-amber-600 text-white p-1.5 sm:px-2.5 sm:py-1 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-2xs flex-shrink-0">
+                            <span>📩</span>
+                            <span class="hidden sm:inline">Template</span>
+                        </button>
+
+                        <!-- Pedido -->
+                        <button 
+                            @click="isOrderModalOpen = true" 
+                            class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold p-1.5 sm:px-2.5 sm:py-1 rounded-xl text-xs flex items-center gap-1 shadow-2xs transition flex-shrink-0"
+                        >
+                            <span>🛍️</span>
+                            <span class="hidden sm:inline">Pedido</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Fila 2: Etiquetas -->
+                <div class="flex items-center justify-between pt-1 border-t border-gray-100 text-xs">
+                    <div class="hidden md:flex flex-wrap gap-1">
+                        <span v-for="tag in (contactTags || [])" :key="tag.id"
+                            class="px-2 py-0.5 rounded-md text-xs font-medium text-white shadow-2xs"
+                            :style="{ backgroundColor: tag.color_hex }">{{ tag.nombre }}</span>
+                    </div>
+
+                    <button @click="openTagModal" class="text-blue-600 hover:text-blue-800 font-bold text-xs flex items-center gap-1 bg-blue-50 px-2 py-0.5 rounded-lg ml-auto">
+                        🏷️ <span>Gestionar Etiquetas</span>
+                    </button>
+                </div>
+
+                <!-- Modales de componentes de la barra -->
                 <OrderCardModal 
                     :is-open="isOrderModalOpen" 
                     :conversation="conversation" 
@@ -921,6 +954,7 @@ const mapImageError = reactive({});
                 <TemplateModal v-if="showTemplateModal" :conversation-id="conversation.id" @close="showTemplateModal = false" />
             </div>
 
+            <!-- Indicador Flotante de Fecha -->
             <Transition
                 enter-active-class="transition-opacity duration-200"
                 leave-active-class="transition-opacity duration-500"
@@ -929,15 +963,15 @@ const mapImageError = reactive({});
             >
                 <div
                     v-if="showFloatingDate"
-                    class="absolute top-3 left-1/2 -translate-x-1/2 z-50
-                        bg-gray-700 text-white text-xs font-medium
-                        px-3 py-1 rounded-full shadow-lg pointer-events-none">
+                    class="absolute top-20 left-1/2 -translate-x-1/2 z-50
+                        bg-gray-800/90 text-white text-[11px] font-medium tracking-wide
+                        px-3 py-1 rounded-full shadow-md pointer-events-none backdrop-blur-xs">
                     {{ floatingDate }}
                 </div>
             </Transition>
 
-            <!-- Mensajes -->
-            <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-100 min-h-0">
+            <!-- Área de Mensajes -->
+            <div ref="chatContainer" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-[#e5ddd5]/40 min-h-0">
                 <template v-for="(msg, index) in messages" :key="msg.id">
                     
                     <!-- 1. Separador de fecha -->
@@ -946,115 +980,126 @@ const mapImageError = reactive({});
                         class="date-separator flex justify-center my-3"
                         :data-label="msg.date"
                     >
-                        <span class="px-3 py-1 bg-gray-300 rounded-full text-xs">
+                        <span class="px-3 py-1 bg-white/90 shadow-2xs border border-gray-200 text-gray-600 rounded-lg text-[11px] font-medium">
                             {{ formatDateLabel(msg.date) }}
                         </span>
                     </div>
 
-                    <!-- 2. Tarjeta del Anuncio (FUERA del separador de fecha) -->
+                    <!-- 2. Tarjeta del Anuncio -->
                     <div v-if="msg.referral_data" class="flex justify-start my-1">
-                        <div class="max-w-[70%]">
+                        <div class="max-w-[85%] sm:max-w-[70%]">
                             <AdReferralCard :referral="msg.referral_data" />
                         </div>
                     </div>
 
                     <!-- 3. Burbuja del mensaje -->
                     <div :class="['flex', msg.from === 'agent' ? 'justify-end' : 'justify-start']">
-                        <div :id="'msg-' + msg.id" :class="['relative group max-w-[70%] rounded-lg px-4 py-2 text-sm', msg.from === 'agent' ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow']">
-                            <button @click="openForwardModal(msg)"
-                                    class="absolute top-1 right-1 text-xs text-gray-400 hover:text-gray-600 hidden group-hover:block z-10">
-                                🔁
-                            </button>
-                            <!-- Botón responder (esquina inferior derecha) -->
-                            <button v-if="msg.from === 'contact' && !msg.eliminado"
-                                    @click="startReply(msg)"
-                                    class="absolute bottom-1 right-1 text-xs text-gray-400 hover:text-green-500 opacity-0 group-hover:opacity-100 transition">
-                                ↩️
-                            </button>
+                        <div :id="'msg-' + msg.id" 
+                            :class="[
+                                'relative group max-w-[85%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 text-sm shadow-2xs border',
+                                msg.from === 'agent' 
+                                    ? 'bg-blue-600 text-white rounded-tr-xs border-blue-500' 
+                                    : 'bg-white text-gray-800 rounded-tl-xs border-gray-200/80'
+                            ]">
+                            
+                            <!-- Acciones rápidas de mensaje -->
+                            <div class="absolute top-1 right-1 flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity bg-black/10 rounded-lg px-1 z-10">
+                                <button @click="openForwardModal(msg)" class="p-1 text-xs hover:scale-110 transition" title="Reenviar">
+                                    🔁
+                                </button>
+                                <button v-if="msg.from === 'contact' && !msg.eliminado" @click="startReply(msg)" class="p-1 text-xs hover:scale-110 transition" title="Responder">
+                                    ↩️
+                                </button>
+                            </div>
+
+                            <!-- Cita / Reply to -->
                             <div v-if="msg.reply_to"
                                 :id="'ref-msg-' + msg.reply_to.id"
-                                class="mb-1 px-2 py-1 rounded border-l-4 text-xs cursor-pointer opacity-90 hover:opacity-100"
-                                :class="msg.from === 'agent' ? 'bg-blue-400/60 border-white' : 'bg-gray-100 border-green-500'"
+                                class="mb-1.5 px-2.5 py-1.5 rounded-lg border-l-4 text-xs cursor-pointer opacity-95 hover:opacity-100 transition-opacity"
+                                :class="msg.from === 'agent' ? 'bg-blue-700/50 border-white text-white' : 'bg-gray-100 border-emerald-500 text-gray-800'"
                                 @click="scrollToMessage(msg.reply_to.id)">
-                                <p class="font-semibold" :class="msg.from === 'agent' ? 'text-white' : 'text-green-600'">
+                                <p class="font-bold text-[11px]" :class="msg.from === 'agent' ? 'text-white' : 'text-emerald-700'">
                                     {{ msg.reply_to.from === 'agent' ? 'Tú' : 'Cliente' }}
                                 </p>
-                                <p class="truncate" :class="msg.from === 'agent' ? 'text-white/90' : 'text-gray-600'">
+                                <p class="truncate text-[11px]">
                                     {{ msg.reply_to.body }}
                                 </p>
                             </div>
-                            <p v-if="msg.body" style="white-space: pre-wrap; word-break: break-word;">
+
+                            <!-- Cuerpo del Texto -->
+                            <p v-if="msg.body" class="leading-relaxed break-words whitespace-pre-wrap">
                                 <template v-for="(part, i) in parseMessage(msg.body)" :key="i">
                                     <a v-if="part.isUrl" :href="part.text" target="_blank" rel="noopener noreferrer"
-                                       class="underline" :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">{{ part.text }}</a>
+                                       class="underline font-medium" :class="msg.from === 'agent' ? 'text-blue-100 hover:text-white' : 'text-blue-600 hover:text-blue-800'">{{ part.text }}</a>
                                     <span v-else>{{ part.text }}</span>
                                 </template>
                             </p>
 
+                            <!-- Previsualización de URLs -->
                             <div v-for="(url, i) in (msg.urls || [])" :key="'url-'+i" class="mt-2">
                                 <LinkPreview :url="url" :is-agent="msg.from === 'agent'" />
                             </div>
 
                             <!-- Audio -->
-                            <div v-if="msg.tipo === 'audio' && msg.attachment?.url" class="mt-1">
-                                <audio controls class="max-w-full h-8">
+                            <div v-if="msg.tipo === 'audio' && msg.attachment?.url" class="mt-1 space-y-1">
+                                <audio controls class="max-w-full h-9 rounded-lg">
                                     <source :src="msg.attachment.url" :type="msg.attachment.mime_type">
                                 </audio>
-                                <button @click="transcribirAudio(msg)"
-                                        class="text-xs text-blue-600 hover:underline mt-1">
-                                    🎤 Transcribir
-                                </button>
-                                <p v-if="msg.transcripcion" class="text-xs italic text-gray-600 mt-1">
+                                <div class="flex items-center justify-between">
+                                    <button @click="transcribirAudio(msg)"
+                                            class="text-[11px] font-semibold hover:underline inline-flex items-center gap-1"
+                                            :class="msg.from === 'agent' ? 'text-blue-100' : 'text-blue-600'">
+                                        🎤 Transcribir audio
+                                    </button>
+                                </div>
+                                <p v-if="msg.transcripcion" class="text-xs italic p-2 rounded bg-black/5 text-gray-700 mt-1 border-l-2 border-amber-400">
                                     "{{ msg.transcripcion }}"
                                 </p>
                             </div>
 
                             <!-- Imagen -->
-                            <div v-if="msg.tipo === 'image' && msg.attachment?.url" class="mt-1">
+                            <div v-if="msg.tipo === 'image' && msg.attachment?.url" class="mt-1.5 overflow-hidden rounded-xl border border-black/5">
                                 <a :href="msg.attachment.url" target="_blank">
-                                    <img :src="msg.attachment.url" class="max-w-full rounded max-h-60 object-cover cursor-pointer" />
+                                    <img :src="msg.attachment.url" class="max-w-full rounded-xl max-h-72 object-cover hover:scale-101 transition-transform" />
                                 </a>
                             </div>
 
                             <!-- Video -->
-                            <div v-if="msg.tipo === 'video' && msg.attachment?.url" class="mt-1">
-                                <video controls class="max-w-full rounded max-h-60"><source :src="msg.attachment.url" :type="msg.attachment.mime_type"></video>
+                            <div v-if="msg.tipo === 'video' && msg.attachment?.url" class="mt-1.5 overflow-hidden rounded-xl border border-black/5">
+                                <video controls class="max-w-full rounded-xl max-h-72"><source :src="msg.attachment.url" :type="msg.attachment.mime_type"></video>
                             </div>
 
                             <!-- Documento -->
                             <div v-if="msg.tipo === 'document' && msg.attachment?.url" class="mt-2">
                                 <a :href="msg.attachment.url" target="_blank" 
-                                class="block rounded-xl border overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-200 bg-white max-w-[280px]"
+                                class="block rounded-xl border overflow-hidden shadow-xs hover:shadow-md transition-shadow bg-white max-w-[280px]"
                                 :class="msg.from === 'agent' ? 'border-blue-300' : 'border-gray-200'">
-                                    <!-- Vista previa si es PDF o imagen -->
-                                    <div v-if="msg.attachment.mime_type === 'application/pdf'" class="bg-gray-100 h-32 flex items-center justify-center">
+                                    <div v-if="msg.attachment.mime_type === 'application/pdf'" class="bg-gray-100 h-28 flex items-center justify-center">
                                         <iframe :src="msg.attachment.url" class="w-full h-full" frameborder="0" style="pointer-events: none;"></iframe>
                                     </div>
-                                    <div v-else-if="msg.attachment.mime_type?.startsWith('image/')" class="h-32 bg-gray-100">
+                                    <div v-else-if="msg.attachment.mime_type?.startsWith('image/')" class="h-28 bg-gray-100">
                                         <img :src="msg.attachment.url" class="w-full h-full object-cover" />
                                     </div>
-                                    <!-- Icono genérico para otros documentos -->
-                                    <div v-else class="h-32 bg-gray-100 flex flex-col items-center justify-center text-gray-500">
-                                        <span class="text-5xl">📄</span>
-                                        <span class="text-xs mt-1">{{ msg.attachment.mime_type || 'Documento' }}</span>
+                                    <div v-else class="h-28 bg-gray-100 flex flex-col items-center justify-center text-gray-500">
+                                        <span class="text-4xl">📄</span>
+                                        <span class="text-[10px] uppercase font-bold mt-1 text-gray-400">{{ msg.attachment.mime_type || 'Documento' }}</span>
                                     </div>
-                                    <!-- Nombre del archivo y botón de descarga -->
-                                    <div class="p-3">
-                                        <p class="text-sm font-medium text-gray-900 truncate">{{ msg.attachment.filename || 'Documento' }}</p>
+                                    <div class="p-2.5">
+                                        <p class="text-xs font-semibold text-gray-900 truncate">{{ msg.attachment.filename || 'Documento' }}</p>
                                         <div class="flex items-center justify-between mt-1">
-                                            <span class="text-xs text-gray-500">{{ msg.attachment.mime_type || '' }}</span>
-                                            <span class="text-xs text-blue-600 hover:text-blue-800 font-medium">Descargar</span>
+                                            <span class="text-[10px] text-gray-400">PDF / Archivo</span>
+                                            <span class="text-xs text-blue-600 font-bold">Descargar</span>
                                         </div>
                                     </div>
                                 </a>
                             </div>
 
                             <!-- Sticker -->
-                            <div v-if="msg.tipo === 'sticker' && msg.attachment?.url" class="mt-1 relative group cursor-pointer">
-                                <img :src="msg.attachment.url" class="max-w-[120px] max-h-[120px]" />
+                            <div v-if="msg.tipo === 'sticker' && msg.attachment?.url" class="mt-1 relative group cursor-pointer inline-block">
+                                <img :src="msg.attachment.url" class="max-w-[130px] max-h-[130px]" />
                                 <button @click="toggleFavoriteFromChat(msg.attachment.ruta)"
-                                        class="absolute top-1 right-1 bg-white bg-opacity-80 rounded-full px-1.5 py-0.5 text-xs hidden group-hover:block"
-                                        :class="isFavorited(msg.attachment.ruta) ? 'text-yellow-500' : 'text-gray-400'">
+                                        class="absolute top-1 right-1 bg-white/90 backdrop-blur-xs rounded-full p-1 text-xs shadow-xs hidden group-hover:block"
+                                        :class="isFavorited(msg.attachment.ruta) ? 'text-amber-500' : 'text-gray-400'">
                                     ⭐
                                 </button>
                             </div>
@@ -1062,7 +1107,7 @@ const mapImageError = reactive({});
                             <!-- Ubicación -->
                             <div v-if="msg.tipo === 'location' && msg.location" class="mt-2">
                                 <a :href="googleMapsUrl(msg.location)" target="_blank" class="block">
-                                    <div class="w-full max-w-[300px] h-[150px] rounded-lg border border-gray-300 overflow-hidden bg-gray-100">
+                                    <div class="w-full max-w-[280px] h-[140px] rounded-xl border border-gray-200 overflow-hidden bg-gray-100">
                                         <img v-if="!mapImageError[msg.id]"
                                             :src="staticMapUrl(msg.location)"
                                             alt="Mapa de ubicación"
@@ -1070,42 +1115,47 @@ const mapImageError = reactive({});
                                             loading="lazy"
                                             @error="mapImageError[msg.id] = true" />
                                         <div v-else class="w-full h-full flex flex-col items-center justify-center text-gray-500">
-                                            <span class="text-4xl">🗺️</span>
+                                            <span class="text-3xl">🗺️</span>
                                             <span class="text-xs mt-1">Mapa no disponible</span>
                                         </div>
                                     </div>
                                 </a>
-                                <div class="mt-1">
-                                    <p v-if="msg.location.nombre_lugar" class="text-xs font-semibold">
+                                <div class="mt-1.5">
+                                    <p v-if="msg.location.nombre_lugar" class="text-xs font-bold">
                                         📍 {{ msg.location.nombre_lugar }}
                                     </p>
-                                    <p v-if="msg.location.direccion_lugar" class="text-xs opacity-70">
+                                    <p v-if="msg.location.direccion_lugar" class="text-[11px] opacity-80">
                                         {{ msg.location.direccion_lugar }}
                                     </p>
                                 </div>
                                 <a :href="googleMapsUrl(msg.location)" target="_blank"
-                                class="text-xs underline mt-1 inline-block"
+                                class="text-[11px] font-bold underline mt-1 inline-block"
                                 :class="msg.from === 'agent' ? 'text-white' : 'text-blue-600'">
                                     Abrir en Google Maps ↗
                                 </a>
                             </div>
 
-                            <span class="text-xs opacity-70 block mt-1">{{ msg.time }}</span>
+                            <!-- Hora del mensaje -->
+                            <span class="text-[10px] opacity-75 block text-right mt-1 font-medium">
+                                {{ msg.time }}
+                            </span>
                         </div>
                     </div>
                 </template>
             </div>
 
-            <!-- Barra de envío -->
-            <div class="bg-white border-t px-4 pt-3 pb-6 sm:pb-4 shrink-0">
-                <!-- Indicador de cita -->
-                <div v-if="replyTo" class="bg-gray-200 rounded-t-lg px-3 py-2 text-xs flex items-center justify-between">
-                    <div class="flex-1 min-w-0">
-                        <p class="text-gray-500 font-medium">Respondiendo a {{ replyTo.from === 'contact' ? 'cliente' : 'agente' }}:</p>
-                        <p class="text-gray-600 truncate">"{{ replyTo.body }}"</p>
+            <!-- BARRA DE ENVÍO INFERIOR -->
+            <div class="bg-white border-t border-gray-200 px-2 py-2 sm:px-3 shrink-0">
+                
+                <!-- Indicador Cita -->
+                <div v-if="replyTo" class="bg-gray-100 rounded-t-xl px-3 py-1.5 text-xs flex items-center justify-between border-l-4 border-blue-500 mb-1.5">
+                    <div class="flex-1 min-w-0 pr-2">
+                        <p class="text-blue-600 font-bold text-[10px]">Respondiendo a {{ replyTo.from === 'contact' ? 'cliente' : 'agente' }}</p>
+                        <p class="text-gray-600 truncate text-[11px]">"{{ replyTo.body }}"</p>
                     </div>
-                    <button @click="cancelReply" class="text-gray-500 hover:text-red-500 text-lg leading-none ml-2">&times;</button>
+                    <button @click="cancelReply" class="text-gray-400 hover:text-red-500 text-base leading-none p-1">&times;</button>
                 </div>
+
                 <div class="relative w-full">
                     <CommandPopup
                         v-if="form.message.startsWith('/')"
@@ -1114,12 +1164,16 @@ const mapImageError = reactive({});
                         @close="form.message = ''; showCommands = false"
                         @sending="(val) => isSendingCommand = val"
                     />
-                    <form @submit.prevent="sendMessage" class="flex items-center space-x-2">
-                        <!-- Botón multimedia -->
-                        <button type="button" @click="openMediaModal"
-                                class="text-gray-500 hover:text-gray-700 text-xl p-1">📎</button>
+                    
+                    <form @submit.prevent="sendMessage" class="flex items-center gap-1.5">
                         
-                        <!-- Campo de texto -->
+                        <!-- Adjuntar -->
+                        <button type="button" @click="openMediaModal"
+                                class="text-gray-500 hover:text-blue-600 p-1.5 rounded-full hover:bg-gray-100 transition-colors flex-shrink-0">
+                            <span class="text-lg">📎</span>
+                        </button>
+                        
+                        <!-- Textarea adaptado -->
                         <textarea
                             v-model="form.message"
                             ref="textareaRef"
@@ -1127,262 +1181,198 @@ const mapImageError = reactive({});
                             @input="autoResize"
                             placeholder="Escribe un mensaje..."
                             rows="1"
-                            class="flex-1 min-w-0 border px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm resize-none overflow-y-auto"
-                            style="max-height: 120px;"
+                            class="flex-1 min-w-0 border border-gray-200 rounded-2xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm resize-none overflow-y-auto bg-gray-50/50"
+                            style="max-height: 90px;"
                         ></textarea>
 
-                        <!-- Botón grabar audio -->
+                        <!-- Micrófono / Grabación -->
                         <template v-if="!isRecording">
                             <button type="button" @click="startRecording"
-                                    class="text-gray-500 hover:text-gray-700 text-xl p-1">🎤</button>
+                                    class="text-gray-500 hover:text-blue-600 p-1.5 rounded-full hover:bg-gray-100 transition-colors flex-shrink-0">
+                                <span class="text-lg">🎤</span>
+                            </button>
                         </template>
+
                         <template v-else>
-                            <span class="text-red-500 font-mono text-sm">{{ formatTime(recordingTime) }}</span>
-                            <button v-if="!isPaused" type="button" @click="pauseRecording"
-                                    class="text-yellow-500 hover:text-yellow-700 text-lg p-1">⏸️</button>
-                            <button v-else type="button" @click="resumeRecording"
-                                    class="text-green-500 hover:text-green-700 text-lg p-1">▶️</button>
-                            <button type="button" @click="stopRecording"
-                                    class="text-red-500 hover:text-red-700 text-xl p-1">⏹️</button>
+                            <div class="flex items-center gap-1 bg-red-50 px-2 py-1 rounded-xl border border-red-200 flex-shrink-0">
+                                <span class="text-red-600 font-mono text-xs font-bold">{{ formatTime(recordingTime) }}</span>
+                                <button v-if="!isPaused" type="button" @click="pauseRecording" class="p-0.5 text-amber-600 text-xs">⏸️</button>
+                                <button v-else type="button" @click="resumeRecording" class="p-0.5 text-emerald-600 text-xs">▶️</button>
+                                <button type="button" @click="stopRecording" class="p-0.5 text-red-600 text-xs">⏹️</button>
+                            </div>
                         </template>
-                        
-                        <!-- Enviar -->
+
+                        <!-- Botón Enviar -->
                         <button type="submit" :disabled="form.processing"
-                                class="bg-blue-500 text-white px-6 py-2 rounded-full hover:bg-blue-600 disabled:opacity-50 text-sm">Enviar</button>
+                                class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3.5 py-2 rounded-xl disabled:opacity-50 text-xs font-bold shadow-xs transition-all flex-shrink-0">
+                            Enviar
+                        </button>
                     </form>
                 </div>
             </div>
-        </div>
 
-        <!-- Modal Multimedia -->
-        <div v-if="showMediaModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div class="bg-white rounded-lg p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg font-semibold">Adjuntar archivo</h3>
-                    <button @click="closeMediaModal" class="text-gray-500 hover:text-gray-700 text-xl">&times;</button>
-                </div>
-                
-                <!-- Pestañas -->
-                <div class="flex space-x-2 mb-4 border-b pb-2">
-                    <button @click="mediaTab = 'upload'" :class="mediaTab === 'upload' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
-                            class="px-3 py-1 text-sm font-medium">Subir</button>
-                    <button @click="mediaTab = 'camera'; startCamera()" :class="mediaTab === 'camera' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
-                            class="px-3 py-1 text-sm font-medium">Cámara</button>
-                    <button @click="mediaTab = 'gallery'; loadGallery()" :class="mediaTab === 'gallery' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
-                            class="px-3 py-1 text-sm font-medium">Galería</button>
-                    <button @click="mediaTab = 'stickers'; loadFavorites()" :class="mediaTab === 'stickers' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
-                            class="px-3 py-1 text-sm font-medium">Stickers</button>
-                </div>
-
-                <!-- Contenido de pestañas -->
-                <div v-if="mediaTab === 'upload'" class="text-center py-8">
-                    <label class="cursor-pointer bg-blue-50 hover:bg-blue-100 border-2 border-dashed border-blue-300 rounded-lg p-8 block">
-                        <span class="text-4xl">📁</span>
-                        <p class="mt-2 text-sm text-gray-600">Click para subir archivo</p>
-                        <input type="file" @change="handleFileUpload" class="hidden" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx" />
-                    </label>
-                </div>
-
-                <div v-if="mediaTab === 'camera'" class="text-center">
-                    <div class="flex justify-center gap-2 mb-3">
-                        <button @click="cameraMode = 'photo'"
-                                :class="cameraMode === 'photo' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700'"
-                                class="px-4 py-1 rounded-full text-sm font-medium transition">
-                            📷 Foto
-                        </button>
-                        <button @click="cameraMode = 'video'"
-                                :class="cameraMode === 'video' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700'"
-                                class="px-4 py-1 rounded-full text-sm font-medium transition">
-                            🎬 Video
-                        </button>
+            <!-- Modal Multimedia -->
+            <div v-if="showMediaModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4">
+                <div class="bg-white rounded-2xl p-5 w-full max-w-lg max-h-[85vh] overflow-y-auto shadow-2xl">
+                    <div class="flex justify-between items-center mb-3 border-b pb-2">
+                        <h3 class="text-base font-bold text-gray-900">Adjuntar archivo</h3>
+                        <button @click="closeMediaModal" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
+                    </div>
+                    
+                    <div class="flex space-x-2 mb-4 border-b pb-2 overflow-x-auto text-xs font-bold">
+                        <button @click="mediaTab = 'upload'" :class="mediaTab === 'upload' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500'" class="pb-1">Subir</button>
+                        <button @click="mediaTab = 'camera'; startCamera()" :class="mediaTab === 'camera' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500'" class="pb-1">Cámara</button>
+                        <button @click="mediaTab = 'gallery'; loadGallery()" :class="mediaTab === 'gallery' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500'" class="pb-1">Galería</button>
+                        <button @click="mediaTab = 'stickers'; loadFavorites()" :class="mediaTab === 'stickers' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500'" class="pb-1">Stickers</button>
                     </div>
 
-                    <video ref="videoRef" autoplay playsinline muted
-                        class="w-full rounded-lg bg-black"></video>
-                    <canvas ref="canvasRef" class="hidden"></canvas>
-
-                    <div v-if="cameraMode === 'photo'" class="flex justify-center gap-2 mt-3">
-                        <button @click="toggleCamera"
-                                class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-full text-sm">
-                            🔄 Voltear
-                        </button>
-                        <button @click="takePhoto"
-                                class="bg-blue-500 text-white px-4 py-2 rounded-full text-sm">
-                            📷 Tomar foto
-                        </button>
+                    <div v-if="mediaTab === 'upload'" class="text-center py-6">
+                        <label class="cursor-pointer bg-blue-50/50 hover:bg-blue-50 border-2 border-dashed border-blue-300 rounded-2xl p-6 block transition-colors">
+                            <span class="text-4xl">📁</span>
+                            <p class="mt-2 text-xs font-semibold text-gray-600">Click para seleccionar archivo</p>
+                            <input type="file" @change="handleFileUpload" class="hidden" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx" />
+                        </label>
                     </div>
 
-                    <div v-if="cameraMode === 'video'" class="mt-3">
-                        <div v-if="!isRecordingVideo" class="flex justify-center gap-2">
-                            <button @click="toggleCamera"
-                                    class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-full text-sm">
-                                🔄 Voltear
-                            </button>
-                            <button @click="startVideoRecording"
-                                    class="bg-red-500 text-white px-6 py-2 rounded-full text-sm font-bold animate-pulse">
-                                ⏺️ Grabar
-                            </button>
+                    <div v-if="mediaTab === 'camera'" class="text-center">
+                        <div class="flex justify-center gap-2 mb-3">
+                            <button @click="cameraMode = 'photo'" :class="cameraMode === 'photo' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'" class="px-3 py-1 rounded-lg text-xs font-bold">📷 Foto</button>
+                            <button @click="cameraMode = 'video'" :class="cameraMode === 'video' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'" class="px-3 py-1 rounded-lg text-xs font-bold">🎬 Video</button>
                         </div>
-                        <div v-else class="flex items-center justify-center gap-3">
-                            <span class="text-red-500 font-mono text-lg">{{ formatTime(videoRecordingTime) }}</span>
-                            <button @click="stopVideoRecording"
-                                    class="bg-gray-800 text-white px-6 py-2 rounded-full text-sm font-bold">
-                                ⏹️ Detener
-                            </button>
+                        <video ref="videoRef" autoplay playsinline muted class="w-full rounded-xl bg-black max-h-56 object-cover"></video>
+                        <canvas ref="canvasRef" class="hidden"></canvas>
+
+                        <div v-if="cameraMode === 'photo'" class="flex justify-center gap-2 mt-3">
+                            <button @click="toggleCamera" class="bg-gray-100 text-gray-700 px-3 py-1.5 rounded-xl text-xs font-bold">🔄 Voltear</button>
+                            <button @click="takePhoto" class="bg-blue-600 text-white px-4 py-1.5 rounded-xl text-xs font-bold">📷 Tomar Foto</button>
+                        </div>
+
+                        <div v-if="cameraMode === 'video'" class="mt-3">
+                            <div v-if="!isRecordingVideo" class="flex justify-center gap-2">
+                                <button @click="toggleCamera" class="bg-gray-100 text-gray-700 px-3 py-1.5 rounded-xl text-xs font-bold">🔄 Voltear</button>
+                                <button @click="startVideoRecording" class="bg-red-600 text-white px-5 py-1.5 rounded-xl text-xs font-bold animate-pulse">⏺️ Grabar</button>
+                            </div>
+                            <div v-else class="flex items-center justify-center gap-3">
+                                <span class="text-red-600 font-mono text-sm font-bold">{{ formatTime(videoRecordingTime) }}</span>
+                                <button @click="stopVideoRecording" class="bg-gray-900 text-white px-4 py-1.5 rounded-xl text-xs font-bold">⏹️ Detener</button>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div v-if="mediaTab === 'gallery'">
-                    <div class="flex space-x-2 mb-2">
-                        <button @click="galleryType = 'image'; loadGallery()" :class="galleryType === 'image' ? 'bg-blue-500 text-white' : 'bg-gray-200'"
-                                class="px-3 py-1 rounded-full text-xs">📷 Imágenes</button>
-                        <button @click="galleryType = 'video'; loadGallery()" :class="galleryType === 'video' ? 'bg-blue-500 text-white' : 'bg-gray-200'"
-                                class="px-3 py-1 rounded-full text-xs">🎬 Videos</button>
-                        <button @click="galleryType = 'sticker'; loadGallery()" :class="galleryType === 'sticker' ? 'bg-blue-500 text-white' : 'bg-gray-200'"
-                                class="px-3 py-1 rounded-full text-xs">🌟 Stickers</button>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <div v-for="file in galleryFiles" :key="file.id" class="relative group cursor-pointer" @click="sendFromGallery(file)">
-                            <img v-if="file.tipo === 'image' || file.tipo === 'sticker'" :src="file.url" class="w-full h-24 object-cover rounded" />
-                            <video v-else-if="file.tipo === 'video'" :src="file.url" class="w-full h-24 object-cover rounded"></video>
-                            <button @click.stop="toggleFavorite(file)"
-                                    :class="['absolute top-1 right-1 text-xs px-1 rounded', favoriteStickers.some(s => s.ruta === file.ruta) ? 'text-yellow-500' : 'text-gray-400']">⭐</button>
+                    <div v-if="mediaTab === 'gallery'">
+                        <div class="flex space-x-1.5 mb-2">
+                            <button @click="galleryType = 'image'; loadGallery()" :class="galleryType === 'image' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'" class="px-2.5 py-1 rounded-lg text-xs font-semibold">Imágenes</button>
+                            <button @click="galleryType = 'video'; loadGallery()" :class="galleryType === 'video' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'" class="px-2.5 py-1 rounded-lg text-xs font-semibold">Videos</button>
+                            <button @click="galleryType = 'sticker'; loadGallery()" :class="galleryType === 'sticker' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'" class="px-2.5 py-1 rounded-lg text-xs font-semibold">Stickers</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 max-h-52 overflow-y-auto p-1">
+                            <div v-for="file in galleryFiles" :key="file.id" class="relative group cursor-pointer rounded-lg overflow-hidden border" @click="sendFromGallery(file)">
+                                <img v-if="file.tipo === 'image' || file.tipo === 'sticker'" :src="file.url" class="w-full h-20 object-cover" />
+                                <video v-else-if="file.tipo === 'video'" :src="file.url" class="w-full h-20 object-cover"></video>
+                                <button @click.stop="toggleFavorite(file)" :class="['absolute top-1 right-1 text-xs p-0.5 rounded bg-white/80', favoriteStickers.some(s => s.ruta === file.ruta) ? 'text-amber-500' : 'text-gray-400']">⭐</button>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div v-if="mediaTab === 'stickers'" class="grid grid-cols-4 gap-2">
-                    <div v-for="sticker in favoriteStickers" :key="sticker.id"
-                         class="cursor-pointer hover:bg-gray-100 p-1 rounded" @click="sendFromGallery({ url: sticker.url, tipo: 'sticker' })">
-                        <img :src="sticker.url" class="w-full h-20 object-contain" />
-                    </div>
-                    <div v-if="favoriteStickers.length === 0" class="col-span-4 text-center text-gray-500 py-8">
-                        No hay stickers favoritos. Ve a Galería y marca stickers con ⭐
+                    <div v-if="mediaTab === 'stickers'" class="grid grid-cols-4 gap-2 max-h-52 overflow-y-auto p-1">
+                        <div v-for="sticker in favoriteStickers" :key="sticker.id" class="cursor-pointer hover:bg-gray-50 p-1 rounded-lg border text-center" @click="sendFromGallery({ url: sticker.url, tipo: 'sticker' })">
+                            <img :src="sticker.url" class="w-full h-16 object-contain" />
+                        </div>
+                        <div v-if="favoriteStickers.length === 0" class="col-span-4 text-center text-gray-400 text-xs py-6">
+                            No tienes stickers marcados con ⭐
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Modal de reenvío -->
-        <div v-if="showForwardModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div class="bg-white rounded-lg p-6 w-full max-w-md">
-                <h3 class="text-lg font-semibold mb-4">Reenviar mensaje</h3>
-                <p class="text-sm text-gray-600 mb-2">Selecciona los contactos destino:</p>
-                
-                <input v-model="forwardSearch" type="text" placeholder="Buscar contacto..."
-                    class="w-full border rounded px-3 py-2 mb-2" />
-
-                <div class="max-h-40 overflow-y-auto border rounded mb-4">
-                    <div v-for="contact in forwardResults" :key="contact.id"
-                        @click="toggleContact(contact)"
-                        :class="['p-2 cursor-pointer hover:bg-gray-100 flex items-center', selectedContacts.some(c => c.id === contact.id) ? 'bg-blue-50' : '']">
-                        <input type="checkbox" :checked="selectedContacts.some(c => c.id === contact.id)" class="mr-2" />
-                        <span>{{ contact.nombre_whatsapp || contact.whatsapp_id }}</span>
-                    </div>
-                </div>
-
-                <div v-if="selectedContacts.length" class="mb-2 text-sm text-gray-600">
-                    {{ selectedContacts.length }} contacto(s) seleccionado(s)
-                </div>
-
-                <div class="flex justify-end gap-2">
-                    <button @click="closeForwardModal" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
-                    <button @click="sendForward" class="px-4 py-2 bg-blue-500 text-white rounded"
-                            :disabled="selectedContacts.length === 0">Reenviar</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Modal Etiquetas -->
-        <div v-if="showTagModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div class="bg-white rounded-lg p-6 w-full max-w-md max-h-[80vh] overflow-y-auto">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg font-semibold">Etiquetas del contacto</h3>
-                    <button @click="closeTagModal" class="text-gray-500 hover:text-gray-700 text-xl">&times;</button>
-                </div>
-                <div class="space-y-2 mb-4">
-                    <div v-for="tag in allTags" :key="tag.id" @click="toggleTag(tag.id)"
-                         :class="['flex items-center space-x-3 p-2 rounded cursor-pointer', selectedTagIds.includes(tag.id) ? 'bg-blue-50' : 'hover:bg-gray-50']">
-                        <input type="checkbox" :checked="selectedTagIds.includes(tag.id)" class="rounded" />
-                        <span class="h-3 w-3 rounded-full" :style="{ backgroundColor: tag.color_hex }"></span>
-                        <span class="text-sm">{{ tag.nombre }}</span>
-                    </div>
-                </div>
-                <div class="border-t pt-4">
-                    <button v-if="!showNewTagForm" @click="showNewTagForm = true" class="text-blue-600 text-sm hover:underline">+ Crear nueva etiqueta</button>
-                    <div v-else class="space-y-3">
-                        <input v-model="newTagName" type="text" placeholder="Nombre" class="w-full border rounded px-3 py-2 text-sm" />
-                        <div class="flex flex-wrap gap-2">
-                            <button v-for="c in colorOptions" :key="c" @click="newTagColor = c"
-                                    :class="['h-6 w-6 rounded-full border-2', newTagColor === c ? 'border-gray-900' : 'border-gray-300']"
-                                    :style="{ backgroundColor: c }"></button>
-                        </div>
-                        <div class="flex space-x-2">
-                            <button @click="createNewTag" class="bg-green-500 text-white px-3 py-1 rounded text-sm">Crear</button>
-                            <button @click="showNewTagForm = false" class="bg-gray-200 px-3 py-1 rounded text-sm">Cancelar</button>
+            <!-- Modal Reenvío -->
+            <div v-if="showForwardModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3">
+                <div class="bg-white rounded-2xl p-5 w-full max-w-md shadow-2xl">
+                    <h3 class="text-base font-bold text-gray-900 mb-2">Reenviar mensaje</h3>
+                    <input v-model="forwardSearch" type="text" placeholder="Buscar contacto..." class="w-full border rounded-xl px-3 py-2 text-xs mb-2 focus:ring-2 focus:ring-blue-500/20" />
+                    
+                    <div class="max-h-40 overflow-y-auto border rounded-xl divide-y mb-3">
+                        <div v-for="contact in forwardResults" :key="contact.id" @click="toggleContact(contact)" :class="['p-2 cursor-pointer flex items-center text-xs', selectedContacts.some(c => c.id === contact.id) ? 'bg-blue-50 font-semibold' : '']">
+                            <input type="checkbox" :checked="selectedContacts.some(c => c.id === contact.id)" class="mr-2 rounded text-blue-600" />
+                            <span>{{ contact.nombre_whatsapp || contact.whatsapp_id }}</span>
                         </div>
                     </div>
-                </div>
-                <div class="flex justify-end space-x-2 mt-4 border-t pt-4">
-                    <button @click="closeTagModal" class="px-4 py-2 text-sm bg-gray-200 rounded">Cancelar</button>
-                    <button @click="saveTags" class="px-4 py-2 text-sm bg-blue-500 text-white rounded">Guardar</button>
+
+                    <div class="flex justify-end gap-2">
+                        <button @click="closeForwardModal" class="px-3.5 py-1.5 text-xs font-bold bg-gray-100 rounded-xl">Cancelar</button>
+                        <button @click="sendForward" :disabled="selectedContacts.length === 0" class="px-3.5 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-xl disabled:opacity-50">Reenviar</button>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Modal de vista previa y leyenda -->
-        <div v-if="mediaPreview.show" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
-            <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
-                <div class="bg-gray-100 flex flex-col items-center justify-center h-64 p-4">
-                    <template v-if="mediaPreview.file">
-                        <img v-if="mediaPreview.tipo === 'image'"
-                            :src="getFilePreviewUrl(mediaPreview.file)"
-                            class="max-h-full max-w-full object-contain rounded" />
-                        <video v-else-if="mediaPreview.tipo === 'video'"
-                            :src="getFilePreviewUrl(mediaPreview.file)" controls
-                            class="max-h-full max-w-full rounded"></video>
-                        <div v-else class="text-center">
-                            <span class="text-6xl">{{ getFileIcon(mediaPreview.file.name) }}</span>
-                            <p class="mt-2 text-sm font-medium text-gray-700 truncate max-w-[200px]">{{ mediaPreview.file.name }}</p>
-                            <p class="text-xs text-gray-500 mt-1">{{ formatFileSize(mediaPreview.file.size) }}</p>
+            <!-- Modal Etiquetas -->
+            <div v-if="showTagModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3">
+                <div class="bg-white rounded-2xl p-5 w-full max-w-md max-h-[80vh] overflow-y-auto shadow-2xl">
+                    <div class="flex justify-between items-center mb-3 border-b pb-2">
+                        <h3 class="text-base font-bold text-gray-900">Etiquetas del contacto</h3>
+                        <button @click="closeTagModal" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
+                    </div>
+
+                    <div class="space-y-1.5 mb-4">
+                        <div v-for="tag in allTags" :key="tag.id" @click="toggleTag(tag.id)" :class="['flex items-center space-x-3 p-2 rounded-xl cursor-pointer text-xs font-medium', selectedTagIds.includes(tag.id) ? 'bg-blue-50' : 'hover:bg-gray-50']">
+                            <input type="checkbox" :checked="selectedTagIds.includes(tag.id)" class="rounded text-blue-600" />
+                            <span class="h-3 w-3 rounded-full" :style="{ backgroundColor: tag.color_hex }"></span>
+                            <span>{{ tag.nombre }}</span>
                         </div>
-                    </template>
-                    <template v-else-if="mediaPreview.url && mediaPreview.tipo === 'image'">
-                        <img :src="mediaPreview.url"
-                            class="max-h-full max-w-full object-contain rounded" />
-                    </template>
-                    <template v-else-if="mediaPreview.url && mediaPreview.tipo === 'video'">
-                        <video :src="getFilePreviewUrl(mediaPreview.file)" controls
-                            class="max-h-full max-w-full rounded"></video>
-                    </template>
-                    <template v-else-if="mediaPreview.url">
-                        <div class="text-center">
-                            <span class="text-6xl">{{ getFileIcon(mediaPreview.url) }}</span>
-                            <p class="mt-2 text-sm font-medium text-gray-700 truncate max-w-[200px]">{{ getFileNameFromUrl(mediaPreview.url) }}</p>
+                    </div>
+
+                    <div class="border-t pt-3">
+                        <button v-if="!showNewTagForm" @click="showNewTagForm = true" class="text-blue-600 text-xs font-bold hover:underline">+ Crear nueva etiqueta</button>
+                        <div v-else class="space-y-2">
+                            <input v-model="newTagName" type="text" placeholder="Nombre de etiqueta" class="w-full border rounded-xl px-3 py-1.5 text-xs" />
+                            <div class="flex flex-wrap gap-1.5">
+                                <button v-for="c in colorOptions" :key="c" @click="newTagColor = c" :class="['h-5 w-5 rounded-full border-2', newTagColor === c ? 'border-gray-900' : 'border-transparent']" :style="{ backgroundColor: c }"></button>
+                            </div>
+                            <div class="flex space-x-2 pt-1">
+                                <button @click="createNewTag" class="bg-emerald-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Crear</button>
+                                <button @click="showNewTagForm = false" class="bg-gray-100 px-3 py-1 rounded-lg text-xs font-bold">Cancelar</button>
+                            </div>
                         </div>
-                    </template>
-                </div>
+                    </div>
 
-                <div class="p-4">
-                    <textarea v-model="mediaPreview.caption"
-                              placeholder="Añade una leyenda..."
-                              rows="2"
-                              class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"></textarea>
-                </div>
-
-                <div class="flex justify-end gap-2 px-4 pb-4">
-                    <button @click="cancelMediaPreview"
-                            class="px-4 py-2 text-sm bg-gray-200 rounded-lg hover:bg-gray-300">
-                        Cancelar
-                    </button>
-                    <button @click="sendMediaWithCaption"
-                            class="px-4 py-2 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600">
-                        Enviar
-                    </button>
+                    <div class="flex justify-end space-x-2 mt-4 border-t pt-3">
+                        <button @click="closeTagModal" class="px-3.5 py-1.5 text-xs font-bold bg-gray-100 rounded-xl">Cancelar</button>
+                        <button @click="saveTags" class="px-3.5 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-xl">Guardar</button>
+                    </div>
                 </div>
             </div>
-        </div>
 
+            <!-- Modal Vista Previa de Adjunto -->
+            <div v-if="mediaPreview.show" class="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-3">
+                <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+                    <div class="bg-gray-100 flex flex-col items-center justify-center h-56 p-3">
+                        <template v-if="mediaPreview.file">
+                            <img v-if="mediaPreview.tipo === 'image'" :src="getFilePreviewUrl(mediaPreview.file)" class="max-h-full max-w-full object-contain rounded-lg" />
+                            <video v-else-if="mediaPreview.tipo === 'video'" :src="getFilePreviewUrl(mediaPreview.file)" controls class="max-h-full max-w-full rounded-lg"></video>
+                            <div v-else class="text-center">
+                                <span class="text-5xl">{{ getFileIcon(mediaPreview.file.name) }}</span>
+                                <p class="mt-1 text-xs font-semibold text-gray-700 truncate max-w-[200px]">{{ mediaPreview.file.name }}</p>
+                            </div>
+                        </template>
+                        <template v-else-if="mediaPreview.url && mediaPreview.tipo === 'image'">
+                            <img :src="mediaPreview.url" class="max-h-full max-w-full object-contain rounded-lg" />
+                        </template>
+                        <template v-else-if="mediaPreview.url && mediaPreview.tipo === 'video'">
+                            <video :src="getFilePreviewUrl(mediaPreview.file)" controls class="max-h-full max-w-full rounded-lg"></video>
+                        </template>
+                    </div>
+
+                    <div class="p-3">
+                        <textarea v-model="mediaPreview.caption" placeholder="Añade una leyenda..." rows="2" class="w-full border rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500/20 resize-none bg-gray-50"></textarea>
+                    </div>
+
+                    <div class="flex justify-end gap-2 px-3 pb-3">
+                        <button @click="cancelMediaPreview" class="px-3.5 py-1.5 text-xs font-bold bg-gray-100 rounded-xl">Cancelar</button>
+                        <button @click="sendMediaWithCaption" class="px-3.5 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-xl">Enviar</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
     </AuthenticatedLayout>
 </template>
