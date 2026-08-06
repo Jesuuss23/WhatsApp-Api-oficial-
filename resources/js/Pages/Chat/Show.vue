@@ -1,7 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, Link, router } from '@inertiajs/vue3';
-import { ref, watch, nextTick, onMounted, reactive } from 'vue';
+import { ref, watch, nextTick, onMounted, reactive, computed } from 'vue';
 import LinkPreview from '@/Components/LinkPreview.vue';
 import echo from '@/echo';
 import CommandPopup from '@/Components/CommandPopup.vue';
@@ -85,10 +85,24 @@ const props = defineProps({
     conversation: Object,
     messages: Array,
     contactTags: Array,
-    paymentMethods: Array,   
-    deliveryZones: Array, 
-    contact: Object,    
+    paymentMethods: Array,
+    deliveryZones: Array,
+    contact: Object,
+    conversations: {
+        type: Array,
+        default: () => [],
+    },
 });
+
+// Búsqueda / filtro para la lista de conversaciones de la columna lateral (estilo WhatsApp Web)
+const searchQuery = ref('');
+const filteredConversations = computed(() => {
+    if (!searchQuery.value) return props.conversations;
+    return props.conversations.filter(c =>
+        (c.contact_name || '').toLowerCase().includes(searchQuery.value.toLowerCase())
+    );
+});
+
 const form = useForm({
     message: '',
     file: null,
@@ -859,8 +873,83 @@ const mapImageError = reactive({});
 <template>
     <Head :title="conversation.contact_name" />
     <AuthenticatedLayout>
-        <!-- 💡 PANTALLA COMPLETA EN MÓVIL: fixed inset-0 z-50 oculta el logo de Laravel y el menú hamburguesa en celulares -->
-        <div class="fixed inset-0 z-50 bg-gray-100 md:relative md:inset-auto md:z-auto md:h-[calc(100dvh-4rem)] flex flex-col max-w-5xl mx-auto overflow-hidden shadow-xl md:rounded-2xl md:my-2 md:border border-gray-200">
+        <!-- 💡 LAYOUT TIPO WHATSAPP WEB: grilla de 12 columnas (lista de chats + conversación). En móvil, fixed inset-0 z-50 oculta el layout base y la columna izquierda se oculta para que el chat ocupe toda la pantalla. -->
+        <div class="fixed inset-0 z-50 bg-gray-900 md:relative md:inset-auto md:z-auto md:h-[calc(100vh-4rem)] flex w-full overflow-hidden shadow-xl md:border-t border-gray-800">
+
+            <div class="w-full h-full grid grid-cols-12 divide-x divide-gray-800">
+
+                <!-- ========================================== -->
+                <!-- COLUMNA IZQUIERDA: LISTA DE CHATS          -->
+                <!-- ========================================== -->
+                <div class="hidden md:flex md:col-span-4 lg:col-span-3 flex-col bg-gray-950 h-full border-r border-gray-800/80">
+
+                    <!-- Header lista -->
+                    <div class="p-3.5 bg-gray-900 border-b border-gray-800 flex justify-between items-center shrink-0">
+                        <h2 class="font-bold text-sm text-gray-100 flex items-center gap-2">
+                            <span>💬</span> Conversaciones
+                        </h2>
+                        <Link :href="route('chat.index')" class="text-xs text-blue-400 hover:underline">
+                            Ver todos
+                        </Link>
+                    </div>
+
+                    <!-- Buscador -->
+                    <div class="p-2.5 bg-gray-950 border-b border-gray-800/60 shrink-0">
+                        <input
+                            v-model="searchQuery"
+                            type="text"
+                            placeholder="Buscar conversación..."
+                            class="w-full bg-gray-900 border border-gray-800 text-xs text-gray-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-red-500 focus:border-red-500 placeholder-gray-500"
+                        />
+                    </div>
+
+                    <!-- Lista de conversaciones -->
+                    <div class="flex-1 overflow-y-auto divide-y divide-gray-900">
+                        <Link
+                            v-for="chat in filteredConversations"
+                            :key="chat.id"
+                            :href="route('chat.show', chat.id)"
+                            :class="[
+                                'flex items-center gap-3 p-3 transition-all relative block',
+                                chat.id === conversation.id ? 'bg-gray-800/90 border-l-4 border-red-500' : 'hover:bg-gray-900/60'
+                            ]"
+                        >
+                            <!-- Avatar -->
+                            <div class="h-10 w-10 rounded-full bg-gradient-to-tr from-red-600 to-rose-500 text-white font-bold flex items-center justify-center text-xs shadow-md flex-shrink-0">
+                                {{ chat.contact_name ? chat.contact_name.charAt(0).toUpperCase() : 'C' }}
+                            </div>
+
+                            <!-- Info Chat -->
+                            <div class="flex-1 min-w-0">
+                                <div class="flex justify-between items-baseline">
+                                    <h4 class="font-bold text-xs text-gray-200 truncate">
+                                        {{ chat.contact_name }}
+                                    </h4>
+                                </div>
+                                <p class="text-[11px] text-gray-400 truncate mt-0.5">
+                                    {{ chat.last_message }}
+                                </p>
+                            </div>
+
+                            <!-- Badge de No Leídos (Estilo WhatsApp) -->
+                            <div v-if="chat.unread_count > 0" class="flex-shrink-0">
+                                <span class="bg-emerald-500 text-gray-950 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">
+                                    {{ chat.unread_count }}
+                                </span>
+                            </div>
+                        </Link>
+
+                        <div v-if="filteredConversations.length === 0" class="text-center text-gray-500 text-xs py-8 px-4">
+                            No hay conversaciones.
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- ========================================== -->
+                <!-- COLUMNA DERECHA: TU CHAT ACTUAL             -->
+                <!-- ========================================== -->
+                <div class="col-span-12 md:col-span-8 lg:col-span-9 flex flex-col h-full bg-white relative overflow-hidden">
             
             <!-- ENCABEZADO SUPERIOR OPTIMIZADO -->
             <div class="bg-white border-b border-gray-200 px-3 py-2 flex flex-col gap-2 shrink-0 z-20 shadow-2xs">
@@ -1177,11 +1266,12 @@ const mapImageError = reactive({});
                         <textarea
                             v-model="form.message"
                             ref="textareaRef"
+                            :disabled="form.processing"
                             @keydown.enter.exact="handleEnter"
                             @input="autoResize"
                             placeholder="Escribe un mensaje..."
                             rows="1"
-                            class="flex-1 min-w-0 border border-gray-200 rounded-2xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm resize-none overflow-y-auto bg-gray-50/50"
+                            class="flex-1 min-w-0 border border-gray-200 rounded-2xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/25 text-sm resize-none overflow-y-auto bg-gray-50/50 disabled:opacity-60 disabled:bg-gray-100"
                             style="max-height: 90px;"
                         ></textarea>
 
@@ -1203,9 +1293,10 @@ const mapImageError = reactive({});
                         </template>
 
                         <!-- Botón Enviar -->
-                        <button type="submit" :disabled="form.processing"
-                                class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3.5 py-2 rounded-xl disabled:opacity-50 text-xs font-bold shadow-xs transition-all flex-shrink-0">
-                            Enviar
+                        <button type="submit" :disabled="form.processing || !form.message.trim()"
+                                class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3.5 py-2 rounded-xl disabled:opacity-50 text-xs font-bold shadow-xs transition-all flex-shrink-0 flex items-center gap-1">
+                            <span v-if="form.processing" class="animate-spin text-[10px]">⏳</span>
+                            <span>{{ form.processing ? 'Enviando...' : 'Enviar' }}</span>
                         </button>
                     </form>
                 </div>
@@ -1366,12 +1457,21 @@ const mapImageError = reactive({});
                         <textarea v-model="mediaPreview.caption" placeholder="Añade una leyenda..." rows="2" class="w-full border rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500/20 resize-none bg-gray-50"></textarea>
                     </div>
 
-                    <div class="flex justify-end gap-2 px-3 pb-3">
-                        <button @click="cancelMediaPreview" class="px-3.5 py-1.5 text-xs font-bold bg-gray-100 rounded-xl">Cancelar</button>
-                        <button @click="sendMediaWithCaption" class="px-3.5 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-xl">Enviar</button>
+                        <div class="flex justify-end gap-2 px-3 pb-3">
+                        <button @click="cancelMediaPreview" :disabled="form.processing" class="px-3.5 py-1.5 text-xs font-bold bg-gray-100 rounded-xl disabled:opacity-50">Cancelar</button>
+                        <button @click="sendMediaWithCaption" :disabled="form.processing" class="px-3.5 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-xl disabled:opacity-50 flex items-center gap-1.5">
+                            <span v-if="form.processing" class="animate-spin text-xs">⏳</span>
+                            <span>{{ form.processing ? 'Enviando...' : 'Enviar' }}</span>
+                        </button>
                     </div>
                 </div>
             </div>
+
+                </div>
+                <!-- fin columna derecha -->
+
+            </div>
+            <!-- fin grilla de 12 columnas -->
 
         </div>
     </AuthenticatedLayout>

@@ -134,10 +134,6 @@ function togglePaymentActive(method) {
                             :class="['px-4 py-2.5 rounded-xl transition-all flex items-center gap-2', activeTab === 'personality' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-50']">
                         <span>🤖</span> <span>Personalidad y Prompt</span>
                     </button>
-                    <button @click="activeTab = 'multimodal'" 
-                            :class="['px-4 py-2.5 rounded-xl transition-all flex items-center gap-2', activeTab === 'multimodal' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-50']">
-                        <span>📸</span> <span>Audios e Imágenes</span>
-                    </button>
                     <button @click="activeTab = 'payments'" 
                             :class="['px-4 py-2.5 rounded-xl transition-all flex items-center gap-2', activeTab === 'payments' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-50']">
                         <span>💳</span> <span>Métodos de Pago</span>

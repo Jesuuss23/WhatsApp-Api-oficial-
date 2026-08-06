@@ -120,7 +120,7 @@ class ChatController extends Controller
         ]);
     }
 
-    //Ver los chats con sus respectivos mensajes 
+    // Ver los chats con sus respectivos mensajes 
     public function show($id)
     {
         $conversation = Conversation::with([
@@ -228,21 +228,36 @@ class ChatController extends Controller
                 'color_hex' => $t->color_hex,
             ]),
         ]);
+
         $paymentMethods = PaymentMethod::where('is_active', true)->get();
         $deliveryZones = DeliveryZone::where('is_active', true)->get();
+        
+        // Cargar lista liviana para el panel lateral izquierdo estilo WhatsApp Web
+        $conversations = Conversation::with(['contact', 'messages' => fn($q) => $q->latest()->limit(1)])
+            ->orderBy('updated_at', 'desc')
+            ->get()
+            ->map(fn($c) => [
+                'id'           => $c->id,
+                'contact_name' => $c->contact->nombre_whatsapp ?? $c->contact->whatsapp_id ?? 'Cliente',
+                'estado'       => $c->estado,
+                'last_message' => $c->messages->first()?->texto_cuerpo ?? 'Multimedia / Archivo',
+                'unread_count' => $c->contact->contador_sin_leer ?? 0,
+            ]);
+
         return Inertia::render('Chat/Show', [
             'conversation' => [
                 'id'            => $conversation->id,
                 'contact_id'    => $conversation->contact->id,
                 'contact_name'  => $conversation->contact->nombre_whatsapp 
-                                ?? $conversation->contact->whatsapp_id,
+                                    ?? $conversation->contact->whatsapp_id,
                 'estado'        => $conversation->estado,
             ],
-            'messages'     => $messages,
-            'contactTags'  => $contactTags,
+            'messages'       => $messages,
+            'contactTags'    => $contactTags,
             'paymentMethods' => $paymentMethods,
             'deliveryZones'  => $deliveryZones, 
-            'contact'      => $conversation->contact,
+            'contact'        => $conversation->contact,
+            'conversations'  => $conversations, // <-- Propiedad agregada para el panel lateral
         ]);
     }
 
