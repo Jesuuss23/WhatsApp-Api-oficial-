@@ -7,15 +7,25 @@ use Illuminate\Database\Eloquent\Model;
 class Automation extends Model
 {
     protected $fillable = [
-        'name', 'tag_ids', 'message_text', 'template_name', 'language',
-        'delay_minutes', 'use_ia_for_message', 'ia_window_messages', 'is_active',
-        'frequency_minutes', 'last_run_at', 'last_message_direction', 'attachment_path', 'ia_prompt'
+        'name',
+        'tag_ids',
+        'frequency_minutes',
+        'is_active',
+        'last_run_at',
+        'last_message_direction',
     ];
 
     protected $casts = [
-        'tag_ids'            => 'array',
-        'is_active'           => 'boolean',
-        'use_ia_for_message' => 'boolean',
+        'tag_ids'     => 'array',
+        'is_active'   => 'boolean',
         'last_run_at' => 'datetime',
     ];
+
+    /**
+     * Relación con los pasos secuenciales de la automatización
+     */
+    public function steps()
+    {
+        return $this->hasMany(AutomationStep::class)->orderBy('step_order');
+    }
 }

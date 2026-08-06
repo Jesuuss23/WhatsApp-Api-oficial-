@@ -298,4 +298,12 @@ class WhatsAppService
         // 3. Último recurso: la primera variante disponible, para no dejar el mensaje sin texto
         return $match ?: $templates[0];
     }
+
+    /**
+     * Alias para obtener plantilla por nombre e idioma
+     */
+    public function getTemplate(string $name, string $language = 'es'): ?array
+    {
+        return $this->getTemplateByNameAndLanguage($name, $language);
+    }
 }

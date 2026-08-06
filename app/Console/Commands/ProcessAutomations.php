@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Automation;
+use App\Models\AutomationConversationProgress;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\WhatsAppService;
@@ -12,120 +13,222 @@ use Illuminate\Support\Facades\Storage;
 
 class ProcessAutomations extends Command
 {
-    protected $signature = 'automations:process';
-    protected $description = 'Procesa automatizaciones de mensajes basadas en tags';
+    // 👇 Ahora acepta un {id} opcional para ejecución manual de UNA automatización puntual
+    protected $signature = 'automations:process {id?}';
+    protected $description = 'Procesa automatizaciones de mensajes basadas en tags con soporte de secuencias';
 
 public function handle()
-{
-    $automations = Automation::where('is_active', true)->get();
+    {
+        $automationId = $this->argument('id');
 
-    foreach ($automations as $automation) {
-        if ($automation->last_run_at !== null) {
-            $minutesSinceLastRun = $automation->last_run_at->diffInMinutes(now());
-            if ($minutesSinceLastRun < $automation->frequency_minutes) {
-                continue; // aún no le toca, saltar
-            }
+        $query = Automation::where('is_active', true)->with('steps');
+
+        if ($automationId) {
+            $query->where('id', $automationId);
         }
 
-        $this->processSingle($automation);
+        $automations = $query->get();
+        $whatsapp = app(WhatsAppService::class);
+
+        foreach ($automations as $automation) {
+            // 💡 Ejecutar SIEMPRE el procesador para que evalúe los delays individuales de los pasos en progreso.
+            $this->processAutomation($automation, $whatsapp);
+
+            // Actualizar la última verificación general
+            $automation->update(['last_run_at' => now()]);
+        }
+
+        if ($this->output) {
+            $this->info('Automatizaciones procesadas correctamente.');
+        }
     }
 
-    $this->info('Automatizaciones procesadas correctamente.');
-}
+protected function processAutomation(Automation $automation, WhatsAppService $whatsapp): void
+    {
+        $tagIds = $automation->tag_ids;
+        if (empty($tagIds)) return;
 
-public function processSingle(Automation $automation)
-{
-    // 1. Si no está activa, salir
-    if (!$automation->is_active) return;
+        $conversations = Conversation::where('estado', '!=', 'cerrada')
+            ->whereHas('contact.tags', fn($q) => $q->whereIn('tags.id', $tagIds))
+            ->with(['contact.tags', 'messages' => fn($q) => $q->latest()])
+            ->get();
 
-    $tagIds = $automation->tag_ids;
-    if (empty($tagIds)) return;
+        foreach ($conversations as $conversation) {
+            $contact = $conversation->contact;
+            if (!$contact) continue;
 
-    $whatsapp = app(WhatsAppService::class);
+            $progress = AutomationConversationProgress::firstOrCreate(
+                ['automation_id' => $automation->id, 'conversation_id' => $conversation->id],
+                ['last_step_order' => 0]
+            );
 
-    $conversations = Conversation::where('estado', '!=', 'cerrada')
-        ->whereHas('contact.tags', fn($q) => $q->whereIn('tags.id', $tagIds))
-        ->with('contact.tags', 'messages')
-        ->get();
+            $lastStepOrder = $progress->last_step_order;
+            $lastSentAt = $progress->last_sent_at;
 
-    $messagesSentCount = 0;
+            // Secuencia completada o cancelada (-1)
+            if ($lastStepOrder === -1) continue;
 
-    foreach ($conversations as $conversation) {
-        $contact = $conversation->contact;
-        if (!$contact) continue;
+            // 💡 SI ES UN CLIENTE NUEVO (Paso 0) -> Respetar la Frecuencia de la Automatización
+            if ($lastStepOrder === 0 && $lastSentAt) {
+                if ($lastSentAt->diffInMinutes(now()) < $automation->frequency_minutes) {
+                    continue;
+                }
+            }
 
-        $lastMessage = $conversation->messages()->latest()->first();
-        if (!$lastMessage) continue;
+            $lastMessage = $conversation->messages->first();
 
-        // 💡 Validar Delay: si delay_minutes es > 0, esperamos ese tiempo desde el último mensaje.
-        // NOTA: Para pruebas inmediatas, asegúrate de que delay_minutes en la BD sea 0.
-        if ($automation->delay_minutes > 0) {
-            $minutesSinceLastMessage = $lastMessage->created_at->diffInMinutes(now());
-            if ($minutesSinceLastMessage < $automation->delay_minutes) {
-                continue; // Aún no cumple el tiempo de espera
+            // Evaluar stop_on_response
+            if ($lastStepOrder > 0 && $lastSentAt && $lastMessage) {
+                $lastSentStep = $automation->steps->firstWhere('step_order', $lastStepOrder);
+                $shouldStopOnResponse = $lastSentStep?->stop_on_response ?? true;
+
+                if (
+                    $shouldStopOnResponse
+                    && $lastMessage->direccion === 'incoming'
+                    && $lastMessage->created_at->gt($lastSentAt)
+                ) {
+                    $progress->update([
+                        'last_step_order' => -1,
+                        'cancelled_at'    => now(),
+                    ]);
+                    continue;
+                }
+            }
+
+            $steps = $automation->steps->sortBy('step_order')->values();
+            if ($steps->isEmpty()) continue;
+
+            $nextStep = null;
+
+            if ($lastStepOrder === 0) {
+                $nextStep = $steps->first();
+            } else {
+                $currentStepIndex = $steps->search(fn($step) => $step->step_order === $lastStepOrder);
+
+                if ($currentStepIndex !== false) {
+                    $nextStep = $steps->get($currentStepIndex + 1);
+
+                    // 💡 EVALUAR EL DELAY PROPIO DEL SIGUIENTE PASO
+                    if ($nextStep && $lastSentAt) {
+                        $minutesPassed = $lastSentAt->diffInMinutes(now());
+                        if ($minutesPassed < $nextStep->delay_minutes) {
+                            continue; // Aún no cumple los X minutos fijados para el siguiente nodo
+                        }
+                    }
+                }
+            }
+
+            if (!$nextStep) {
+                $progress->update([
+                    'last_step_order' => -1,
+                    'cancelled_at'    => now(),
+                ]);
+                continue;
+            }
+
+            // Ejecutar envío del paso
+            $sentSuccess = $this->sendStep($automation, $conversation, $nextStep, $whatsapp, $contact);
+
+            if ($sentSuccess) {
+                $progress->update([
+                    'last_step_order' => $nextStep->step_order,
+                    'last_sent_at'    => now(),
+                ]);
             }
         }
+    }
 
-        // Verificar dirección del último mensaje
-        if (!$this->matchesDirection($automation, $lastMessage)) {
-            continue;
-        }
-
-        $hoursSinceLastMessage = $lastMessage->created_at->diffInHours(now());
+protected function sendStep($automation, $conversation, $step, $whatsapp, $contact): bool
+    {
         $textoEnviado = '';
         $tipoMensaje = 'text';
         $attachmentUrl = null;
         $mime = null;
 
-        // Determinar si usar template o texto libre según ventana de 24h
-        if ($hoursSinceLastMessage >= 24 && $automation->template_name) {
-            $templateData = $whatsapp->getTemplate($automation->template_name, $automation->language);
-            $realText = $automation->template_name;
-            if ($templateData) {
-                $bodyComponent = collect($templateData['components'] ?? [])->firstWhere('type', 'BODY');
+        // 1. Obtener el último mensaje del CLIENTE (incoming)
+        $lastCustomerMessage = $conversation->messages()
+            ->where('direccion', 'incoming')
+            ->latest()
+            ->first();
+
+        $hoursSinceLastCustomerMessage = $lastCustomerMessage 
+            ? $lastCustomerMessage->created_at->diffInHours(now()) 
+            : 999;
+
+        $isWindowClosed = $hoursSinceLastCustomerMessage >= 24;
+
+        // 💡 REGLA 1: Si la ventana está CERRADA (>= 24h) y hay Template, enviar ÚNICAMENTE el Template
+        if ($isWindowClosed && !empty($step->template_name)) {
+            
+            $templateData = $whatsapp->getTemplateByNameAndLanguage($step->template_name, $step->language ?: 'es');
+            $realText = $step->message_text ?: "Plantilla: {$step->template_name}";
+
+            if ($templateData && isset($templateData['components'])) {
+                $bodyComponent = collect($templateData['components'])->firstWhere('type', 'BODY');
                 if ($bodyComponent && isset($bodyComponent['text'])) {
                     $realText = $bodyComponent['text'];
                 }
             }
 
-            $whatsapp->sendTemplate($contact->whatsapp_id, $automation->template_name, $automation->language);
-            $textoEnviado = $realText;
-        } elseif ($automation->use_ia_for_message) {
-            $messages = $conversation->messages()
-                ->latest()
-                ->take($automation->ia_window_messages)
-                ->get()
-                ->reverse()
-                ->pluck('texto_cuerpo')
-                ->implode("\n");
-
-            $contactName = $contact->nombre_personalizado ?? $contact->nombre_whatsapp ?? 'Cliente';
-            $textoEnviado = $this->generateMessageWithIA($messages, $automation, $contactName);
+            // Enviar plantilla estática por Meta API
+            $whatsapp->sendTemplate(
+                $contact->whatsapp_id,
+                $step->template_name,
+                $step->language ?: 'es'
+            );
             
-            if ($textoEnviado) {
-                $whatsapp->sendText($contact->whatsapp_id, $textoEnviado);
-            }
+            $textoEnviado = $realText;
+
+        // 💡 REGLA 2: Si la ventana está ABIERTA (< 24h), procesar Mensaje Libre / IA + Adjunto opcional
         } else {
-            if ($automation->message_text) {
-                $whatsapp->sendText($contact->whatsapp_id, $automation->message_text);
-                $textoEnviado = $automation->message_text;
+
+            // Opción A: Usar IA
+            if ($step->use_ia_for_message) {
+                $messages = $conversation->messages()
+                    ->latest()
+                    ->take($step->ia_window_messages ?? 10)
+                    ->get()
+                    ->reverse()
+                    ->pluck('texto_cuerpo')
+                    ->implode("\n");
+
+                $contactName = $contact->nombre_personalizado ?? $contact->nombre_whatsapp ?? 'Cliente';
+                $textoEnviado = $this->generateMessageWithIA($messages, $step, $contactName);
+                
+                if ($textoEnviado) {
+                    $whatsapp->sendText($contact->whatsapp_id, $textoEnviado);
+                }
+
+            // Opción B: Texto Personalizado
+            } elseif (!empty($step->message_text)) {
+                $whatsapp->sendText($contact->whatsapp_id, $step->message_text);
+                $textoEnviado = $step->message_text;
+
+            // Opción C: Fallback si no hay texto pero sí template
+            } elseif (!empty($step->template_name)) {
+                $whatsapp->sendTemplate(
+                    $contact->whatsapp_id,
+                    $step->template_name,
+                    $step->language ?: 'es'
+                );
+                $textoEnviado = "Plantilla: {$step->template_name}";
+            }
+
+            // ⚠️ EL ADJUNTO SOLO SE ENVÍA SI NO SE FORZÓ UNA PLANTILLA DE 24H
+            if ($step->attachment_path && Storage::disk('public')->exists($step->attachment_path)) {
+                $attachmentUrl = asset('storage/' . $step->attachment_path);
+                $mime = Storage::disk('public')->mimeType($step->attachment_path);
+                if (str_contains($mime, 'image')) {
+                    $whatsapp->sendImage($contact->whatsapp_id, $attachmentUrl);
+                    $tipoMensaje = 'image';
+                } else {
+                    $whatsapp->sendDocument($contact->whatsapp_id, $attachmentUrl, basename($step->attachment_path));
+                    $tipoMensaje = 'document';
+                }
             }
         }
 
-        // Enviar adjunto si existe
-        if ($automation->attachment_path && Storage::disk('public')->exists($automation->attachment_path)) {
-            $attachmentUrl = asset('storage/' . $automation->attachment_path);
-            $mime = Storage::disk('public')->mimeType($automation->attachment_path);
-            if (str_contains($mime, 'image')) {
-                $whatsapp->sendImage($contact->whatsapp_id, $attachmentUrl);
-                $tipoMensaje = 'image';
-            } else {
-                $whatsapp->sendDocument($contact->whatsapp_id, $attachmentUrl, basename($automation->attachment_path));
-                $tipoMensaje = 'document';
-            }
-        }
-
-        // Guardar mensaje en BD y emitir eventos si se envió algo
+        // Guardar mensaje en BD y emitir por WebSockets al Dashboard
         if ($textoEnviado || $attachmentUrl) {
             $message = Message::create([
                 'conversation_id' => $conversation->id,
@@ -137,23 +240,23 @@ public function processSingle(Automation $automation)
                 'texto_cuerpo'    => $textoEnviado ?: 'Archivo adjunto',
             ]);
 
-            if ($automation->attachment_path) {
+            if ($attachmentUrl && $step->attachment_path) {
                 \App\Models\MessageAttachment::create([
                     'message_id'      => $message->id,
-                    'ruta_archivo'    => $automation->attachment_path,
+                    'ruta_archivo'    => $step->attachment_path,
                     'mime_type'       => $mime ?? 'application/octet-stream',
-                    'tamano_bytes'    => Storage::disk('public')->size($automation->attachment_path),
-                    'nombre_original' => basename($automation->attachment_path),
+                    'tamano_bytes'    => Storage::disk('public')->size($step->attachment_path),
+                    'nombre_original' => basename($step->attachment_path),
                 ]);
             }
 
             $attachmentData = null;
-            if ($automation->attachment_path) {
+            if ($attachmentUrl && $step->attachment_path) {
                 $attachmentData = [
-                    'url'       => asset('storage/' . $automation->attachment_path),
+                    'url'       => asset('storage/' . $step->attachment_path),
                     'mime_type' => $mime ?? 'application/octet-stream',
-                    'ruta'      => $automation->attachment_path,
-                    'filename'  => basename($automation->attachment_path),
+                    'ruta'      => $step->attachment_path,
+                    'filename'  => basename($step->attachment_path),
                 ];
             }
 
@@ -191,35 +294,27 @@ public function processSingle(Automation $automation)
                 ]),
             ]);
 
-            $messagesSentCount++;
+            return true;
         }
-    }
 
-    // 💡 Marcamos la hora de ejecución SOLAMENTE si procesó correctamente
-    $automation->update(['last_run_at' => now()]);
-}
-
-    protected function matchesDirection($automation, $lastMessage): bool
-    {
-        if ($automation->last_message_direction === 'both') return true;
-        if ($automation->last_message_direction === 'incoming' && $lastMessage->direccion === 'incoming') return true;
-        if ($automation->last_message_direction === 'outgoing' && $lastMessage->direccion === 'outgoing') return true;
         return false;
     }
 
-    protected function generateMessageWithIA($messagesText, $automation, $contactName = 'Cliente')
+    protected function generateMessageWithIA($messagesText, $step, $contactName = 'Cliente')
     {
         try {
             $aiSettings = \App\Models\AiSetting::first();
             $systemPrompt = $aiSettings->system_prompt ?? 'Eres un asistente de ventas amable y servicial.';
+            $userCustomPrompt = $step->ia_prompt ?: ($step->message_text ?: 'Genera un mensaje personalizado para retomar la conversación.');
 
-            $userCustomPrompt = $automation->ia_prompt 
-                ?: ($automation->message_text ?: 'Genera un mensaje personalizado para retomar la conversación con este cliente.');
+            if ($step->message_text) {
+                $userCustomPrompt .= "\n\nMensaje base sugerido: " . $step->message_text;
+            }
 
             $payload = [
                 'messages'         => $messagesText,
                 'contact_name'     => $contactName,
-                'automation_name'  => $automation->name,
+                'automation_name'  => $step->automation->name ?? 'Automatización',
                 'user_prompt'      => $userCustomPrompt,
                 'system_prompt'    => $systemPrompt,
             ];
@@ -229,26 +324,15 @@ public function processSingle(Automation $automation)
 
             if ($response->successful()) {
                 $data = $response->json();
-
                 if (isset($data[0]) && is_array($data[0])) {
                     $data = $data[0];
                 }
-
-                $reply = $data['reply_text'] ?? $automation->message_text;
-
-                if (is_string($reply) && str_starts_with(trim($reply), '{')) {
-                    $decoded = json_decode($reply, true);
-                    if (isset($decoded['reply_text'])) {
-                        $reply = $decoded['reply_text'];
-                    }
-                }
-
-                return $reply;
+                return $data['reply_text'] ?? $step->message_text;
             }
         } catch (\Exception $e) {
             \Log::error('Error en IA de automatización: ' . $e->getMessage());
         }
 
-        return $automation->message_text ?: '¡Hola! ¿Cómo podemos ayudarte hoy?';
+        return $step->message_text;
     }
 }

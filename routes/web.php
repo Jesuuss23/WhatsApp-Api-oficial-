@@ -84,7 +84,8 @@ Route::middleware('auth')->group(function () {
     //transcribir 
     Route::post('/chat/message/{message}/transcribe', [AudioController::class, 'transcribe'])->name('audio.transcribe');
 
-
+    Route::post('/automations/{automation}/reset', [AutomationController::class, 'resetProgress'])
+        ->name('automations.reset');
     //Integraciones
     Route::post('/orders/store', [OrderController::class, 'storeOrUpdate'])->name('orders.store');
     Route::get('/ai-settings', [AiSettingController::class, 'index'])->name('ai-settings.index');
@@ -146,6 +147,7 @@ Route::prefix('automations')->name('automations.')->group(function () {
     Route::put('/{automation}', [AutomationController::class, 'update'])->name('update');
     Route::delete('/{automation}', [AutomationController::class, 'destroy'])->name('destroy');
 });
+
 Route::post('/automations/{automation}/run', [AutomationController::class, 'run'])->name('automations.run');
     // Administración de comandos
     Route::prefix('admin')->name('admin.')->group(function () {
