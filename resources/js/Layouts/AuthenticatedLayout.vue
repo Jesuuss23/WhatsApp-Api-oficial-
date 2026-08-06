@@ -11,323 +11,233 @@ const showingNavigationDropdown = ref(false);
 </script>
 
 <template>
-    <div>
-        <div class="min-h-screen bg-gray-100">
-            <nav class="border-b border-gray-100 bg-white">
-                <!-- Primary Navigation Menu -->
-                <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                    <div class="flex h-16 justify-between">
-                        <div class="flex">
-                            <!-- Logo -->
-                            <div class="flex shrink-0 items-center">
-                                <Link :href="route('dashboard')">
-                                    <ApplicationLogo
-                                        class="block h-9 w-auto fill-current text-gray-800"
-                                    />
-                                </Link>
-                            </div>
-
-                            <!-- Navigation Links (Desktop) -->
-                            <div class="hidden sm:flex sm:items-center sm:space-x-4 text-xs">
-                                <!-- Dashboard (siempre visible) -->
-                                <NavLink :href="route('dashboard')" :active="route().current('dashboard')">
-                                    Dashboard
-                                </NavLink>
-
-                                <!-- Chats -->
-                                <NavLink :href="route('chat.index')" :active="route().current('chat.index')">
-                                    Chats
-                                </NavLink>
-
-                                <!-- Automatizaciones -->
-                                <NavLink :href="route('automations.index')" :active="route().current('automations.index')">
-                                    Automatizaciones
-                                </NavLink>
-
-                                <!-- 🤖 Inteligencia Artificial (dropdown) -->
-                                <Dropdown align="left" width="48">
-                                    <template #trigger>
-                                        <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
-                                            🤖 IA
-                                            <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                                            </svg>
-                                        </button>
-                                    </template>
-                                    <template #content>
-                                        <DropdownLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
-                                            Config IA
-                                        </DropdownLink>
-                                        <DropdownLink :href="route('ia-sections.index')" :active="route().current('ia-sections.index')">
-                                            Recursos IA
-                                        </DropdownLink>
-                                    </template>
-                                </Dropdown>
-
-                                <!-- 🚨 Alertas -->
-                                <NavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
-                                    Alertas
-                                </NavLink>
-
-                                <!-- 🏷️ Config. Etiquetas (dropdown) -->
-                                <Dropdown align="left" width="48">
-                                    <template #trigger>
-                                        <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
-                                            🏷️ Etiquetas
-                                            <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                                            </svg>
-                                        </button>
-                                    </template>
-                                    <template #content>
-                                        <DropdownLink :href="route('tags.index')" :active="route().current('tags.index')">
-                                            Etiquetas
-                                        </DropdownLink>
-                                        <DropdownLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
-                                            Reglas Tags
-                                        </DropdownLink>
-                                    </template>
-                                </Dropdown>
-
-                                <!-- 📦 Más herramientas (dropdown) -->
-                                <Dropdown align="left" width="48">
-                                    <template #trigger>
-                                        <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none">
-                                            📦 Más
-                                            <svg class="-me-0.5 ms-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                                            </svg>
-                                        </button>
-                                    </template>
-                                    <template #content>
-                                        <DropdownLink :href="route('admin.products.index')" :active="route().current('admin.products.index')">
-                                            Productos
-                                        </DropdownLink>
-                                        <DropdownLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
-                                            Comandos
-                                        </DropdownLink>
-                                        <DropdownLink :href="route('files.index')" :active="route().current('files.index')">
-                                            Archivos
-                                        </DropdownLink>
-                                        <DropdownLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
-                                            Exportar
-                                        </DropdownLink>
-                                        <DropdownLink :href="route('admin.users.index')" :active="route().current('admin.users.index')">
-                                            Usuarios
-                                        </DropdownLink>
-                                    </template>
-                                </Dropdown>
-                            </div>
+    <div class="min-h-screen bg-gray-100 font-sans antialiased">
+        <!-- 🎨 BARRA SUPERIOR (Cambia bg-slate-900 por el color que prefieras, p. ej. bg-neutral-900 o bg-indigo-950) -->
+        <nav class="bg-slate-900 border-b border-slate-800 text-white sticky top-0 z-40 shadow-md">
+            
+            <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+                <div class="flex h-16 justify-between items-center">
+                    
+                    <div class="flex items-center space-x-6">
+                        <!-- Logo -->
+                        <div class="flex shrink-0 items-center">
+                            <Link :href="route('dashboard')">
+                                <ApplicationLogo class="block h-9 w-auto" />
+                            </Link>
                         </div>
 
-                        <div class="hidden sm:ms-6 sm:flex sm:items-center">
-                            <!-- Settings Dropdown -->
-                            <div class="relative ms-3">
-                                <Dropdown align="right" width="48">
-                                    <template #trigger>
-                                        <span class="inline-flex rounded-md">
-                                            <button
-                                                type="button"
-                                                class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none"
-                                            >
-                                                {{ $page.props.auth.user.name }}
+                        <!-- Links Escritorio -->
+                        <div class="hidden sm:flex sm:items-center sm:space-x-1 text-xs font-semibold">
+                            
+                            <NavLink :href="route('dashboard')" :active="route().current('dashboard')" class="!text-slate-200 hover:!text-white">
+                                📊 Dashboard
+                            </NavLink>
 
-                                                <svg
-                                                    class="-me-0.5 ms-2 h-4 w-4"
-                                                    xmlns="http://www.w3.org/2000/svg"
-                                                    viewBox="0 0 20 20"
-                                                    fill="currentColor"
-                                                >
-                                                    <path
-                                                        fill-rule="evenodd"
-                                                        d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                                                        clip-rule="evenodd"
-                                                    />
-                                                </svg>
-                                            </button>
-                                        </span>
-                                    </template>
+                            <NavLink :href="route('chat.index')" :active="route().current('chat.index')" class="!text-slate-200 hover:!text-white">
+                                💬 Chats
+                            </NavLink>
 
-                                    <template #content>
-                                        <DropdownLink
-                                            :href="route('profile.edit')"
+                            <NavLink :href="route('automations.index')" :active="route().current('automations.index')" class="!text-slate-200 hover:!text-white">
+                                ⚡ Automatizaciones
+                            </NavLink>
+
+                            <!-- 🤖 Inteligencia Artificial -->
+                            <Dropdown align="left" width="48">
+                                <template #trigger>
+                                    <button class="inline-flex items-center rounded-xl bg-slate-800/80 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none gap-1 border border-slate-700/50">
+                                        <span>🤖 IA</span>
+                                        <svg class="h-3.5 w-3.5 opacity-60" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                        </svg>
+                                    </button>
+                                </template>
+                                <template #content>
+                                    <DropdownLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
+                                        ⚙️ Configuración IA
+                                    </DropdownLink>
+                                    <DropdownLink :href="route('ia-sections.index')" :active="route().current('ia-sections.index')">
+                                        📚 Recursos e Información
+                                    </DropdownLink>
+                                </template>
+                            </Dropdown>
+
+                            <!-- 🚨 Alertas -->
+                            <NavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')" class="!text-slate-200 hover:!text-white">
+                                🚨 Alertas
+                            </NavLink>
+
+                            <!-- 🏷️ Etiquetas -->
+                            <Dropdown align="left" width="48">
+                                <template #trigger>
+                                    <button class="inline-flex items-center rounded-xl bg-slate-800/80 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none gap-1 border border-slate-700/50">
+                                        <span>🏷️ Etiquetas</span>
+                                        <svg class="h-3.5 w-3.5 opacity-60" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                        </svg>
+                                    </button>
+                                </template>
+                                <template #content>
+                                    <DropdownLink :href="route('tags.index')" :active="route().current('tags.index')">
+                                        🏷️ Gestionar Etiquetas
+                                    </DropdownLink>
+                                    <DropdownLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
+                                        🎯 Reglas de Asignación
+                                    </DropdownLink>
+                                </template>
+                            </Dropdown>
+
+                            <!-- 📦 Más herramientas -->
+                            <Dropdown align="left" width="48">
+                                <template #trigger>
+                                    <button class="inline-flex items-center rounded-xl bg-slate-800/80 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none gap-1 border border-slate-700/50">
+                                        <span>📦 Herramientas</span>
+                                        <svg class="h-3.5 w-3.5 opacity-60" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                        </svg>
+                                    </button>
+                                </template>
+                                <template #content>
+                                    <DropdownLink :href="route('admin.products.index')" :active="route().current('admin.products.index')">
+                                        🛍️ Productos
+                                    </DropdownLink>
+                                    <DropdownLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
+                                        ⚡ Comandos Rápidos
+                                    </DropdownLink>
+                                    <DropdownLink :href="route('files.index')" :active="route().current('files.index')">
+                                        📁 Galería de Archivos
+                                    </DropdownLink>
+                                    <DropdownLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
+                                        📊 Exportación de Datos
+                                    </DropdownLink>
+                                    <DropdownLink :href="route('admin.users.index')" :active="route().current('admin.users.index')">
+                                        👥 Usuarios del Sistema
+                                    </DropdownLink>
+                                </template>
+                            </Dropdown>
+
+                        </div>
+                    </div>
+
+                    <!-- Lado Derecho: Usuario -->
+                    <div class="hidden sm:flex sm:items-center">
+                        <div class="relative ms-3">
+                            <Dropdown align="right" width="48">
+                                <template #trigger>
+                                    <span class="inline-flex rounded-xl">
+                                        <button
+                                            type="button"
+                                            class="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none"
                                         >
-                                            Profile
-                                        </DropdownLink>
-                                        <DropdownLink
-                                            :href="route('logout')"
-                                            method="post"
-                                            as="button"
-                                        >
-                                            Log Out
-                                        </DropdownLink>
-                                    </template>
-                                </Dropdown>
-                            </div>
-                        </div>
+                                            <span class="h-6 w-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-[11px] font-bold">
+                                                {{ $page.props.auth.user.name.charAt(0).toUpperCase() }}
+                                            </span>
+                                            <span>{{ $page.props.auth.user.name }}</span>
+                                            <svg class="h-3.5 w-3.5 opacity-60" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                            </svg>
+                                        </button>
+                                    </span>
+                                </template>
 
-                        <!-- Hamburger -->
-                        <div class="-me-2 flex items-center sm:hidden">
-                            <button
-                                @click="
-                                    showingNavigationDropdown =
-                                        !showingNavigationDropdown
-                                "
-                                class="inline-flex items-center justify-center rounded-md p-2 text-gray-400 transition duration-150 ease-in-out hover:bg-gray-100 hover:text-gray-500 focus:bg-gray-100 focus:text-gray-500 focus:outline-none"
-                            >
-                                <svg
-                                    class="h-6 w-6"
-                                    stroke="currentColor"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        :class="{
-                                            hidden: showingNavigationDropdown,
-                                            'inline-flex':
-                                                !showingNavigationDropdown,
-                                        }"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M4 6h16M4 12h16M4 18h16"
-                                    />
-                                    <path
-                                        :class="{
-                                            hidden: !showingNavigationDropdown,
-                                            'inline-flex':
-                                                showingNavigationDropdown,
-                                        }"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Responsive Navigation Menu (Móviles) -->
-                <div
-                    :class="{
-                        block: showingNavigationDropdown,
-                        hidden: !showingNavigationDropdown,
-                    }"
-                    class="sm:hidden"
-                >
-                    <div class="space-y-1 pb-3 pt-2">
-                        <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')">
-                            Dashboard
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('chat.index')" :active="route().current('chat.index')">
-                            Chats
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('automations.index')" :active="route().current('automations.index')">
-                            Automatizaciones
-                        </ResponsiveNavLink>
-
-                        <!-- 🤖 Inteligencia Artificial -->
-                        <div class="mt-2">
-                            <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-                                🤖 Inteligencia Artificial
-                            </div>
-                            <div class="ml-4 space-y-1">
-                                <ResponsiveNavLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
-                                    Config IA
-                                </ResponsiveNavLink>
-                                <ResponsiveNavLink :href="route('ia-sections.index')" :active="route().current('ia-sections.index')">
-                                    Recursos IA
-                                </ResponsiveNavLink>
-                            </div>
-                        </div>
-
-                        <ResponsiveNavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')">
-                            Alertas
-                        </ResponsiveNavLink>
-
-                        <!-- 🏷️ Etiquetas -->
-                        <div class="mt-2">
-                            <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-                                🏷️ Etiquetas
-                            </div>
-                            <div class="ml-4 space-y-1">
-                                <ResponsiveNavLink :href="route('tags.index')" :active="route().current('tags.index')">
-                                    Etiquetas
-                                </ResponsiveNavLink>
-                                <ResponsiveNavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
-                                    Reglas Tags
-                                </ResponsiveNavLink>
-                            </div>
-                        </div>
-
-                        <!-- 📦 Más herramientas -->
-                        <div class="mt-2">
-                            <div class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-                                📦 Más herramientas
-                            </div>
-                            <div class="ml-4 space-y-1">
-                                <ResponsiveNavLink :href="route('admin.products.index')" :active="route().current('admin.products.index')">
-                                    Productos
-                                </ResponsiveNavLink>
-                                <ResponsiveNavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
-                                    Comandos
-                                </ResponsiveNavLink>
-                                <ResponsiveNavLink :href="route('files.index')" :active="route().current('files.index')">
-                                    Archivos
-                                </ResponsiveNavLink>
-                                <ResponsiveNavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
-                                    Exportar
-                                </ResponsiveNavLink>
-                                <ResponsiveNavLink :href="route('admin.users.index')" :active="route().current('admin.users.index')">
-                                    Usuarios
-                                </ResponsiveNavLink>
-                            </div>
+                                <template #content>
+                                    <DropdownLink :href="route('profile.edit')">
+                                        👤 Perfil
+                                    </DropdownLink>
+                                    <DropdownLink
+                                        :href="route('logout')"
+                                        method="post"
+                                        as="button"
+                                        class="text-red-600 font-bold"
+                                    >
+                                        🚪 Cerrar Sesión
+                                    </DropdownLink>
+                                </template>
+                            </Dropdown>
                         </div>
                     </div>
 
-                    <!-- Responsive Settings Options -->
-                    <div class="border-t border-gray-200 pb-1 pt-4">
-                        <div class="px-4">
-                            <div class="text-base font-medium text-gray-800">
-                                {{ $page.props.auth.user.name }}
-                            </div>
-                            <div class="text-sm font-medium text-gray-500">
-                                {{ $page.props.auth.user.email }}
-                            </div>
-                        </div>
+                    <!-- Botón Móvil -->
+                    <div class="-me-2 flex items-center sm:hidden">
+                        <button
+                            @click="showingNavigationDropdown = !showingNavigationDropdown"
+                            class="inline-flex items-center justify-center rounded-xl p-2 text-slate-400 hover:bg-slate-800 hover:text-white focus:outline-none transition-colors"
+                        >
+                            <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
+                                <path :class="{ hidden: showingNavigationDropdown, 'inline-flex': !showingNavigationDropdown }" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                                <path :class="{ hidden: !showingNavigationDropdown, 'inline-flex': showingNavigationDropdown }" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
 
-                        <div class="mt-3 space-y-1">
-                            <ResponsiveNavLink :href="route('profile.edit')">
-                                Profile
-                            </ResponsiveNavLink>
-                            <ResponsiveNavLink
-                                :href="route('logout')"
-                                method="post"
-                                as="button"
-                            >
-                                Log Out
-                            </ResponsiveNavLink>
-                        </div>
+                </div>
+            </div>
+
+            <!-- Desplegable Móvil -->
+            <div :class="{ block: showingNavigationDropdown, hidden: !showingNavigationDropdown }" class="sm:hidden border-b border-slate-800 bg-slate-900 px-4 pt-2 pb-6 space-y-3">
+                <div class="space-y-1">
+                    <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')" class="!text-slate-200">📊 Dashboard</ResponsiveNavLink>
+                    <ResponsiveNavLink :href="route('chat.index')" :active="route().current('chat.index')" class="!text-slate-200">💬 Chats</ResponsiveNavLink>
+                    <ResponsiveNavLink :href="route('automations.index')" :active="route().current('automations.index')" class="!text-slate-200">⚡ Automatizaciones</ResponsiveNavLink>
+                </div>
+
+                <div class="pt-2 border-t border-slate-800">
+                    <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">🤖 Inteligencia Artificial</div>
+                    <div class="space-y-1 pl-2">
+                        <ResponsiveNavLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')" class="!text-slate-300">Configuración IA</ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('ia-sections.index')" :active="route().current('ia-sections.index')" class="!text-slate-300">Recursos e Información</ResponsiveNavLink>
                     </div>
                 </div>
-            </nav>
 
-            <!-- Page Heading -->
-            <header
-                class="bg-white shadow"
-                v-if="$slots.header"
-            >
-                <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                    <slot name="header" />
+                <ResponsiveNavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')" class="!text-slate-200">🚨 Alertas</ResponsiveNavLink>
+
+                <div class="pt-2 border-t border-slate-800">
+                    <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">🏷️ Etiquetas</div>
+                    <div class="space-y-1 pl-2">
+                        <ResponsiveNavLink :href="route('tags.index')" :active="route().current('tags.index')" class="!text-slate-300">Gestionar Etiquetas</ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')" class="!text-slate-300">Reglas Tags</ResponsiveNavLink>
+                    </div>
                 </div>
-            </header>
 
-            <!-- Page Content -->
-            <main>
-                <slot />
-            </main>
-        </div>
+                <div class="pt-2 border-t border-slate-800">
+                    <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">📦 Más herramientas</div>
+                    <div class="space-y-1 pl-2">
+                        <ResponsiveNavLink :href="route('admin.products.index')" :active="route().current('admin.products.index')" class="!text-slate-300">Productos</ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')" class="!text-slate-300">Comandos Rápidos</ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('files.index')" :active="route().current('files.index')" class="!text-slate-300">Archivos</ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')" class="!text-slate-300">Exportar Datos</ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('admin.users.index')" :active="route().current('admin.users.index')" class="!text-slate-300">Usuarios</ResponsiveNavLink>
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-800 pt-4">
+                    <div class="flex items-center gap-3 px-3 mb-3">
+                        <span class="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
+                            {{ $page.props.auth.user.name.charAt(0).toUpperCase() }}
+                        </span>
+                        <div>
+                            <p class="text-xs font-bold text-white">{{ $page.props.auth.user.name }}</p>
+                            <p class="text-[11px] text-slate-400 font-mono">{{ $page.props.auth.user.email }}</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <ResponsiveNavLink :href="route('profile.edit')" class="!text-slate-300">👤 Mi Perfil</ResponsiveNavLink>
+                        <ResponsiveNavLink :href="route('logout')" method="post" as="button" class="text-red-400 font-bold">🚪 Cerrar Sesión</ResponsiveNavLink>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Encabezado de página -->
+        <header class="bg-white border-b border-gray-200 shadow-xs" v-if="$slots.header">
+            <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+                <slot name="header" />
+            </div>
+        </header>
+
+        <!-- Contenido -->
+        <main>
+            <slot />
+        </main>
     </div>
 </template>

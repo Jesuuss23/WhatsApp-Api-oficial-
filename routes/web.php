@@ -44,6 +44,7 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::post('/users', [UserController::class, 'store'])->name('users.store');
 });
 Route::middleware('auth')->group(function () {
+    
     //Chats
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
     Route::get('/chat/{id}', [ChatController::class, 'show'])->name('chat.show');
