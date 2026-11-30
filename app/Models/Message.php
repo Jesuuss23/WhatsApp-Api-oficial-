@@ -18,12 +18,26 @@ class Message extends Model
         'reply_to_message_id',
         'quick_reply_id',
         'transcripcion',
-        'referral_data'
+        'referral_data',
+        'client_id',
+        'outbound_payload',
+        'error_code',
+        'error_message',
+        'send_attempts',
+        'sent_at',
+        'delivered_at',
+        'read_at',
+        'failed_at',
     ];
 
     protected $touches = ['conversation'];
     protected $casts = [
         'referral_data' => 'array',
+        'outbound_payload' => 'array',
+        'sent_at' => 'datetime',
+        'delivered_at' => 'datetime',
+        'read_at' => 'datetime',
+        'failed_at' => 'datetime',
     ];
     public function conversation()
     {

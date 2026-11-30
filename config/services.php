@@ -40,7 +40,7 @@ return [
     'business_account_id'   => env('WHATSAPP_BUSINESS_ACCOUNT_ID'),
     'app_secret'            => env('WHATSAPP_APP_SECRET'),
     'verify_token'          => env('WHATSAPP_VERIFY_TOKEN'),
-    'api_base_url'          => 'https://graph.facebook.com/v20.0/',
+    'graph_version'         => env('WHATSAPP_GRAPH_VERSION', 'v21.0'),
     ],
     'openai' => [
         'api_key' => env('OPENAI_API_KEY'),

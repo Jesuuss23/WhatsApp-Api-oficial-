@@ -65,21 +65,27 @@ function selectCommand(cmd) {
     sendCommand(cmd);
 }
 
+let inFlight = false;
+
 async function sendCommand(cmd) {
+    if (inFlight) return;
+    inFlight = true;
     emit('sending', true);
     try {
         const res = await fetch(route('chat.quick-reply.send', { conversation: props.conversationId }), {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                'Accept': 'application/json',
+                'X-XSRF-TOKEN': window.xsrfToken(),
             },
-            body: JSON.stringify({ quick_reply_id: cmd.id }),
+            body: JSON.stringify({ quick_reply_id: cmd.id, client_id: crypto.randomUUID() }),
         });
         if (!res.ok) throw new Error('Error');
     } catch (e) {
          console.error('Error al enviar comando:', e); 
     } finally {
+        inFlight = false;
         emit('sending', false);
     }
 }

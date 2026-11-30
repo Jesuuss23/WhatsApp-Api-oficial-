@@ -15,11 +15,11 @@ class VerifyMetaSignature
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $secret = (string) config('services.whatsapp.app_secret');
+        $secret = (string) \App\Services\WhatsApp\WhatsAppConfig::resolve()->appSecret;
         $signature = (string) $request->header('X-Hub-Signature-256', '');
 
         if ($secret === '') {
-            Log::critical('Webhook de WhatsApp rechazado: WHATSAPP_APP_SECRET no está configurado.');
+            Log::critical('Webhook de WhatsApp rechazado: falta el App Secret (Conexión WhatsApp o WHATSAPP_APP_SECRET).');
 
             return response()->json(['error' => 'Webhook no configurado'], 503);
         }

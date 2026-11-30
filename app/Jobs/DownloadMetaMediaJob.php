@@ -35,8 +35,9 @@ class DownloadMetaMediaJob implements ShouldQueue
             return;
         }
 
-        $token   = config('services.whatsapp.token');
-        $baseUrl = config('services.whatsapp.api_base_url');
+        $config  = \App\Services\WhatsApp\WhatsAppConfig::resolve();
+        $token   = $config->accessToken;
+        $baseUrl = $config->baseUrl();
 
         // 1. Obtener metadata del media
         $response = Http::withToken($token)->get($baseUrl . $this->mediaId);

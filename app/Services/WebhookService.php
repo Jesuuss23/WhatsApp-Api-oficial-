@@ -6,30 +6,37 @@ use App\Jobs\DownloadMetaMediaJob;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use App\Jobs\ProcessAiResponseJob;
+use App\Services\WhatsApp\MessageStatusService;
 
 class WebhookService
 {
+    public function __construct(protected MessageStatusService $statuses) {}
+
     public function process(array $payload): void
     {
-        // Extraer los contactos del payload (vienen en value.contacts)
-        $contacts = $payload['entry'][0]['changes'][0]['value']['contacts'] ?? [];
+        foreach ($payload['entry'] ?? [] as $entry) {
+            foreach ($entry['changes'] ?? [] as $change) {
+                $value = $change['value'] ?? [];
 
-        // Extraer los mensajes
-        $messages = $payload['entry'][0]['changes'][0]['value']['messages'] ?? [];
+                // Estados de mensajes salientes: enviado, entregado, leído, fallido.
+                foreach ($value['statuses'] ?? [] as $status) {
+                    $this->statuses->apply($status);
+                }
 
-        if (empty($messages)) {
-            return;
-        }
+                $contacts = $value['contacts'] ?? [];
 
-        foreach ($messages as $message) {
-            // Buscar el contacto correspondiente a este mensaje
-            $from = $message['from'];
-            $contactInfo = collect($contacts)->firstWhere('wa_id', $from);
-            $profileName = $contactInfo['profile']['name'] ?? null;
-
-            $this->processMessage($message, $profileName);
+                foreach ($value['messages'] ?? [] as $message) {
+                    $contactInfo = collect($contacts)->firstWhere('wa_id', $message['from'] ?? null);
+                    try {
+                        $this->processMessage($message, $contactInfo['profile']['name'] ?? null);
+                    } catch (UniqueConstraintViolationException) {
+                        // Otro proceso ya guardó este mensaje (entrega duplicada simultánea).
+                    }
+                }
+            }
         }
     }
 
@@ -38,6 +45,11 @@ class WebhookService
         $from      = $message['from'];
         $messageId = $message['id'];
         $type      = $message['type'];
+
+        // Meta puede enviar el mismo mensaje más de una vez: se procesa solo la primera.
+        if (Message::where('meta_message_id', $messageId)->exists()) {
+            return;
+        }
 
         // Buscar o crear contacto
         $contact = Contact::firstOrCreate(

@@ -3,53 +3,46 @@
 namespace App\Jobs;
 
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Services\WhatsAppService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 
+/**
+ * Avisa a WhatsApp que el equipo leyó los mensajes del cliente (doble check azul
+ * en su teléfono). Basta con marcar el último: Meta marca también los anteriores.
+ */
 class MarkMessagesAsReadJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable;
 
-    public $tries = 1;
+    public int $tries = 2;
 
-    public function __construct(public int $conversationId)
-    {
-    }
+    public function __construct(public int $conversationId) {}
 
     public function handle(): void
     {
         $conversation = Conversation::find($this->conversationId);
-        if (!$conversation) {
+        if (! $conversation) {
             return;
         }
 
-        $unreadIncoming = $conversation->messages()
+        $unread = $conversation->messages()
             ->where('direccion', 'incoming')
-            ->where('estado', '!=', 'read')
-            ->whereNotNull('meta_message_id')
-            ->get();
+            ->where('estado', '!=', 'read');
 
-        if ($unreadIncoming->isEmpty()) {
+        $latest = (clone $unread)->whereNotNull('meta_message_id')->latest('id')->first();
+
+        if (! $latest) {
             return;
         }
 
-        $whatsappService = new WhatsAppService();
+        (new WhatsAppService)->markAsRead($latest->meta_message_id);
 
-        foreach ($unreadIncoming as $msg) {
-            try {
-                $whatsappService->markAsRead($msg->meta_message_id);
-                $msg->update(['estado' => 'read']);
-            } catch (\Exception $e) {
-                Log::warning('Error marcando mensaje individual como leído en WhatsApp', [
-                    'message_id' => $msg->id,
-                    'error'      => $e->getMessage(),
-                ]);
-            }
-        }
+        Message::withoutTouching(fn () => (clone $unread)
+            ->where('id', '<=', $latest->id)
+            ->update(['estado' => 'read', 'read_at' => now()]));
     }
 }
