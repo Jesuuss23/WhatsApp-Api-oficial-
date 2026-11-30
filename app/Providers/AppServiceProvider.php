@@ -2,7 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\AiAlert;
+use App\Models\Order;
 use App\Models\User;
+use App\Observers\AiAlertObserver;
+use App\Observers\OrderObserver;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -30,6 +34,9 @@ class AppServiceProvider extends ServiceProvider
         Password::defaults(fn () => $this->app->isProduction()
             ? Password::min(10)->letters()->mixedCase()->numbers()->uncompromised()
             : Password::min(8));
+
+        AiAlert::observe(AiAlertObserver::class);
+        Order::observe(OrderObserver::class);
 
         $this->registerPermissions();
         $this->registerRateLimiters();

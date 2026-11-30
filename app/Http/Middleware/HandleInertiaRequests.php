@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\AlertSetting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -45,6 +47,11 @@ class HandleInertiaRequests extends Middleware
                 'rol'       => $user?->roleName(),
                 'abilities' => $user ? $user->abilities() : [],
             ],
+            'alerts' => $user ? [
+                'unread' => fn () => $user->unreadNotifications()->count(),
+                'sound' => (bool) ($user->alert_sound ?? true),
+                'vapid' => fn () => Cache::rememberForever('alerts:vapid-public', fn () => AlertSetting::current()->vapid_public_key),
+            ] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error'   => fn () => $request->session()->get('error'),
