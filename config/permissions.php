@@ -38,6 +38,7 @@ return [
         'quick-replies.manage' => ['Supervisor'],
 
         // Solo administrador
+        'alerts.manage'        => [],
         'contacts.export'      => [],
         'payments.manage'      => [],
         'users.manage'         => [],

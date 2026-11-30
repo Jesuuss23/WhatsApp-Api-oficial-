@@ -21,6 +21,8 @@ class User extends Authenticatable
         'ultima_conexion',
         'ultima_actividad',
         'esta_en_linea',
+        'muted_alert_types',
+        'alert_sound',
     ];
 
     protected $hidden = [
@@ -36,6 +38,8 @@ class User extends Authenticatable
             'activo' => 'boolean',
             'ultima_conexion' => 'datetime',
             'ultima_actividad' => 'datetime',
+            'muted_alert_types' => 'array',
+            'alert_sound' => 'boolean',
         ];
     }
 
@@ -81,5 +85,15 @@ class User extends Authenticatable
     public function orders()
     {
         return $this->hasMany(Order::class, 'repartidor_id');
+    }
+
+    public function pushSubscriptions()
+    {
+        return $this->hasMany(PushSubscription::class);
+    }
+
+    public function mutes(string $alertType): bool
+    {
+        return in_array($alertType, $this->muted_alert_types ?? [], true);
     }
 }

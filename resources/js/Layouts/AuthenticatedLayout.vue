@@ -8,6 +8,7 @@ import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
 import { Link } from '@inertiajs/vue3';
 import { useAbilities } from '@/composables/useAbilities';
 import FlashBanner from '@/Components/FlashBanner.vue';
+import NotificationBell from '@/Components/NotificationBell.vue';
 
 const showingNavigationDropdown = ref(false);
 const { can, hasAny } = useAbilities();
@@ -104,7 +105,7 @@ const { can, hasAny } = useAbilities();
                             </Dropdown>
 
                             <!-- 📦 Más herramientas -->
-                            <Dropdown v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'reports', 'contacts.export', 'users.manage', 'whatsapp.manage', 'payments', 'payments.manage'])" align="left" width="48">
+                            <Dropdown v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'reports', 'contacts.export', 'users.manage', 'whatsapp.manage', 'payments', 'payments.manage', 'alerts.manage'])" align="left" width="48">
                                 <template #trigger>
                                     <button class="inline-flex items-center rounded-xl bg-slate-800/80 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none gap-1 border border-slate-700/50">
                                         <span>📦 Herramientas</span>
@@ -135,6 +136,9 @@ const { can, hasAny } = useAbilities();
                                     <DropdownLink v-if="can('payments.manage')" :href="route('settings.culqi.edit')" :active="route().current('settings.culqi.*')">
                                         💳 Pasarela Culqi
                                     </DropdownLink>
+                                    <DropdownLink v-if="can('alerts.manage')" :href="route('settings.alerts.edit')" :active="route().current('settings.alerts.*')">
+                                        🔔 Reglas de alertas
+                                    </DropdownLink>
                                     <DropdownLink v-if="can('whatsapp.manage')" :href="route('settings.whatsapp.edit')" :active="route().current('settings.whatsapp.*')">
                                         📱 Conexión WhatsApp
                                     </DropdownLink>
@@ -148,8 +152,10 @@ const { can, hasAny } = useAbilities();
                     </div>
 
                     <!-- Lado Derecho: Usuario -->
+                    <div class="flex items-center gap-2">
+                    <NotificationBell />
                     <div class="hidden sm:flex sm:items-center">
-                        <div class="relative ms-3">
+                        <div class="relative ms-1">
                             <Dropdown align="right" width="48">
                                 <template #trigger>
                                     <span class="inline-flex rounded-xl">
@@ -197,6 +203,7 @@ const { can, hasAny } = useAbilities();
                             </svg>
                         </button>
                     </div>
+                    </div>
 
                 </div>
             </div>
@@ -232,7 +239,7 @@ const { can, hasAny } = useAbilities();
                     </div>
                 </div>
 
-                <div v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'contacts.export', 'users.manage', 'whatsapp.manage', 'payments', 'payments.manage'])" class="pt-2 border-t border-slate-800">
+                <div v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'contacts.export', 'users.manage', 'whatsapp.manage', 'payments', 'payments.manage', 'alerts.manage'])" class="pt-2 border-t border-slate-800">
                     <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">📦 Más herramientas</div>
                     <div class="space-y-1 pl-2">
                         <ResponsiveNavLink v-if="can('products.manage')" :href="route('admin.products.index')" :active="route().current('admin.products.index')" class="!text-slate-300">Productos</ResponsiveNavLink>
@@ -241,6 +248,7 @@ const { can, hasAny } = useAbilities();
                         <ResponsiveNavLink v-if="can('contacts.export')" :href="route('admin.exports.index')" :active="route().current('admin.exports.index')" class="!text-slate-300">Exportar Datos</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('payments')" :href="route('payments.index')" :active="route().current('payments.*')" class="!text-slate-300">Pagos</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('payments.manage')" :href="route('settings.culqi.edit')" :active="route().current('settings.culqi.*')" class="!text-slate-300">Pasarela Culqi</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('alerts.manage')" :href="route('settings.alerts.edit')" :active="route().current('settings.alerts.*')" class="!text-slate-300">Reglas de alertas</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('whatsapp.manage')" :href="route('settings.whatsapp.edit')" :active="route().current('settings.whatsapp.*')" class="!text-slate-300">Conexión WhatsApp</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('users.manage')" :href="route('admin.users.index')" :active="route().current('admin.users.index')" class="!text-slate-300">Usuarios</ResponsiveNavLink>
                     </div>

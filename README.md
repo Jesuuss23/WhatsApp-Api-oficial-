@@ -37,7 +37,7 @@ No existe registro público: los usuarios se crean desde **Herramientas → Usua
 |---|---|---|
 | Web | Nginx/Apache + PHP-FPM apuntando a `public/` | Panel y webhooks |
 | Colas | `php artisan queue:work --tries=3` (con Supervisor o systemd) | IA, descarga de multimedia, envíos |
-| Programador | `* * * * * php artisan schedule:run` en cron | Automatizaciones y etiquetas por inactividad |
+| Programador | `* * * * * php artisan schedule:run` en cron | Automatizaciones, etiquetas por inactividad y monitor de salud |
 | Tiempo real | Pusher, Soketi o Reverb | Mensajes y estados en vivo |
 
 En desarrollo: `composer dev` levanta servidor, cola, logs y Vite a la vez.
@@ -106,6 +106,21 @@ Necesita un worker de colas activo (`php artisan queue:work`).
 - El webhook nunca se da por cierto: se vuelve a consultar el cargo u orden en la API de Culqi.
 - **Herramientas → Pagos**: lista de pagos, validación de comprobantes manuales, verificación con
   Culqi y reembolsos.
+
+## Alertas instantáneas
+
+- **Campana** en la barra superior: contador, sonido y aviso flotante en tiempo real (canal privado
+  `App.Models.User.{id}`, sin pasar por la cola). Página **Mis alertas** con historial de 30 días y
+  preferencias: cada usuario elige qué tipos silenciar y si quiere sonido.
+- **Notificaciones push** del navegador (también con la pestaña cerrada o en el celular) con el
+  botón "Activar notificaciones". El panel se puede instalar como app (PWA). Requiere HTTPS; las
+  llaves VAPID se generan solas. En iPhone, primero hay que agregar el panel a la pantalla de inicio.
+- **Herramientas → Reglas de alertas** (solo administrador): por cada tipo de evento, qué roles o
+  usuarios la reciben, por qué canales (panel, push, WhatsApp a un número interno, correo) y con qué
+  severidad. El administrador recibe todas.
+- **Monitor de salud** (`php artisan system:health`, cada 5 minutos): token de WhatsApp, eventos del
+  webhook, cola de trabajos y llaves de Culqi. Una falla crítica avisa sin depender de la cola.
+- Para el canal de correo configura `MAIL_*` en `.env`.
 
 ## Pruebas
 

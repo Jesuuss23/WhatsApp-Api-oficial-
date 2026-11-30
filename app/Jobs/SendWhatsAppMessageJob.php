@@ -7,6 +7,7 @@ use App\Events\MessageStatusUpdated;
 use App\Models\Message;
 use App\Services\WhatsApp\MediaConverter;
 use App\Services\WhatsApp\WhatsAppApiException;
+use App\Services\Alerts\AlertService;
 use App\Services\WhatsAppService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -57,6 +58,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
             }
 
             $this->markFailed($message, $e->metaCode, $e->getMessage());
+            $this->alert($message, $e->metaCode, $e->getMessage());
 
             return;
         }
@@ -110,6 +112,31 @@ class SendWhatsAppMessageJob implements ShouldQueue
         }
 
         return WhatsAppService::mediaPayload($to, $type, $url, $data['caption'] ?? null, $data['filename'] ?? null, $replyTo);
+    }
+
+    /**
+     * Avisa al equipo. Un token inválido (190) es crítico: deja de salir todo.
+     */
+    protected function alert(Message $message, ?string $code, string $reason): void
+    {
+        $alerts = app(AlertService::class);
+
+        if (in_array($code, ['190', '10', '200'], true)) {
+            $alerts->send('whatsapp_token_invalid', 'WhatsApp rechazó el token de acceso', $reason, [
+                'url' => route('settings.whatsapp.edit', [], false),
+                'throttle_key' => 'token',
+                'throttle_minutes' => 30,
+            ]);
+
+            return;
+        }
+
+        $alerts->send('message_failed', 'Un mensaje no se pudo enviar', $reason, [
+            'url' => route('chat.show', $message->conversation_id, false),
+            'data' => ['message_id' => $message->id, 'conversation_id' => $message->conversation_id],
+            'throttle_key' => 'conv-'.$message->conversation_id,
+            'throttle_minutes' => 15,
+        ]);
     }
 
     protected function markFailed(Message $message, ?string $code, string $reason): void

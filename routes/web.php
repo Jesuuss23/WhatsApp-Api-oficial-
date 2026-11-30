@@ -5,6 +5,9 @@ use App\Http\Controllers\Admin\QuickReplyController;
 use App\Http\Controllers\Admin\TagRuleController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AiAlertController;
+use App\Http\Controllers\Alerts\AlertSettingsController;
+use App\Http\Controllers\Alerts\NotificationController;
+use App\Http\Controllers\Alerts\PushSubscriptionController;
 use App\Http\Controllers\AiPromptController;
 use App\Http\Controllers\AiSettingController;
 use App\Http\Controllers\AudioController;
@@ -78,6 +81,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/internal/conversations', [InternalChatController::class, 'storeConversation'])->name('internal.conversations.store');
     Route::post('/internal/conversations/{conversation}/messages', [InternalChatController::class, 'store'])->name('internal.messages.store');
     Route::get('/api/users/search', [UserController::class, 'searchUsers'])->name('api.users.search');
+
+    // Campana de alertas y notificaciones push (todos los usuarios)
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
+    Route::put('/notifications/preferences', [NotificationController::class, 'preferences'])->name('notifications.preferences');
+    Route::post('/push-subscriptions', [PushSubscriptionController::class, 'store'])->middleware('throttle:20,1')->name('push-subscriptions.store');
+    Route::delete('/push-subscriptions', [PushSubscriptionController::class, 'destroy'])->name('push-subscriptions.destroy');
 
     /*
     | Atención al cliente
@@ -261,6 +273,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/', [CulqiSettingsController::class, 'update'])->name('update');
         Route::post('/test', [CulqiSettingsController::class, 'test'])->middleware('throttle:10,1')->name('test');
         Route::post('/rotate-webhook', [CulqiSettingsController::class, 'rotateWebhook'])->name('rotate-webhook');
+    });
+
+    Route::middleware('can:alerts.manage')->prefix('settings/alerts')->name('settings.alerts.')->group(function () {
+        Route::get('/', [AlertSettingsController::class, 'edit'])->name('edit');
+        Route::put('/', [AlertSettingsController::class, 'update'])->name('update');
+        Route::post('/test', [AlertSettingsController::class, 'test'])->middleware('throttle:10,1')->name('test');
+        Route::post('/health', [AlertSettingsController::class, 'runHealth'])->middleware('throttle:6,1')->name('health');
     });
 
     Route::middleware('can:whatsapp.manage')->prefix('settings/whatsapp')->name('settings.whatsapp.')->group(function () {

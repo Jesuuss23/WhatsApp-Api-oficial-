@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\PaymentLink;
 use App\Models\User;
 use App\Services\Ai\BotMessenger;
+use App\Services\Alerts\AlertService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -142,6 +143,19 @@ class PaymentService
                         'failure_message' => mb_substr((string) ($charge['outcome']['user_message'] ?? $charge['user_message'] ?? 'Pago no aprobado'), 0, 250),
                         'raw' => self::trimRaw($charge),
                     ]
+                );
+
+                app(AlertService::class)->send(
+                    'payment_failed',
+                    "Pago rechazado · Pedido #{$link->order_id}",
+                    'Culqi no aprobó el pago de S/ '.number_format($link->amount, 2).': '.($charge['outcome']['merchant_message'] ?? $charge['merchant_message'] ?? 'sin detalle'),
+                    [
+                        'url' => route('payments.index', ['status' => 'failed'], false),
+                        'severity' => 'media',
+                        'data' => ['order_id' => $link->order_id],
+                        'throttle_key' => 'order-'.$link->order_id,
+                        'throttle_minutes' => 10,
+                    ],
                 );
 
                 throw new CulqiException('El pago no fue aprobado.', 402, $charge['outcome'] ?? $charge);
