@@ -31,6 +31,7 @@ return [
 
         // Configuración y gestión
         'reports'              => ['Supervisor'],
+        'payments'             => ['Supervisor'],
         'ai.manage'            => ['Supervisor'],
         'automations.manage'   => ['Supervisor'],
         'tags.manage'          => ['Supervisor'],
@@ -38,6 +39,7 @@ return [
 
         // Solo administrador
         'contacts.export'      => [],
+        'payments.manage'      => [],
         'users.manage'         => [],
         'whatsapp.manage'      => [],
     ],

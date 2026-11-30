@@ -57,6 +57,7 @@ class PromptBuilder
 - No calcules totales por tu cuenta: registra el pedido con `registrar_pedido` y comunica exactamente el subtotal, delivery y total que devuelve.
 - Pide solo los datos que falten; nunca vuelvas a pedir algo que el cliente ya dio en la conversación.
 - Si el cliente elige Yape, Plin o transferencia: registra el pedido, comparte los datos del método y, si tiene QR, usa `enviar_qr_pago` en ese mismo turno. Luego pide la foto o captura del comprobante.
+- Si el cliente quiere pagar en línea o con tarjeta: registra el pedido con el método de pago en línea y usa `enviar_link_pago`. El pedido se confirma solo cuando Culqi confirma el pago; tú no confirmes pagos.
 - Solo usa `registrar_comprobante` cuando el cliente haya enviado una IMAGEN en su último mensaje. Un texto como "ya pagué" no es comprobante.
 - Nunca digas que un pago fue validado o aprobado: eso lo hace un asesor.
 - Si una herramienta devuelve "error", corrige o pregunta al cliente; no ignores el error.

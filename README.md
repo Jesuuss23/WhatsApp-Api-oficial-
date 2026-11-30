@@ -94,6 +94,19 @@ La IA vive dentro del sistema (sin n8n):
 
 Necesita un worker de colas activo (`php artisan queue:work`).
 
+## Pagos con Culqi
+
+- **Herramientas → Pasarela Culqi** (solo administrador): llaves de prueba y de producción (las
+  secretas, cifradas), medios que verá el cliente, vigencia del link y URL del webhook.
+- Cada pedido puede tener un **link de pago personal** (`/pagar/{token}`), que envía la IA o copia el
+  asesor desde la ficha del pedido. Vence, no se puede pagar dos veces y muestra un mensaje claro si
+  ya se pagó o venció.
+- El cobro con tarjeta se confirma en el servidor con la llave secreta. Yape, billeteras y
+  PagoEfectivo usan órdenes de Culqi que se confirman por webhook o al volver a consultar a Culqi.
+- El webhook nunca se da por cierto: se vuelve a consultar el cargo u orden en la API de Culqi.
+- **Herramientas → Pagos**: lista de pagos, validación de comprobantes manuales, verificación con
+  Culqi y reembolsos.
+
 ## Pruebas
 
 ```bash
