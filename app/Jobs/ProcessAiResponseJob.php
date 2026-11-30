@@ -69,7 +69,34 @@ class ProcessAiResponseJob implements ShouldQueue
             })
             ->values()
             ->toArray();
+        // ==========================================
+        // 💡 2.5. CONTROL DE LÍMITE DE INTERCAMBIOS (MÁXIMO 3)
+        // ==========================================
+        $aiMessageCount = Message::where('conversation_id', $conversation->id)
+            ->where('direccion', 'outgoing')
+            ->count();
 
+        if ($aiMessageCount >= 3) {
+            $conversation->update(['estado' => 'humano']);
+
+            $tag = Tag::firstOrCreate(
+                ['nombre' => 'Lead Frío'], 
+                ['color_hex' => '#E74C3C']
+            );
+
+            $conversation->contact->tags()->syncWithoutDetaching([$tag->id]);
+
+            \App\Models\AiAlert::create([
+                'conversation_id' => $conversation->id,
+                'type'            => 'limite_intercambios',
+                'severity'        => 'baja',
+                'key_message'     => $this->message->texto_cuerpo,
+                'ai_context'      => 'La IA alcanzó el límite de 3 intercambios sin concretar venta. Se etiquetó como Lead Frío y se derivó a humano.',
+                'is_resolved'     => false,
+            ]);
+
+            return; 
+        }
         // 3. Cargar secciones con productos y recursos
         $iaSections = IaSection::with([
             'products',

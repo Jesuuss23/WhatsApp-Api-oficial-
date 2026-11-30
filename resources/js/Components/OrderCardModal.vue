@@ -9,57 +9,78 @@ const props = defineProps({
     paymentMethods: Array,
     deliveryZones: Array,
     existingOrder: Object,
-    readOnly: { type: Boolean, default: false },  // ← añadir
+    readOnly: { type: Boolean, default: false }, 
 });
+
 const isFullyReadOnly = computed(() => props.readOnly && props.existingOrder?.payment_proof_photo);
 const canEditPayment = computed(() => props.readOnly && !props.existingOrder?.payment_proof_photo);
 const emit = defineEmits(['close']);
+
 const isEfectivo = computed(() => {
     const method = props.paymentMethods.find(m => m.id === form.payment_method_id);
     return method?.type === 'efectivo';
 });
-// Productos seleccionados en la ficha
+
+// Productos seleccionados en la ficha (Usando ref de forma segura)
 const selectedProducts = ref([]);
 const searchQuery = ref('');
 const searchResults = ref([]);
 const showDropdown = ref(false);
 
-// Búsqueda de productos
+const manualSubtotal = ref(null);
+
+// Búsqueda de productos de forma segura
 watch(searchQuery, async (val) => {
-    if (val.length < 1) {
+    if (!val || val.length < 1) {
         searchResults.value = [];
         showDropdown.value = false;
         return;
     }
     try {
         const res = await fetch(`/api/products/search?q=${encodeURIComponent(val)}`);
-        searchResults.value = await res.json();
-        showDropdown.value = searchResults.value.length > 0;
+        if (res.ok) {
+            searchResults.value = await res.json();
+            showDropdown.value = searchResults.value.length > 0;
+        }
     } catch (e) {
         searchResults.value = [];
     }
 });
 
 function addProduct(product) {
-    selectedProducts.value.push({
-        id: product.id,
-        nombre: product.nombre,
-        unidad: product.unidad,
-        precio: product.precio,
-        cantidad: 1
-    });
+    // Evitamos duplicados exactos o creamos una copia limpia del objeto
+    const existing = selectedProducts.value.find(p => p.id === product.id);
+    if (existing) {
+        existing.cantidad += 1;
+    } else {
+        selectedProducts.value.push({
+            id: product.id,
+            nombre: product.nombre,
+            unidad: product.unidad,
+            precio: parseFloat(product.precio) || 0,
+            cantidad: 1
+        });
+    }
     searchQuery.value = '';
     showDropdown.value = false;
+    manualSubtotal.value = null;
 }
 
 function removeProduct(index) {
     selectedProducts.value.splice(index, 1);
+    manualSubtotal.value = null;
 }
 
-// Subtotal calculado automáticamente
-const subtotalCalculado = computed(() => {
-    if (props.readOnly && props.existingOrder) return parseFloat(props.existingOrder.subtotal) || 0;
-    return selectedProducts.value.reduce((sum, p) => sum + (p.precio * p.cantidad), 0);
+// Subtotal calculado automáticamente o editado de forma manual
+const subtotalCalculado = computed({
+    get() {
+        if (props.readOnly && props.existingOrder) return parseFloat(props.existingOrder.subtotal) || 0;
+        if (manualSubtotal.value !== null) return manualSubtotal.value;
+        return selectedProducts.value.reduce((sum, p) => sum + ((parseFloat(p.precio) || 0) * (parseFloat(p.cantidad) || 0)), 0);
+    },
+    set(val) {
+        manualSubtotal.value = parseFloat(val) || 0;
+    }
 });
 
 const form = useForm({
@@ -71,7 +92,7 @@ const form = useForm({
     district: props.existingOrder?.district || '',
     reference: props.existingOrder?.reference || '',
     order_details: props.existingOrder?.order_details || '',
-    subtotal: props.existingOrder?.subtotal || 0,
+    subtotal: 0,
     delivery_cost: props.existingOrder?.delivery_cost || 0,
     total: 0,
     payment_method_id: props.existingOrder?.payment_method_id || null,
@@ -103,8 +124,8 @@ const submitOrder = () => {
     form.order_details = lineas.join('\n');
     form.subtotal = subtotalCalculado.value;
     form.total = computedTotal.value;
-    form.conversation_id = props.conversation.id;
-    form.contact_id = props.contact.id;
+    form.conversation_id = props.conversation?.id;
+    form.contact_id = props.contact?.id;
 
     form.post(route('orders.store'), {
         onSuccess: () => {
@@ -156,12 +177,12 @@ const updatePaymentOrder = () => {
                         </div>
                     </div>
 
-                    <div v-if="selectedProducts.length" class="mt-2 space-y-1">
-                        <div v-for="(p, index) in selectedProducts" :key="index" class="flex items-center gap-2 bg-gray-50 p-2 rounded-lg">
+                    <div v-if="selectedProducts.length > 0" class="mt-2 space-y-1">
+                        <div v-for="(p, index) in selectedProducts" :key="p.id || index" class="flex items-center gap-2 bg-gray-50 p-2 rounded-lg">
                             <span class="flex-1 text-xs">{{ p.nombre }}</span>
                             <input v-model.number="p.cantidad" type="number" min="1" step="0.5" class="w-16 border rounded p-1 text-xs text-center" />
                             <span class="text-xs text-gray-500">{{ p.unidad === 'kilo' ? 'kg' : 'u' }} x S/ {{ p.precio }} = S/ {{ (p.precio * p.cantidad).toFixed(2) }}</span>
-                            <button @click="removeProduct(index)" class="text-red-500 text-xs">✕</button>
+                            <button type="button" @click="removeProduct(index)" class="text-red-500 text-xs">✕</button>
                         </div>
                     </div>
                     <p v-if="selectedProducts.length === 0" class="text-xs text-gray-400 mt-1">No has seleccionado ningún producto.</p>
@@ -185,7 +206,6 @@ const updatePaymentOrder = () => {
                                 {{ method.title }} ({{ method.type.toUpperCase() }})
                             </option>
                         </select>
-                        <!-- Comprobante (solo si no es efectivo) -->
                         <div v-if="form.payment_method_id && !isEfectivo">
                             <label class="font-semibold text-gray-700">Comprobante de Pago (foto)</label>
                             <input type="file" accept="image/*" @input="form.payment_proof = $event.target.files[0]"
@@ -197,7 +217,7 @@ const updatePaymentOrder = () => {
                     </div>
                 </div>
 
-                <!-- Contexto (opcional, luego la IA lo llenará) -->
+                <!-- Contexto -->
                 <div>
                     <label class="font-semibold text-gray-700 flex items-center justify-between">
                         <span>Contexto / Resumen</span>
@@ -222,11 +242,17 @@ const updatePaymentOrder = () => {
                 <div class="bg-gray-50 p-3 rounded-lg border space-y-2">
                     <div class="flex justify-between items-center">
                         <span class="text-gray-600">Subtotal Productos (S/):</span>
-                        <span class="font-bold">S/ {{ subtotalCalculado.toFixed(2) }}</span>
+                        <input 
+                            v-model.number="subtotalCalculado" 
+                            type="number" 
+                            step="0.10" 
+                            class="w-28 text-right border rounded p-1 font-bold text-gray-800 bg-white" 
+                            :disabled="readOnly" 
+                        />
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-gray-600">Costo de Envío (S/):</span>
-                        <input v-model.number="form.delivery_cost" type="number" step="0.10" class="w-24 text-right border rounded p-1" required :disabled="readOnly" />
+                        <input v-model.number="form.delivery_cost" type="number" step="0.10" class="w-28 text-right border rounded p-1 bg-white" required :disabled="readOnly" />
                     </div>
                     <div class="flex justify-between items-center font-bold text-sm text-gray-800 border-t pt-2">
                         <span>Total a Cobrar:</span>
@@ -234,7 +260,7 @@ const updatePaymentOrder = () => {
                     </div>
                 </div>
 
-                <!-- Botones según modo -->
+                <!-- Botones -->
                 <div v-if="!readOnly">
                     <button 
                         type="submit" 
@@ -242,7 +268,7 @@ const updatePaymentOrder = () => {
                         class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm"
                     >
                         <span v-if="form.processing">Procesando...</span>
-                        <span v-else>🚀 Confirmar Venta y Enviar a Delivery</span>
+                        <span v-else>🚀 Confirmar Venta y Enviar a Revisión</span>
                     </button>
                 </div>
                 <div v-else>

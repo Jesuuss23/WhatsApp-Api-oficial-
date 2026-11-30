@@ -49,6 +49,7 @@ protected function processAutomation(Automation $automation, WhatsAppService $wh
         if (empty($tagIds)) return;
 
         $conversations = Conversation::where('estado', '!=', 'cerrada')
+            ->where('estado', '!=', 'bot')
             ->whereHas('contact.tags', fn($q) => $q->whereIn('tags.id', $tagIds))
             ->with(['contact.tags', 'messages' => fn($q) => $q->latest()])
             ->get();
