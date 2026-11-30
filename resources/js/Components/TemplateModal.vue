@@ -18,7 +18,7 @@ async function load() {
             headers: {
                 'Accept': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                'X-XSRF-TOKEN': window.xsrfToken()
             }
         });
 
@@ -52,7 +52,7 @@ async function send() {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                'X-XSRF-TOKEN': window.xsrfToken(),
             },
             body: JSON.stringify(body),
         });

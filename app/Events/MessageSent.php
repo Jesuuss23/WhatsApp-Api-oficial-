@@ -50,6 +50,11 @@ class MessageSent implements ShouldBroadcast
             'location'        => $data['location'] ?? null,
             'reply_to'        => $data['reply_to'] ?? null,
             'urls'            => $data['urls'] ?? [],
+            'client_id'       => $data['client_id'] ?? null,
+            'status'          => $data['status'] ?? $data['estado'] ?? 'sent',
+            'error'           => $data['error'] ?? null,
+            'can_retry'       => $data['can_retry'] ?? false,
+            'sender'          => $data['sender'] ?? null,
         ];
     }
 }

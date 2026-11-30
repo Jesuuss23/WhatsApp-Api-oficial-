@@ -39,6 +39,7 @@ return [
         // Solo administrador
         'contacts.export'      => [],
         'users.manage'         => [],
+        'whatsapp.manage'      => [],
     ],
 
 ];

@@ -24,6 +24,7 @@ use App\Http\Controllers\TagController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WhatsAppController;
+use App\Http\Controllers\WhatsAppSettingsController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -68,6 +69,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/chat/new-conversation', [ChatController::class, 'newConversation'])->name('chat.new-conversation');
         Route::get('/chat/{id}', [ChatController::class, 'show'])->name('chat.show');
         Route::post('/chat/{id}/send', [ChatController::class, 'send'])->name('chat.send');
+        Route::post('/chat/messages/{message}/retry', [ChatController::class, 'retry'])->name('chat.messages.retry');
         Route::post('/chat/{id}/forward', [ChatController::class, 'forward'])->name('chat.forward');
         Route::post('/chat/{id}/toggle-ai', [ChatController::class, 'toggleAi'])->name('chat.toggle-ai');
         Route::post('/chat/{conversation}/quick-reply', [ChatController::class, 'sendQuickReply'])->name('chat.quick-reply.send');
@@ -217,6 +219,12 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:contacts.export')->group(function () {
         Route::get('/admin/export', [ExportController::class, 'index'])->name('admin.exports.index');
         Route::get('/admin/export/download', [ExportController::class, 'download'])->name('admin.exports.download');
+    });
+
+    Route::middleware('can:whatsapp.manage')->prefix('settings/whatsapp')->name('settings.whatsapp.')->group(function () {
+        Route::get('/', [WhatsAppSettingsController::class, 'edit'])->name('edit');
+        Route::put('/', [WhatsAppSettingsController::class, 'update'])->name('update');
+        Route::post('/test', [WhatsAppSettingsController::class, 'test'])->name('test');
     });
 
     Route::middleware('can:users.manage')->prefix('admin')->name('admin.')->group(function () {

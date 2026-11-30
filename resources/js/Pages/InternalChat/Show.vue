@@ -30,7 +30,7 @@ const sendMessage = async () => {
         const res = await fetch(route('internal.messages.store', { conversation: props.conversation.id }), {
             method: 'POST',
             headers: {
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                'X-XSRF-TOKEN': window.xsrfToken(),
             },
             body: data,
         });

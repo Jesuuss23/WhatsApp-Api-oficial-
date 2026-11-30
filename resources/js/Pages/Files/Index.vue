@@ -69,7 +69,7 @@ async function deleteSelected() {
     await fetch(route('files.destroy'), {
         method: 'POST',
         headers: {
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            'X-XSRF-TOKEN': window.xsrfToken(),
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({ ids: selectedFiles.value }),

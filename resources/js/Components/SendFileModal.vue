@@ -24,7 +24,7 @@ async function sendToChats() {
     const res = await fetch('/files/send-to-chats', {
         method: 'POST',
         headers: {
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            'X-XSRF-TOKEN': window.xsrfToken(),
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({

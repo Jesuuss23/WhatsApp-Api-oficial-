@@ -12,6 +12,8 @@ use App\Models\MessageRead;
 use App\Models\Contact;
 use App\Models\PaymentMethod;
 use App\Models\DeliveryZone;
+use App\Services\WhatsApp\OutboundMessageService;
+use App\Support\MessagePresenter;
 
 class ChatController extends Controller
 {
@@ -129,59 +131,15 @@ class ChatController extends Controller
             'messages.location',
             'messages.replyTo',
             'messages.quickReply.archivo',
+            'messages.user',
         ])->findOrFail($id);
 
-        $messages = $conversation->messages->map(function ($message) {
+        $messages = $conversation->messages->map(fn ($message) => MessagePresenter::toArray($message));
 
-            $attachment = $message->attachments->first();
-            if (!$attachment && $message->quickReply && $message->quickReply->archivo) {
-                $archivo = $message->quickReply->archivo;
-                $attachment = (object) [
-                    'ruta_archivo' => $archivo->ruta_archivo,
-                    'mime_type'    => $archivo->mime_type,
-                    'nombre_original' => $archivo->nombre_original,
-                ];
-            }
-            $urls = [];
-            if ($message->texto_cuerpo) {
-                preg_match_all(
-                    '#\bhttps?://[^\s()<>]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#',
-                    $message->texto_cuerpo,
-                    $matches
-                );
-                $urls = $matches[0] ?? [];
-            }
-            return [
-                'id'            => $message->id,
-                'body'          => $message->texto_cuerpo,
-                'tipo'          => $message->tipo,
-                'from'          => $message->direccion === 'incoming' ? 'contact' : 'agent',
-                'time'          => $message->created_at->format('H:i'),
-                'date'          => $message->created_at->format('Y-m-d'),
-                'date_label'    => $message->created_at->format('d/m/Y'),
-                'status'        => $message->estado,
-                'urls' => $urls,
-                'attachment'    => $attachment ? [
-                    'tipo_archivo' => $message->tipo,
-                    'ruta'         => $attachment->ruta_archivo,
-                    'mime_type'    => $attachment->mime_type,
-                    'url'          => $attachment->ruta_archivo ? asset('storage/' . $attachment->ruta_archivo) : null,
-                    'filename' => $attachment->nombre_original ?: basename($attachment->ruta_archivo),
-                ] : null,
-                'location'      => $message->location ? [
-                    'latitud'        => $message->location->latitud,
-                    'longitud'       => $message->location->longitud,
-                    'nombre_lugar'   => $message->location->nombre_lugar,
-                    'direccion_lugar'=> $message->location->direccion_lugar,
-                ] : null,
-                'referral_data' => $message->referral_data,
-                'reply_to'      => $message->replyTo ? [
-                    'id'   => $message->replyTo->id,
-                    'body' => $message->replyTo->texto_cuerpo ?? 'Archivo',
-                    'from' => $message->replyTo->direccion === 'incoming' ? 'contact' : 'agent',
-                ] : null,
-            ];
-        });
+        // Ventana de 24 h de WhatsApp: solo se puede escribir texto libre si el
+        // cliente escribió en las últimas 24 horas; si no, hay que usar plantilla.
+        $lastIncomingAt = $conversation->messages()->where('direccion', 'incoming')->max('created_at');
+        $windowExpiresAt = $lastIncomingAt ? \Illuminate\Support\Carbon::parse($lastIncomingAt)->addDay() : null;
 
         $contactTags = $conversation->contact->tags->map(function ($tag) {
             return [
@@ -251,6 +209,8 @@ class ChatController extends Controller
                 'contact_name'  => $conversation->contact->nombre_whatsapp 
                                     ?? $conversation->contact->whatsapp_id,
                 'estado'        => $conversation->estado,
+                'window_expires_at' => $windowExpiresAt?->toIso8601String(),
+                'window_open'   => $windowExpiresAt?->isFuture() ?? false,
             ],
             'messages'       => $messages,
             'contactTags'    => $contactTags,
@@ -262,261 +222,132 @@ class ChatController extends Controller
     }
 
     /**
-     * Envía un mensaje al cliente (texto o multimedia).
+     * Registra un mensaje del asesor y lo manda a la cola de envío.
+     *
+     * Responde al instante con el mensaje en estado "pendiente"; el estado real
+     * (enviado, entregado, leído o fallido) llega después por tiempo real.
+     * Repetir la petición con el mismo client_id devuelve el mismo mensaje.
      */
-    public function send(Request $request, $id)
+    public function send(Request $request, $id, OutboundMessageService $outbound)
     {
-        \Log::info('ChatController@send iniciado', [
-            'has_file' => $request->hasFile('file'),
-            'tipo'     => $request->input('tipo'),
-        ]);
-
-        $conversation = Conversation::findOrFail($id);
+        $conversation = Conversation::with('contact')->findOrFail($id);
         $contact = $conversation->contact;
 
-        $whatsappService = new WhatsAppService();
-        $result = null;
-        $path = null;
-        $mimeType = null;
-        $tipo = $request->input('tipo', 'text');
-        $replyToId = $request->input('reply_to') ?: null;
-
-        // --- Multimedia desde dispositivo/cámara/grabadora ---
-        if ($request->hasFile('file')) {
-            $request->validate(['file' => 'required|file|'.\App\Support\Uploads::MIMES.'|max:16384']);
-
-            $path = $request->file('file')->store('uploads/sending', 'public');
-            $fileUrl = asset('storage/' . $path);
-            $mimeType = $request->file('file')->getMimeType();
-
-            // Conversión de audio webm → ogg
-            if ($tipo === 'audio') {
-                $extension = $request->file('file')->getClientOriginalExtension();
-                if ($extension === 'webm' || str_contains($mimeType, 'webm')) {
-                    $originalFullPath = Storage::disk('public')->path($path);
-                    $convertedPath = str_replace('.webm', '.ogg', $path);
-                    $convertedFullPath = Storage::disk('public')->path($convertedPath);
-
-                    \Log::info('Convirtiendo audio con FFmpeg', [
-                        'original' => $originalFullPath,
-                        'destino'  => $convertedFullPath,
-                    ]);
-
-                    $cmd = "ffmpeg -i " . escapeshellarg($originalFullPath)
-                         . " -c:a libopus -b:a 64k " . escapeshellarg($convertedFullPath) . " 2>&1";
-                    exec($cmd, $output, $returnCode);
-
-                    \Log::info('Resultado FFmpeg', ['code' => $returnCode, 'output' => $output]);
-
-                    if ($returnCode === 0 && file_exists($convertedFullPath)) {
-                        $fileUrl = asset('storage/' . $convertedPath);
-                        $path = $convertedPath;
-                        $mimeType = 'audio/ogg; codecs=opus';
-                        unlink($originalFullPath);
-                        \Log::info('Audio convertido a OGG exitosamente');
-                    } else {
-                        \Log::error('FFmpeg falló');
-                    }
-                }
-            }
-
-            switch ($tipo) {
-                case 'image':
-                    $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $request->message);
-                    break;
-                case 'video':
-                    $extension = $request->file('file')->getClientOriginalExtension();
-                    if ($extension !== 'mp4' || str_contains($mimeType, 'webm')) {
-                        $originalFullPath = Storage::disk('public')->path($path);
-                        $convertedPath = str_replace(['.webm', '.mkv', '.avi', '.mov'], '.mp4', $path);
-                        $convertedFullPath = Storage::disk('public')->path($convertedPath);
-
-                        \Log::info('Convirtiendo video a MP4 con FFmpeg', [
-                            'original' => $originalFullPath,
-                            'destino'  => $convertedFullPath,
-                        ]);
-                        $cmd = "ffmpeg -i " . escapeshellarg($originalFullPath)
-                            . " -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 128k " . escapeshellarg($convertedFullPath) . " 2>&1";
-                        exec($cmd, $output, $returnCode);
-
-                        \Log::info('Resultado FFmpeg video', ['code' => $returnCode, 'output' => $output]);
-
-                        if ($returnCode === 0 && file_exists($convertedFullPath)) {
-                            $fileUrl = asset('storage/' . $convertedPath);
-                            $path = $convertedPath;
-                            $mimeType = 'video/mp4';
-                            unlink($originalFullPath); 
-                            \Log::info('Video convertido a MP4 exitosamente');
-                        } else {
-                            \Log::error('FFmpeg falló en la conversión de video');
-                        }
-                    }
-                    $result = $whatsappService->sendVideo($contact->whatsapp_id, $fileUrl, $request->message);
-                    break;
-                case 'audio':
-                    $result = $whatsappService->sendAudio($contact->whatsapp_id, $fileUrl);
-                    break;
-                case 'sticker':
-                    $result = $whatsappService->sendSticker($contact->whatsapp_id, $fileUrl);
-                    break;
-                default:
-                    $result = $whatsappService->sendDocument(
-                        $contact->whatsapp_id,
-                        $fileUrl,
-                        $request->file('file')->getClientOriginalName(),
-                        $request->message     
-                    );
-                    break;
-            }
-        }
-        // --- Archivo desde galería del servidor ---
-        elseif ($request->filled('file_url')) {
-            $fileUrl = $request->input('file_url');
-
-            switch ($tipo) {
-                case 'image':
-                    $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $request->message);
-                    break;
-                case 'video':
-                    $result = $whatsappService->sendVideo($contact->whatsapp_id, $fileUrl, $request->message);
-                    break;
-                case 'audio':
-                    $result = $whatsappService->sendAudio($contact->whatsapp_id, $fileUrl);
-                    break;
-                case 'sticker':
-                    $result = $whatsappService->sendSticker($contact->whatsapp_id, $fileUrl);
-                    break;
-                default:
-                    $result = $whatsappService->sendDocument(
-                        $contact->whatsapp_id,
-                        $fileUrl,
-                        null,                 
-                        $request->message      
-                    );
-                    break;
-            }
-        }
-        // --- Solo texto ---
-        else {
-            $request->validate(['message' => 'required|string|max:4096']);
-
-            $replyToMetaId = null;
-            if ($request->filled('reply_to')) {
-                $replyToMessage = Message::find($request->input('reply_to'));
-                $replyToMetaId = $replyToMessage?->meta_message_id;
-            }
-
-            $result = $whatsappService->sendText($contact->whatsapp_id, $request->message, $replyToMetaId);
-        }
-
-        // 1. Guardar el mensaje en la base de datos
-        $message = Message::create([
-            'conversation_id' => $conversation->id,
-            'contact_id'      => $contact->id,
-            'user_id'         => auth()->id(),
-            'meta_message_id' => $result['messages'][0]['id'] ?? null,
-            'direccion'       => 'outgoing',
-            'tipo'            => $tipo,
-            'estado'          => 'sent',
-            'texto_cuerpo'    => $request->message ?? null,
-            'reply_to_message_id' => $replyToId,
-            'referral_data'   => null,
+        $validated = $request->validate([
+            'client_id' => ['nullable', 'uuid'],
+            'tipo'      => ['nullable', 'in:text,image,video,audio,sticker,document'],
+            'message'   => ['nullable', 'string', 'max:4096'],
+            'file'      => ['nullable', 'file', \App\Support\Uploads::MIMES, 'max:16384'],
+            'file_url'  => ['nullable', 'string', 'max:2048'],
+            'reply_to'  => ['nullable', 'integer'],
         ]);
 
+        $tipo = $validated['tipo'] ?? 'text';
+        $data = ['type' => $tipo, 'reply_to_message_id' => $validated['reply_to'] ?? null];
 
-        // 2. Guardar el archivo adjunto (si lo hay) – ¡antes de emitir el evento!
-        if ($request->hasFile('file') && $path) {
-            \App\Models\MessageAttachment::create([
-                'message_id'    => $message->id,
-                'meta_media_id' => $result['messages'][0]['id'] ?? null,
-                'ruta_archivo'  => $path,
-                'nombre_original' => $request->file('file')->getClientOriginalName(),
-                'mime_type'     => $mimeType,
-                'tamano_bytes'  => $request->file('file')->getSize(),
-            ]);
-        } elseif ($request->filled('file_url')) {
-            $parsedUrl = str_replace(asset('storage/'), '', $request->input('file_url'));
-            \App\Models\MessageAttachment::create([
-                'message_id'    => $message->id,
-                'meta_media_id' => $result['messages'][0]['id'] ?? null,
-                'ruta_archivo'  => $parsedUrl,
-                'mime_type'     => $mimeType ?? null,
-                'tamano_bytes'  => null,
-            ]);
+        if ($request->hasFile('file')) {
+            $file = $request->file('file');
+            $data += [
+                'media_path' => $file->store('uploads/sending', 'public'),
+                'mime_type'  => $file->getMimeType(),
+                'filename'   => $file->getClientOriginalName(),
+                'size'       => $file->getSize(),
+                'caption'    => $validated['message'] ?? null,
+            ];
+            if ($tipo === 'text') {
+                $data['type'] = 'document';
+            }
+        } elseif (! empty($validated['file_url'])) {
+            // Solo archivos de nuestro propio almacenamiento (galería del servidor).
+            $prefix = rtrim(asset('storage'), '/').'/';
+            $path = str_starts_with($validated['file_url'], $prefix) ? substr($validated['file_url'], strlen($prefix)) : null;
+
+            if (! $path || str_contains($path, '..') || ! Storage::disk('public')->exists($path)) {
+                return response()->json(['message' => 'El archivo seleccionado no existe.'], 422);
+            }
+
+            $data += [
+                'media_path' => $path,
+                'mime_type'  => Storage::disk('public')->mimeType($path) ?: null,
+                'filename'   => basename($path),
+                'caption'    => $validated['message'] ?? null,
+            ];
+            if ($tipo === 'text') {
+                $data['type'] = 'document';
+            }
+        } else {
+            if (blank($validated['message'] ?? null)) {
+                return response()->json(['message' => 'Escribe un mensaje.'], 422);
+            }
+            $data['type'] = 'text';
+            $data['text'] = $validated['message'];
         }
-        // Aplicar etiquetado automático (outgoing)
+
+        [$message, $created] = $outbound->queue($conversation, $data, $request->user(), $validated['client_id'] ?? null);
+
+        $payload = MessagePresenter::toArray($message);
+
+        if ($created) {
+            $this->afterAgentMessage($conversation, $message);
+            \App\Events\MessageSent::dispatch($payload);
+        }
+
+        return response()->json(['message' => $payload], $created ? 201 : 200);
+    }
+
+    /**
+     * Reintenta un mensaje que quedó en "No se envió".
+     */
+    public function retry(Message $message, OutboundMessageService $outbound)
+    {
+        if (! $outbound->retry($message)) {
+            return response()->json(['message' => 'Este mensaje no se puede reintentar.'], 422);
+        }
+
+        return response()->json(['message' => MessagePresenter::toArray($message->fresh())]);
+    }
+
+    /**
+     * Etiquetado automático, lectura y actualización de la bandeja tras un mensaje del asesor.
+     */
+    protected function afterAgentMessage(Conversation $conversation, Message $message): void
+    {
+        $contact = $conversation->contact;
+
         if ($message->texto_cuerpo) {
-            $taggingService = new \App\Services\ApplyAutomaticTaggingRule();
-            $tagId = $taggingService->apply($message->texto_cuerpo, 'outgoing');
+            $tagId = (new \App\Services\ApplyAutomaticTaggingRule())->apply($message->texto_cuerpo, 'outgoing');
             if ($tagId) {
                 $contact->tags()->syncWithoutDetaching([$tagId]);
             }
         }
 
-        // Quien envía un mensaje, por definición, acaba de "leer" la conversación
-        $conversation->update(['ultimo_lector_id' => auth()->id()]);
-        $conversation->refresh();
-
-        $message->load('attachments', 'location', 'replyTo');
-        $urls = [];
-        if ($message->texto_cuerpo) {
-            preg_match_all('#\bhttps?://[^\s<>()]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#', $message->texto_cuerpo, $matches);
-            $urls = $matches[0] ?? [];
+        if ($tag24 = Tag::where('nombre', '24H')->first()) {
+            $contact->tags()->detach($tag24->id);
         }
-        $messageData = [
-            'id'               => $message->id,
-            'conversation_id'  => $message->conversation_id,
-            'texto_cuerpo'     => $message->texto_cuerpo,
-            'tipo'             => $message->tipo,
-            'direccion'        => $message->direccion,
-            'created_at'       => $message->created_at,
-            'reply_to'         => $message->replyTo ? [
-                'id'   => $message->replyTo->id,
-                'body' => $message->replyTo->texto_cuerpo ?? 'Archivo',
-                'from' => $message->replyTo->direccion === 'incoming' ? 'contact' : 'agent',
-            ] : null,
-            'referral_data' => $message->referral_data,
-            'attachment'       => $message->attachments->first() ? [
-                'url'       => asset('storage/' . $message->attachments->first()->ruta_archivo),
-                'mime_type' => $message->attachments->first()->mime_type,
-                'ruta'      => $message->attachments->first()->ruta_archivo,
-            ] : null,
-            'location'         => $message->location ? $message->location->toArray() : null,
-        ];
 
-        // 3. Emitir el evento MessageSent UNA SOLA VEZ con todos los datos
-        \App\Events\MessageSent::dispatch($messageData);
+        // Quien escribe, por definición, acaba de leer la conversación.
+        $conversation->update(['ultimo_lector_id' => auth()->id()]);
 
-        // 4. Emitir evento para actualizar la lista de conversaciones en tiempo real
-        $lastMessage = $conversation->messages()->latest()->first();
         $lastAgentMessage = $conversation->lastAgentMessage()->first();
 
         \App\Events\ConversationUpdated::dispatch([
-            'id'                        => $conversation->id,
-            'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'whatsapp_id'               => $contact->whatsapp_id,
-            'estado'                    => $conversation->estado,
-            'asignado_a'                => $conversation->user ? $conversation->user->nombre : null,
-            'ultimo_agente'             => $lastAgentMessage ? $lastAgentMessage->user->nombre : null,
-            'ultimo_mensaje_agente_hace'=> $lastAgentMessage ? $lastAgentMessage->created_at->diffForHumans() : null,
-            'last_message'              => $lastMessage ? $this->formatearUltimoMensaje($lastMessage) : null,
-            'last_time'                 => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
-            'unread_count'              => $contact->contador_sin_leer,
-            'ultimo_lector_id'          => auth()->id(),
-            'referral_data' => $message->referral_data,
-            'tags'                      => $contact->tags->map(fn($t) => [
+            'id'                         => $conversation->id,
+            'contact_name'               => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
+            'whatsapp_id'                => $contact->whatsapp_id,
+            'estado'                     => $conversation->estado,
+            'asignado_a'                 => $conversation->user?->nombre,
+            'ultimo_agente'              => $lastAgentMessage?->user?->nombre,
+            'ultimo_mensaje_agente_hace' => $lastAgentMessage?->created_at?->diffForHumans(),
+            'last_message'               => $this->formatearUltimoMensaje($message),
+            'last_time'                  => $message->created_at->diffForHumans(),
+            'unread_count'               => $contact->contador_sin_leer,
+            'ultimo_lector_id'           => auth()->id(),
+            'tags'                       => $contact->tags()->get()->map(fn ($t) => [
                 'id'        => $t->id,
                 'nombre'    => $t->nombre,
                 'color_hex' => $t->color_hex,
             ]),
         ]);
-
-        \Log::info('ChatController@send finalizado', ['result' => $result]);
-        $tag24 = \App\Models\Tag::where('nombre', '24H')->first();
-        if ($tag24) {
-            $contact->tags()->detach($tag24->id);
-        }
-        return redirect()->route('chat.show', $id);
     }
 
     private function formatearUltimoMensaje($message): string
@@ -658,121 +489,52 @@ class ChatController extends Controller
 
         return response()->json(['success' => true]);
     }
-    public function sendQuickReply(Request $request, $conversationId)
+    public function sendQuickReply(Request $request, $conversationId, OutboundMessageService $outbound)
     {
-        $conversation = Conversation::findOrFail($conversationId);
-        $contact = $conversation->contact;
+        $request->validate([
+            'quick_reply_id' => ['required', 'integer'],
+            'client_id'      => ['nullable', 'uuid'],
+        ]);
 
+        $conversation = Conversation::with('contact')->findOrFail($conversationId);
         $quickReply = \App\Models\QuickReply::with(['archivo', 'link'])->findOrFail($request->quick_reply_id);
-        $whatsappService = new WhatsAppService();
 
-        $tipo = $quickReply->tipo;
         $texto = $quickReply->mensaje;
-        $result = null;
-        $path = null;
-        $mimeType = null;
-        $tipoMensaje = 'text'; 
+        $data = ['quick_reply_id' => $quickReply->id];
 
-        if ($tipo === 'texto') {
-            $result = $whatsappService->sendText($contact->whatsapp_id, $texto);
-            $tipoMensaje = 'text';
-
-        } elseif (in_array($tipo, ['imagen', 'documento'])) {
+        if (in_array($quickReply->tipo, ['imagen', 'documento'], true)) {
             $archivo = $quickReply->archivo;
-            if (!$archivo) {
+            if (! $archivo) {
                 return response()->json(['error' => 'Archivo no encontrado para este comando'], 400);
             }
-            $fileUrl = asset('storage/' . $archivo->ruta_archivo);
-            $caption = $texto ?: null;
-
-            if ($tipo === 'imagen') {
-                $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $caption);
-                $tipoMensaje = 'image';
-            } else {
-                $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl, $archivo->nombre_original, $caption);
-                $tipoMensaje = 'document';
-            }
-
-            $path = $archivo->ruta_archivo;
-            $mimeType = $archivo->mime_type;
-
-        } elseif ($tipo === 'link') {
-            $link = $quickReply->link;
-            if (!$link) {
+            $data += [
+                'type'       => $quickReply->tipo === 'imagen' ? 'image' : 'document',
+                'media_path' => $archivo->ruta_archivo,
+                'mime_type'  => $archivo->mime_type,
+                'filename'   => $archivo->nombre_original,
+                'caption'    => $texto ?: null,
+            ];
+        } elseif ($quickReply->tipo === 'link') {
+            if (! $quickReply->link) {
                 return response()->json(['error' => 'Link no encontrado para este comando'], 400);
             }
-            $textoEnviar = $texto ? $texto . "\n" . $link->url : $link->url;
-            $result = $whatsappService->sendText($contact->whatsapp_id, $textoEnviar, null, true);
-            $texto = $textoEnviar; 
-            $tipoMensaje = 'text';
-            }
-
-        $metaMessageId = $result['messages'][0]['id'] ?? null;
-
-        $message = Message::create([
-            'conversation_id' => $conversationId,
-            'contact_id'      => $contact->id,
-            'user_id'         => auth()->id(),
-            'meta_message_id' => $metaMessageId,
-            'direccion'       => 'outgoing',
-            'tipo'            => $tipoMensaje,
-            'estado'          => 'sent',
-            'texto_cuerpo'    => $texto,
-            'quick_reply_id'  => $quickReply->id,
-        ]);
-
-        // Emitir eventos en tiempo real
-        $message->load('attachments', 'location');
-        $urls = [];
-        if ($texto) {
-            preg_match_all('#\bhttps?://[^\s<>()]+(?:\([\w\d]+\)|([^[:punct:]\s]|/))#', $texto, $matches);
-            $urls = $matches[0] ?? [];
-        }
-        $attachmentData = null;
-        if ($quickReply->archivo) {
-            $archivo = $quickReply->archivo;
-            $attachmentData = [
-                'url'       => asset('storage/' . $archivo->ruta_archivo),
-                'mime_type' => $archivo->mime_type,
-                'ruta'      => $archivo->ruta_archivo,
-                'filename'  => $archivo->nombre_original,
+            $data += [
+                'type'        => 'text',
+                'text'        => $texto ? $texto."\n".$quickReply->link->url : $quickReply->link->url,
+                'preview_url' => true,
             ];
+        } else {
+            $data += ['type' => 'text', 'text' => $texto];
         }
 
-        $messageData = [
-            'id'               => $message->id,
-            'conversation_id'  => $message->conversation_id,
-            'texto_cuerpo'     => $message->texto_cuerpo,
-            'tipo'             => $message->tipo,
-            'direccion'        => $message->direccion,
-            'created_at'       => $message->created_at,
-            'attachment'       => $attachmentData,
-            'location'         => $message->location ? $message->location->toArray() : null,
-        ];
-        \App\Events\MessageSent::dispatch($messageData);
+        [$message, $created] = $outbound->queue($conversation, $data, $request->user(), $request->input('client_id'));
 
-        // Actualizar lista de chats
-        $conversation->touch();
-        \App\Events\ConversationUpdated::dispatch([
-            'id'                        => $conversation->id,
-            'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'whatsapp_id'               => $contact->whatsapp_id,
-            'estado'                    => $conversation->estado,
-            'asignado_a'                => $conversation->user ? $conversation->user->nombre : null,
-            'ultimo_agente'             => auth()->user()->nombre,
-            'ultimo_mensaje_agente_hace'=> 'ahora',
-            'last_message'              => 'Tú: ' . ($texto ?? 'Archivo'),
-            'last_time'                 => now()->diffForHumans(),
-            'unread_count'              => $contact->contador_sin_leer,
-            'ultimo_lector_id'          => auth()->id(),
-            'tags'                      => $contact->tags->map(fn($t) => [
-                'id'        => $t->id,
-                'nombre'    => $t->nombre,
-                'color_hex' => $t->color_hex,
-            ]),
-        ]);
+        if ($created) {
+            $this->afterAgentMessage($conversation, $message);
+            \App\Events\MessageSent::dispatch(MessagePresenter::toArray($message));
+        }
 
-        return response()->json(['success' => true]);
+        return response()->json(['success' => true, 'message' => MessagePresenter::toArray($message)]);
     }
     public function toggleAi(Request $request, $id)
     {

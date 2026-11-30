@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\WebhookService;
+use App\Jobs\ProcessWhatsAppWebhookJob;
+use App\Models\WhatsAppWebhookEvent;
+use App\Services\WhatsApp\WhatsAppConfig;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -13,7 +15,7 @@ class WhatsAppController extends Controller
      */
     public function verifyWebhook(Request $request)
     {
-        $verifyToken = (string) config('services.whatsapp.verify_token');
+        $verifyToken = (string) WhatsAppConfig::resolve()->verifyToken;
 
         $mode = (string) $request->query('hub_mode');
         $token = (string) $request->query('hub_verify_token');
@@ -27,16 +29,21 @@ class WhatsAppController extends Controller
     }
 
     /**
-     * Recepción de eventos de WhatsApp (la firma ya fue validada por el middleware).
+     * Recepción de eventos (firma ya validada por el middleware).
+     *
+     * Se guarda el evento y se responde 200 al instante; el procesamiento va en
+     * cola. Así Meta no reintenta por lentitud, que era lo que duplicaba mensajes.
      */
-    public function receiveMessage(Request $request, WebhookService $webhooks)
+    public function receiveMessage(Request $request)
     {
         try {
-            $webhooks->process($request->all());
+            $event = WhatsAppWebhookEvent::create(['payload' => $request->json()->all()]);
+
+            ProcessWhatsAppWebhookJob::dispatch($event->id);
+
+            WhatsAppConfig::resolve()->account?->forceFill(['last_webhook_at' => now()])->saveQuietly();
         } catch (\Throwable $e) {
-            // Se responde 200 igualmente para que Meta no reintente en bucle;
-            // el error queda registrado para revisarlo.
-            Log::error('Error procesando webhook de WhatsApp: '.$e->getMessage(), ['exception' => $e]);
+            Log::error('Error guardando webhook de WhatsApp: '.$e->getMessage(), ['exception' => $e]);
         }
 
         return response('EVENT_RECEIVED', 200);

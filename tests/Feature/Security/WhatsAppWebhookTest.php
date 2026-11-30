@@ -4,7 +4,7 @@ namespace Tests\Feature\Security;
 
 use App\Models\Message;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class WhatsAppWebhookTest extends TestCase
@@ -20,7 +20,7 @@ class WhatsAppWebhookTest extends TestCase
             'services.whatsapp.verify_token' => 'token-de-verificacion',
         ]);
 
-        Queue::fake();
+        Http::fake();
     }
 
     private function payload(): array

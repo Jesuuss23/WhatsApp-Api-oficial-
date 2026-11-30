@@ -8,6 +8,8 @@ import CommandPopup from '@/Components/CommandPopup.vue';
 import TemplateModal from '@/Components/TemplateModal.vue';
 import AdReferralCard from '@/Components/AdReferralCard.vue';
 import OrderCardModal from '@/Components/OrderCardModal.vue';
+import MessageStatus from '@/Components/Chat/MessageStatus.vue';
+import { useMessageSender } from '@/composables/useMessageSender';
 const isOrderModalOpen = ref(false);
 const facingMode = ref('user');
 const favoritedStickers = ref([]);
@@ -68,7 +70,7 @@ function sendForward() {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            'X-XSRF-TOKEN': window.xsrfToken(),
         },
         body: JSON.stringify({
             message_id: forwardMessage.value.id,
@@ -113,8 +115,24 @@ const form = useForm({
 
 const chatContainer = ref(null);
 
+// Mensajes del chat en estado local: se actualizan al enviar y por tiempo real.
+const chatMessages = ref([...(props.messages ?? [])]);
+watch(() => props.messages, (value) => { chatMessages.value = [...(value ?? [])]; });
+const sender = useMessageSender(props.conversation.id, chatMessages);
+
+// Ventana de 24 h de WhatsApp
+const windowOpen = computed(() => props.conversation?.window_open ?? true);
+
+function scrollToBottom() {
+    nextTick(() => {
+        if (chatContainer.value) {
+            chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
+        }
+    });
+}
+
 // Auto-scroll
-watch(() => props.messages.length, () => {
+watch(() => chatMessages.value.length, () => {
     nextTick(() => {
         requestAnimationFrame(() => {
             if (chatContainer.value) {
@@ -126,27 +144,20 @@ watch(() => props.messages.length, () => {
 
 // Enviar mensaje de texto
 const sendMessage = () => {
-    if (!form.message.trim()) return;
-    form.tipo = 'text';
-    form.file = null;
-    form.file_url = null;
-    form.reply_to = replyTo.value?.id || null;
-    form.post(route('chat.send', { id: props.conversation.id }), {
-        preserveScroll: true,
-        data: {
-            message: form.message,
-            reply_to: replyTo.value?.id || null, 
-        },
-        onSuccess: () => {
-            form.reset();
-            replyTo.value = null;
-            nextTick(() => {
-                if (textareaRef.value) {
-                    textareaRef.value.style.height = 'auto';
-                }
-            });
-        },
+    const text = form.message;
+    if (!text.trim()) return;
+
+    // Se limpia el cuadro al instante: el mensaje ya aparece en el chat como "enviando".
+    form.message = '';
+    const quoted = replyTo.value;
+    replyTo.value = null;
+    nextTick(() => {
+        if (textareaRef.value) {
+            textareaRef.value.style.height = 'auto';
+        }
     });
+
+    sender.sendText(text, quoted);
 };
 
 // =====================
@@ -208,17 +219,8 @@ function handleFileUpload(event) {
     const tipo = detectarTipo(file.type);
 
     if (tipo === 'sticker' || tipo === 'audio') {
-        form.file = file;
-        form.file_url = null;
-        form.tipo = tipo;
-        form.message = '';
-        form.post(route('chat.send', { id: props.conversation.id }), {
-            preserveScroll: true,
-            onSuccess: () => {
-                closeMediaModal();
-                form.reset();
-            },
-        });
+        sender.sendFile({ file, tipo });
+        closeMediaModal();
         return;
     }
     
@@ -235,17 +237,8 @@ function handleFileUpload(event) {
 function sendFromGallery(file) {
     const tipo = file.tipo;
     if (tipo === 'sticker' || tipo === 'audio') {
-        form.file_url = file.url;
-        form.file = null;
-        form.tipo = tipo;
-        form.message = '';
-        form.post(route('chat.send', { id: props.conversation.id }), {
-            preserveScroll: true,
-            onSuccess: () => {
-                closeMediaModal();
-                form.reset();
-            },
-        });
+        sender.sendFile({ fileUrl: file.url, tipo });
+        closeMediaModal();
         return;
     }
     
@@ -264,7 +257,7 @@ async function toggleFavorite(file) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            'X-XSRF-TOKEN': window.xsrfToken(),
         },
         body: JSON.stringify({ ruta_archivo: file.ruta, nombre: '' }),
     });
@@ -428,16 +421,7 @@ async function startRecording() {
                 size: file.size 
             });
             
-            form.file = file;
-            form.file_url = null;
-            form.tipo = 'audio';
-            form.message = '';
-            
-            form.post(route('chat.send', { id: props.conversation.id }), {
-                preserveScroll: true,
-                onSuccess: () => form.reset(),
-                onError: (errors) => console.error('Error al enviar audio:', errors),
-            });
+            sender.sendFile({ file, tipo: 'audio' });
         };
         
         mediaRecorder.value.start(1000);
@@ -516,7 +500,7 @@ async function toggleFavoriteFromChat(ruta) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            'X-XSRF-TOKEN': window.xsrfToken(),
         },
         body: JSON.stringify({ ruta_archivo: ruta, nombre: '' }),
     });
@@ -624,7 +608,7 @@ async function createNewTag() {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            'X-XSRF-TOKEN': window.xsrfToken(),
             'Accept': 'application/json',
         },
         body: JSON.stringify({ nombre: newTagName.value, color_hex: newTagColor.value }),
@@ -678,26 +662,17 @@ onMounted(() => {
     echo.private('conversation.' + props.conversation.id)
         // En el listener de message.received
         .listen('.message.received', (data) => {
-            console.log('Mensaje recibido en tiempo real:', data);
-            props.messages.push({ ...data });   // ← cambiar aquí
-            nextTick(() => {
-                if (chatContainer.value) {
-                    chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
-                }
-            });
+            sender.upsert(data);
+            scrollToBottom();
         })
 
         // En el listener de message.sent
         .listen('.message.sent', (data) => {
-            console.log('Mensaje enviado en tiempo real:', data);
-            if (!props.messages.some(m => m.id === data.id)) {
-                props.messages.push({ ...data });   // ← cambiar aquí
-                nextTick(() => {
-                    if (chatContainer.value) {
-                        chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
-                    }
-                });
-            }
+            sender.upsert(data);
+            scrollToBottom();
+        })
+        .listen('.message.status', (data) => {
+            sender.applyStatus(data);
         })
     // Dentro de onMounted, después de los listeners de mensajes
     echo.private('conversations')
@@ -727,17 +702,10 @@ function sendMediaWithCaption() {
     const { file, url, tipo, caption } = mediaPreview.value;
     if (!file && !url) return;
     
-    form.file = file;
-    form.file_url = url;
-    form.tipo = tipo;
-    form.message = caption;   
-    form.post(route('chat.send', { id: props.conversation.id }), {
-        preserveScroll: true,
-        onSuccess: () => {
-            form.reset();
-            mediaPreview.value = { show: false, file: null, url: null, tipo: null, caption: '' };
-        },
-    });
+    sender.sendFile({ file, fileUrl: url, tipo, caption, replyTo: replyTo.value });
+    replyTo.value = null;
+    mediaPreview.value = { show: false, file: null, url: null, tipo: null, caption: '' };
+    closeMediaModal();
 }
 
 function cancelMediaPreview() {
@@ -824,7 +792,7 @@ async function transcribirAudio(msg) {
         const res = await fetch(route('audio.transcribe', { message: msg.id }), {
             method: 'POST',
             headers: {
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                'X-XSRF-TOKEN': window.xsrfToken(),
             },
         });
         if (res.ok) {
@@ -850,7 +818,7 @@ const toggleAi = async () => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                'X-XSRF-TOKEN': window.xsrfToken(),
             },
         });
         const data = await response.json();
@@ -1061,11 +1029,11 @@ const mapImageError = reactive({});
 
             <!-- Área de Mensajes -->
             <div ref="chatContainer" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-[#e5ddd5]/40 min-h-0">
-                <template v-for="(msg, index) in messages" :key="msg.id">
+                <template v-for="(msg, index) in chatMessages" :key="msg.client_id || msg.id">
                     
                     <!-- 1. Separador de fecha -->
                     <div
-                        v-if="index === 0 || msg.date !== messages[index - 1].date"
+                        v-if="index === 0 || msg.date !== chatMessages[index - 1].date"
                         class="date-separator flex justify-center my-3"
                         :data-label="msg.date"
                     >
@@ -1224,10 +1192,20 @@ const mapImageError = reactive({});
                                 </a>
                             </div>
 
-                            <!-- Hora del mensaje -->
-                            <span class="text-[10px] opacity-75 block text-right mt-1 font-medium">
+                            <!-- Hora y estado del mensaje -->
+                            <span class="text-[10px] opacity-75 flex items-center justify-end gap-1 mt-1 font-medium">
+                                <span v-if="msg.from === 'agent' && msg.sender" class="mr-auto pr-2 opacity-90">{{ msg.sender }}</span>
                                 {{ msg.time }}
+                                <MessageStatus v-if="msg.from === 'agent'" :status="msg.status" />
                             </span>
+                            <!-- Aviso de fallo -->
+                            <div v-if="msg.from === 'agent' && msg.status === 'failed'"
+                                 class="mt-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 px-2 py-1.5 text-[11px] leading-snug">
+                                <p class="font-semibold">No se envió</p>
+                                <p v-if="msg.error">{{ msg.error }}</p>
+                                <button v-if="msg.can_retry" type="button" @click="sender.retry(msg)"
+                                        class="mt-1 font-bold underline hover:no-underline">Reintentar</button>
+                            </div>
                         </div>
                     </div>
                 </template>
@@ -1254,6 +1232,12 @@ const mapImageError = reactive({});
                         @sending="(val) => isSendingCommand = val"
                     />
                     
+                    <!-- Ventana de 24 h cerrada -->
+                    <div v-if="!windowOpen" class="mb-1.5 flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800">
+                        <span>Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviar una plantilla.</span>
+                        <button type="button" @click="showTemplateModal = true" class="shrink-0 font-bold underline">Enviar plantilla</button>
+                    </div>
+
                     <form @submit.prevent="sendMessage" class="flex items-center gap-1.5">
                         
                         <!-- Adjuntar -->
@@ -1266,7 +1250,6 @@ const mapImageError = reactive({});
                         <textarea
                             v-model="form.message"
                             ref="textareaRef"
-                            :disabled="form.processing"
                             @keydown.enter.exact="handleEnter"
                             @input="autoResize"
                             placeholder="Escribe un mensaje..."
@@ -1293,10 +1276,9 @@ const mapImageError = reactive({});
                         </template>
 
                         <!-- Botón Enviar -->
-                        <button type="submit" :disabled="form.processing || !form.message.trim()"
+                        <button type="submit" :disabled="!form.message.trim()"
                                 class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3.5 py-2 rounded-xl disabled:opacity-50 text-xs font-bold shadow-xs transition-all flex-shrink-0 flex items-center gap-1">
-                            <span v-if="form.processing" class="animate-spin text-[10px]">⏳</span>
-                            <span>{{ form.processing ? 'Enviando...' : 'Enviar' }}</span>
+                            <span>Enviar</span>
                         </button>
                     </form>
                 </div>
@@ -1458,10 +1440,9 @@ const mapImageError = reactive({});
                     </div>
 
                         <div class="flex justify-end gap-2 px-3 pb-3">
-                        <button @click="cancelMediaPreview" :disabled="form.processing" class="px-3.5 py-1.5 text-xs font-bold bg-gray-100 rounded-xl disabled:opacity-50">Cancelar</button>
-                        <button @click="sendMediaWithCaption" :disabled="form.processing" class="px-3.5 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-xl disabled:opacity-50 flex items-center gap-1.5">
-                            <span v-if="form.processing" class="animate-spin text-xs">⏳</span>
-                            <span>{{ form.processing ? 'Enviando...' : 'Enviar' }}</span>
+                        <button @click="cancelMediaPreview" class="px-3.5 py-1.5 text-xs font-bold bg-gray-100 rounded-xl disabled:opacity-50">Cancelar</button>
+                        <button @click="sendMediaWithCaption" class="px-3.5 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-xl disabled:opacity-50 flex items-center gap-1.5">
+                            <span>Enviar</span>
                         </button>
                     </div>
                 </div>

@@ -22,7 +22,7 @@ const submitEvidence = (orderId) => {
     
     fetch(route('delivery.complete', orderId), {
         method: 'POST',
-        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content },
+        headers: { 'X-XSRF-TOKEN': window.xsrfToken() },
         body: data,
     }).then(res => {
         if (res.ok) {
