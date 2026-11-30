@@ -24,13 +24,39 @@ class UserFactory extends Factory
      */
     public function definition(): array
     {
+        $nombre = fake()->firstName();
+        $apellido = fake()->lastName();
+
         return [
-            'name' => fake()->name(),
+            'name' => $nombre.' '.$apellido,
+            'nombre' => $nombre,
+            'apellido' => $apellido,
+            'activo' => true,
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * Asigna un rol por nombre (lo crea si no existe).
+     */
+    public function role(string $nombre): static
+    {
+        return $this->state(fn () => [
+            'rol_id' => \App\Models\Role::firstOrCreate(['nombre' => $nombre])->id,
+        ]);
+    }
+
+    public function admin(): static
+    {
+        return $this->role('Administrador');
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(fn () => ['activo' => false]);
     }
 
     /**

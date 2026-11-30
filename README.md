@@ -1,58 +1,95 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# WhatsApp CRM
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sistema privado de gestión y atención al cliente por WhatsApp Business (Cloud API de Meta):
+bandeja de chats en tiempo real, IA que atiende y registra pedidos, alertas, automatizaciones,
+etiquetas, respuestas rápidas, delivery y chat interno del equipo.
 
-## About Laravel
+**Stack:** Laravel 13 · PHP 8.3 · Inertia + Vue 3 · Tailwind · MySQL 8 · colas en base de datos ·
+broadcasting con protocolo Pusher (Pusher, Soketi o Reverb).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Requisitos
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.3 con `mbstring`, `pdo_mysql`, `gd`, `zip`, `intl`, `bcmath`
+- Composer 2, Node 22
+- MySQL 8 (o sqlite para desarrollo)
+- `ffmpeg` en el servidor (conversión de audio y video para WhatsApp)
+- HTTPS público para recibir el webhook de Meta
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Instalación
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+npm ci && npm run build
+cp .env.example .env
+php artisan key:generate
+# Configura DB_*, WHATSAPP_*, PUSHER_* y ADMIN_EMAIL / ADMIN_PASSWORD en .env
+php artisan migrate --seed
+php artisan storage:link
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+El seeder crea los roles y el primer administrador con `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+Si no defines contraseña, genera una aleatoria y la muestra una sola vez en la consola.
+No existe registro público: los usuarios se crean desde **Herramientas → Usuarios**.
 
-## Contributing
+## Procesos que deben estar corriendo
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+| Proceso | Comando | Para qué |
+|---|---|---|
+| Web | Nginx/Apache + PHP-FPM apuntando a `public/` | Panel y webhooks |
+| Colas | `php artisan queue:work --tries=3` (con Supervisor o systemd) | IA, descarga de multimedia, envíos |
+| Programador | `* * * * * php artisan schedule:run` en cron | Automatizaciones y etiquetas por inactividad |
+| Tiempo real | Pusher, Soketi o Reverb | Mensajes y estados en vivo |
 
-## Code of Conduct
+En desarrollo: `composer dev` levanta servidor, cola, logs y Vite a la vez.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Webhook de WhatsApp
 
-## Security Vulnerabilities
+- URL: `https://TU_DOMINIO/webhook/whatsapp`
+- Verify token: el valor de `WHATSAPP_VERIFY_TOKEN`
+- Cada evento se valida con la firma `X-Hub-Signature-256` usando `WHATSAPP_APP_SECRET`.
+  Sin App Secret configurado el webhook rechaza todo (503).
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Roles y permisos
 
-## License
+Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Administrador**
+tiene acceso total. Las rutas usan `can:<permiso>`, el menú se adapta a los permisos del usuario
+y los canales de tiempo real son privados (`routes/channels.php`).
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Rol | Acceso |
+|---|---|
+| Administrador | Todo, incluidos usuarios y exportación |
+| Supervisor | Chats, pedidos, alertas, reportes, IA, automatizaciones, etiquetas, comandos, productos |
+| Asesor | Chats, pedidos, alertas, archivos |
+| Repartidor | Panel de delivery |
+| Almacén | Productos |
+
+Todos los usuarios tienen acceso a su perfil y al chat interno.
+
+## Seguridad
+
+- Webhook firmado (HMAC-SHA256) y con límite de peticiones.
+- Sin registro público; un usuario desactivado pierde la sesión al instante.
+- Login con límite de intentos; contraseñas robustas en producción.
+- Canales de broadcasting privados con autorización por rol o participante.
+- Cabeceras de seguridad (HSTS, X-Frame-Options, nosniff, CSP en producción).
+- Subidas limitadas a tipos seguros (sin HTML, SVG ni scripts).
+- Registro de auditoría (`audit_logs`) de usuarios, configuración de IA, pagos y exportaciones.
+
+En producción usa `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y HTTPS.
+Recomendado en Nginx: no ejecutar PHP dentro de `public/storage`.
+
+## Pruebas
+
+```bash
+php artisan test
+```
+
+El CI (`.github/workflows/ci.yml`) instala dependencias, compila el frontend, corre las pruebas
+y audita dependencias en cada PR.
+
+## Hoja de ruta
+
+El plan de renovación está dividido en fases: 1) cimientos y seguridad, 2) conexión WhatsApp
+configurable y mensajería fiable, 3) motor de IA propio sin n8n, 4) pagos con Culqi,
+5) alertas instantáneas, 6) editor visual de flujos, 7) rediseño visual, 8) catálogo externo.
+El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.

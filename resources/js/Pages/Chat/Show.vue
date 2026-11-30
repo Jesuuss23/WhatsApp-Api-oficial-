@@ -675,7 +675,7 @@ onMounted(() => {
         }
     });
 
-    echo.channel('conversation.' + props.conversation.id)
+    echo.private('conversation.' + props.conversation.id)
         // En el listener de message.received
         .listen('.message.received', (data) => {
             console.log('Mensaje recibido en tiempo real:', data);
@@ -700,7 +700,7 @@ onMounted(() => {
             }
         })
     // Dentro de onMounted, después de los listeners de mensajes
-    echo.channel('conversations')
+    echo.private('conversations')
         .listen('.conversation.updated', (data) => {
             const conv = data.conversation ?? data;
             // Solo actualizar si es la conversación que estamos viendo

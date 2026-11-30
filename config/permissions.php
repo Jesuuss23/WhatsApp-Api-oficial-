@@ -1,0 +1,44 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| Permisos por rol
+|--------------------------------------------------------------------------
+|
+| Cada permiso indica qué roles (por nombre, tabla `roles`) pueden usarlo.
+| El rol definido en `super_role` tiene acceso total sin necesidad de
+| aparecer en la lista. Las rutas usan el middleware `can:<permiso>` y el
+| menú del panel recibe la lista de permisos del usuario.
+|
+*/
+
+return [
+
+    'super_role' => 'Administrador',
+
+    'abilities' => [
+        // Atención al cliente
+        'chat'                 => ['Supervisor', 'Asesor'],
+        'orders'               => ['Supervisor', 'Asesor'],
+        'alerts'               => ['Supervisor', 'Asesor'],
+        'files'                => ['Supervisor', 'Asesor'],
+
+        // Logística
+        'delivery'             => ['Supervisor', 'Repartidor'],
+
+        // Catálogo
+        'products.manage'      => ['Supervisor', 'Almacén'],
+
+        // Configuración y gestión
+        'reports'              => ['Supervisor'],
+        'ai.manage'            => ['Supervisor'],
+        'automations.manage'   => ['Supervisor'],
+        'tags.manage'          => ['Supervisor'],
+        'quick-replies.manage' => ['Supervisor'],
+
+        // Solo administrador
+        'contacts.export'      => [],
+        'users.manage'         => [],
+    ],
+
+];

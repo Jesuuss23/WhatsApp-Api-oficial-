@@ -26,7 +26,7 @@ class ConversationUpdated implements ShouldBroadcastNow
     public function broadcastOn(): array
     {
         return [
-            new Channel('conversations'),
+            new PrivateChannel('conversations'),
             new PrivateChannel('conversation.' . $this->conversation['id']),
         ];
     }

@@ -16,18 +16,26 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
+            \App\Http\Middleware\EnsureUserIsActive::class,
         ]);
 
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+
+        // Los webhooks externos se autentican con su propia firma, no con CSRF.
         $middleware->validateCsrfTokens(except: [
-            'webhook/test-ad',
-            'webhook/whatsapp'
+            'webhook/*',
         ]);
+
         $middleware->alias([
             'meta.signature' => \App\Http\Middleware\VerifyMetaSignature::class,
         ]);
+
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: $proxies === '*' ? '*' : explode(',', $proxies));
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*'),
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
     })->create();

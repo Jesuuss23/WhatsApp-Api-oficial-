@@ -51,7 +51,7 @@ class MediaController extends Controller
     public function upload(Request $request)
     {
         $request->validate([
-            'file' => 'required|file|max:16384', // 16MB máximo
+            'file' => 'required|file|'.\App\Support\Uploads::MIMES.'|max:16384', // 16MB máximo
         ]);
 
         $file = $request->file('file');

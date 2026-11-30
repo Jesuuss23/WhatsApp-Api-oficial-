@@ -55,7 +55,7 @@ onMounted(() => {
         }
     });
 
-    echo.channel('internal-conversation.' + props.conversation.id)
+    echo.private('internal-conversation.' + props.conversation.id)
         .listen('.message.sent', (data) => {
             props.messages.push(data);
             nextTick(() => {
