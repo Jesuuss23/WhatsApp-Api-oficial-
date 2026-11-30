@@ -66,8 +66,14 @@ const { can, hasAny } = useAbilities();
                                     <DropdownLink v-if="can('ai.manage')" :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
                                         ⚙️ Configuración IA
                                     </DropdownLink>
+                                    <DropdownLink v-if="can('ai.manage')" :href="route('ai-prompt.edit')" :active="route().current('ai-prompt.edit')">
+                                        🧠 Prompt y simulador
+                                    </DropdownLink>
                                     <DropdownLink v-if="can('ai.manage')" :href="route('ia-sections.index')" :active="route().current('ia-sections.index')">
                                         📚 Recursos e Información
+                                    </DropdownLink>
+                                    <DropdownLink v-if="can('ai.manage')" :href="route('ai-turns.index')" :active="route().current('ai-turns.index')">
+                                        📜 Registro de la IA
                                     </DropdownLink>
                                 </template>
                             </Dropdown>
@@ -204,7 +210,9 @@ const { can, hasAny } = useAbilities();
                     <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">🤖 Inteligencia Artificial</div>
                     <div class="space-y-1 pl-2">
                         <ResponsiveNavLink v-if="can('ai.manage')" :href="route('ai-settings.index')" :active="route().current('ai-settings.index')" class="!text-slate-300">Configuración IA</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('ai.manage')" :href="route('ai-prompt.edit')" :active="route().current('ai-prompt.edit')" class="!text-slate-300">Prompt y simulador</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('ai.manage')" :href="route('ia-sections.index')" :active="route().current('ia-sections.index')" class="!text-slate-300">Recursos e Información</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('ai.manage')" :href="route('ai-turns.index')" :active="route().current('ai-turns.index')" class="!text-slate-300">Registro de la IA</ResponsiveNavLink>
                     </div>
                 </div>
 

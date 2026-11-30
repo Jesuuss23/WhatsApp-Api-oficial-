@@ -40,7 +40,7 @@ class MessagePresenter
             'body' => $message->texto_cuerpo,
             'tipo' => $message->tipo,
             'from' => $message->direccion === 'incoming' ? 'contact' : 'agent',
-            'sender' => $message->direccion === 'outgoing' ? ($message->user?->nombre ?? ($message->user_id ? null : 'IA')) : null,
+            'sender' => $message->direccion === 'outgoing' ? self::senderLabel($message) : null,
             'time' => $createdAt->format('H:i'),
             'date' => $createdAt->format('Y-m-d'),
             'date_label' => $createdAt->format('d/m/Y'),
@@ -68,5 +68,18 @@ class MessagePresenter
                 'from' => $message->replyTo->direccion === 'incoming' ? 'contact' : 'agent',
             ] : null,
         ];
+    }
+
+    public static function senderLabel(Message $message): ?string
+    {
+        if ($message->user_id) {
+            return $message->user?->nombre;
+        }
+
+        return match ($message->origin) {
+            'automation' => 'Automatización',
+            'system' => 'Sistema',
+            default => 'IA',
+        };
     }
 }

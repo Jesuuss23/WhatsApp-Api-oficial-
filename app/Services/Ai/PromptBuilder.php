@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Services\Ai;
+
+use App\Models\AiPromptVersion;
+use App\Models\AiSetting;
+use App\Models\IaSection;
+
+/**
+ * Arma el prompt de sistema: identidad + secciones editables (versionadas)
+ * + reglas fijas del sistema que el panel no puede romper.
+ */
+class PromptBuilder
+{
+    public const TONES = [
+        'amigable' => 'amigable y cercano',
+        'formal' => 'profesional y formal',
+        'vendedor' => 'persuasivo y enfocado en cerrar la venta, sin presionar',
+    ];
+
+    public function build(AiSetting $settings, ?AiPromptVersion $version, TurnContext $ctx): string
+    {
+        $sections = $version?->sections ?? AiPromptVersion::defaults();
+        $business = $settings->business_name ?: config('app.name');
+        $tone = self::TONES[$settings->tone] ?? $settings->tone ?? 'amigable';
+
+        $parts = [];
+        $parts[] = "Eres {$settings->bot_name}, {$settings->bot_role} de {$business}. Atiendes clientes por WhatsApp en español de Perú con un tono {$tone}.";
+        $parts[] = 'Fecha y hora actual: '.now('America/Lima')->locale('es')->isoFormat('dddd D [de] MMMM YYYY, HH:mm').' (hora de Lima).';
+
+        $customer = $ctx->contactName ? "El cliente se llama {$ctx->contactName} en WhatsApp" : 'No conoces el nombre del cliente';
+        if ($ctx->contactPhone) {
+            $customer .= " y su número es {$ctx->contactPhone}";
+        }
+        $parts[] = $customer.'.';
+
+        if ($ctx->referral) {
+            $ad = $ctx->referral['headline'] ?? $ctx->referral['body'] ?? $ctx->referral['source_url'] ?? 'un anuncio';
+            $parts[] = "El cliente llegó desde un anuncio de Meta: \"{$ad}\". En el primer saludo menciona ese anuncio.";
+        }
+
+        $sectionNames = IaSection::where('is_active', true)->pluck('name')->implode(', ');
+        if ($sectionNames) {
+            $parts[] = "Secciones del catálogo: {$sectionNames}.";
+        }
+
+        foreach (AiPromptVersion::SECTIONS as $key => $title) {
+            $text = trim((string) ($sections[$key] ?? ''));
+            if ($text !== '') {
+                $parts[] = '## '.$title."\n".$text;
+            }
+        }
+
+        $parts[] = <<<'RULES'
+## Reglas del sistema (obligatorias)
+- Productos, precios, delivery y métodos de pago salen SOLO de las herramientas. Nunca los inventes ni los recuerdes de memoria.
+- No calcules totales por tu cuenta: registra el pedido con `registrar_pedido` y comunica exactamente el subtotal, delivery y total que devuelve.
+- Pide solo los datos que falten; nunca vuelvas a pedir algo que el cliente ya dio en la conversación.
+- Si el cliente elige Yape, Plin o transferencia: registra el pedido, comparte los datos del método y, si tiene QR, usa `enviar_qr_pago` en ese mismo turno. Luego pide la foto o captura del comprobante.
+- Solo usa `registrar_comprobante` cuando el cliente haya enviado una IMAGEN en su último mensaje. Un texto como "ya pagué" no es comprobante.
+- Nunca digas que un pago fue validado o aprobado: eso lo hace un asesor.
+- Si una herramienta devuelve "error", corrige o pregunta al cliente; no ignores el error.
+- Si el cliente pide una persona, reclama o está molesto, usa `derivar_a_asesor` con un resumen útil.
+- No escribas URLs en tus mensajes: para catálogos usa `enviar_catalogo`.
+- Formato WhatsApp: texto plano, *negrita* con un asterisco, sin encabezados ni tablas, sin markdown de enlaces.
+- Responde siempre con un mensaje para el cliente al final, breve y natural.
+RULES;
+
+        return implode("\n\n", $parts);
+    }
+}

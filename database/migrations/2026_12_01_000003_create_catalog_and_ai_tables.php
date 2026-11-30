@@ -57,7 +57,6 @@ return new class extends Migration
             $table->string('bot_name')->default('Asistente');
             $table->string('bot_role')->default('Asesor de Ventas');
             $table->string('tone')->default('amigable');
-            $table->text('system_prompt')->nullable();
             $table->boolean('is_global_active')->default(true);
             $table->boolean('read_audio_enabled')->default(true);
             $table->boolean('read_images_enabled')->default(true);

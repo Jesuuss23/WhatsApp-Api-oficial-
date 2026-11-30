@@ -82,34 +82,16 @@ class DownloadMetaMediaJob implements ShouldQueue
             'tamano_bytes'    => $fileSize,
         ]);
 
-        // ============================================================
-        // 5. NUEVO: TRANSCRIBIR AUTOMÁTICAMENTE SI ES UN AUDIO
-        // ============================================================
-        if ($this->type === 'audio') {
-            try {
-                // Reemplaza esto con la llamada real a tu servicio/clase de transcripción
-                // Ejemplo: $transcribedText = app(\App\Services\TranscriptionService::class)->transcribe($path);
-                
-                $fullPath = Storage::disk('public')->path($path);
-                
-                // Si usas un servicio propio o la API de OpenAI Whisper directa:
-                $responseTranscription = Http::withToken(config('services.openai.api_key'))
-                    ->attach('file', file_get_contents($fullPath), $filename)
-                    ->post('https://api.openai.com/v1/audio/transcriptions', [
-                        'model' => 'whisper-1',
-                        'language' => 'es',
-                    ]);
-
-                if ($responseTranscription->successful()) {
-                    $transcribedText = $responseTranscription->json('text');
-                    
-                    // Actualizamos el cuerpo del mensaje con la transcripción
-                    $message->update([
-                        'texto_cuerpo' => $transcribedText,
-                    ]);
+        // 5. Transcribir notas de voz para que la IA y los asesores las lean.
+        $aiSettings = \App\Models\AiSetting::current();
+        if ($this->type === 'audio' && $aiSettings->read_audio_enabled) {
+            $key = $aiSettings->resolvedTranscriptionKey();
+            if ($key) {
+                $text = (new \App\Services\TranscriptionService($key))
+                    ->transcribe(Storage::disk('public')->path($path));
+                if (filled($text)) {
+                    $message->update(['texto_cuerpo' => $text]);
                 }
-            } catch (\Exception $e) {
-                Log::error("Error transcribiendo audio automáticamente: " . $e->getMessage());
             }
         }
 
@@ -120,7 +102,7 @@ class DownloadMetaMediaJob implements ShouldQueue
         $payload = [
             'id'              => $message->id,
             'conversation_id' => $message->conversation_id,
-            'body'            => $message->texto_cuerpo, // 👈 ¡Aquí viajará el texto traducido del audio!
+            'body'            => $message->texto_cuerpo,
             'tipo'            => $message->tipo,
             'from'            => $message->direccion === 'incoming' ? 'contact' : 'agent',
             'time'            => $message->created_at->format('H:i'),

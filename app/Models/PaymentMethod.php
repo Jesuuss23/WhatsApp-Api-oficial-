@@ -9,5 +9,7 @@ class PaymentMethod extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['type', 'title', 'account_number', 'account_holder', 'qr_image', 'is_active'];
+    protected $fillable = ['type', 'title', 'account_number', 'account_holder', 'instructions', 'qr_image', 'is_active', 'sort_order'];
+
+    protected $casts = ['is_active' => 'boolean', 'sort_order' => 'integer'];
 }

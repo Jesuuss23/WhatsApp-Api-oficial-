@@ -8,7 +8,6 @@ use App\Models\Conversation;
 use App\Models\Message;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
-use App\Jobs\ProcessAiResponseJob;
 use App\Services\WhatsApp\MessageStatusService;
 
 class WebhookService
@@ -234,16 +233,20 @@ class WebhookService
             ]),
         ]);
 
-        // ✅ Disparo encadenado 
+        // Los archivos se descargan siempre; la IA responde (si está a cargo)
+        // tras unos segundos de espera para agrupar mensajes seguidos.
+        $jobs = [];
+        if (in_array($type, ['image', 'audio', 'video', 'document', 'sticker']) && !empty($mediaId)) {
+            $jobs[] = new DownloadMetaMediaJob($savedMessage->id, $mediaId, $type);
+        }
         if ($conversation->estado === 'bot') {
-            if (in_array($type, ['image', 'audio', 'video', 'document']) && !empty($mediaId)) {
-                \Illuminate\Support\Facades\Bus::chain([
-                    new \App\Jobs\DownloadMetaMediaJob($savedMessage->id, $mediaId, $type),
-                    new \App\Jobs\ProcessAiResponseJob($savedMessage),
-                ])->dispatch();
-            } else {
-                \App\Jobs\ProcessAiResponseJob::dispatch($savedMessage);
-            }
+            $jobs[] = (new \App\Jobs\ProcessAiResponseJob($conversation->id, $savedMessage->id))
+                ->delay(now()->addSeconds(\App\Models\AiSetting::current()->debounce_seconds));
+        }
+        if (count($jobs) > 1) {
+            \Illuminate\Support\Facades\Bus::chain($jobs)->dispatch();
+        } elseif ($jobs) {
+            dispatch($jobs[0]);
         }
     }
 }

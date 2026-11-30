@@ -78,6 +78,22 @@ Todos los usuarios tienen acceso a su perfil y al chat interno.
 En producción usa `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y HTTPS.
 Recomendado en Nginx: no ejecutar PHP dentro de `public/storage`.
 
+## Motor de IA
+
+La IA vive dentro del sistema (sin n8n):
+
+- **Configuración de IA → Motor de IA**: proveedor (OpenAI o Anthropic), modelo, llave cifrada,
+  espera para agrupar mensajes seguidos, límite de mensajes de la IA, precios para estimar el costo
+  y mensajes automáticos del sistema.
+- **Prompt y simulador**: instrucciones del negocio por secciones, con historial de versiones y
+  botón para volver a una versión anterior. El simulador prueba conversaciones sin tocar WhatsApp.
+- **Registro de la IA**: cada respuesta con lo que vio, las herramientas que usó, tokens y costo.
+- La IA trabaja con herramientas (buscar productos, delivery, métodos de pago, enviar catálogo o QR,
+  registrar pedido, registrar comprobante, derivar a asesor, crear alerta). Los totales de los pedidos
+  los calcula el sistema con el catálogo y la zona de delivery.
+
+Necesita un worker de colas activo (`php artisan queue:work`).
+
 ## Pruebas
 
 ```bash
