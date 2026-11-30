@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
 import { useForm } from '@inertiajs/vue3';
+import axios from 'axios';
 
 const props = defineProps({
     isOpen: Boolean,
@@ -15,6 +16,20 @@ const props = defineProps({
 const isFullyReadOnly = computed(() => props.readOnly && props.existingOrder?.payment_proof_photo);
 const canEditPayment = computed(() => props.readOnly && !props.existingOrder?.payment_proof_photo);
 const emit = defineEmits(['close']);
+
+// Link de pago en línea (Culqi) para compartir con el cliente.
+const linkState = ref(null);
+const canCreateLink = computed(() => props.existingOrder && ['pendiente_pago', 'pago_revision'].includes(props.existingOrder.status));
+async function copyPaymentLink() {
+    linkState.value = 'Generando…';
+    try {
+        const { data } = await axios.post(route('orders.payment-link', props.existingOrder.id));
+        await navigator.clipboard?.writeText(data.url);
+        linkState.value = `Link copiado (S/ ${Number(data.amount).toFixed(2)})`;
+    } catch (e) {
+        linkState.value = e.response?.data?.message || 'No se pudo generar el link.';
+    }
+}
 
 const isEfectivo = computed(() => {
     const method = props.paymentMethods.find(m => m.id === form.payment_method_id);
@@ -278,6 +293,10 @@ const updatePaymentOrder = () => {
                         class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm"
                     >
                         💳 Actualizar Información de Pago
+                    </button>
+                    <button v-if="canCreateLink" type="button" @click="copyPaymentLink"
+                            class="mt-2 w-full border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold py-2.5 rounded-xl text-sm">
+                        🔗 {{ linkState || 'Copiar link de pago en línea' }}
                     </button>
                 </div>
             </form>

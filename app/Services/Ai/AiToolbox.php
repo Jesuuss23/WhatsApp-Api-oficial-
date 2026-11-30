@@ -72,6 +72,11 @@ class AiToolbox
                 ],
             ],
             [
+                'name' => 'enviar_link_pago',
+                'description' => 'Envía al cliente un link de pago seguro (tarjeta, Yape y otros medios de Culqi) por el total del pedido registrado. Úsala cuando el cliente elija pagar en línea o con tarjeta.',
+                'parameters' => ['type' => 'object', 'properties' => new \stdClass],
+            ],
+            [
                 'name' => 'registrar_pedido',
                 'description' => 'Crea o actualiza el pedido del cliente. El sistema calcula subtotal, delivery y total: usa siempre los montos que devuelve. Llámala cuando tengas productos, cantidades, nombre, dirección, distrito y método de pago.',
                 'parameters' => [
@@ -147,6 +152,7 @@ class AiToolbox
                 'metodos_pago' => $this->paymentMethods(),
                 'enviar_catalogo' => $this->sendCatalog($ctx, (string) ($args['seccion'] ?? ''), $args['formato'] ?? null),
                 'enviar_qr_pago' => $this->sendPaymentQr($ctx, (int) ($args['payment_method_id'] ?? 0)),
+                'enviar_link_pago' => $this->sendPaymentLink($ctx),
                 'registrar_pedido' => $this->registerOrder($ctx, $args),
                 'registrar_comprobante' => $this->registerProof($ctx, $args['notas'] ?? null),
                 'derivar_a_asesor' => $this->handoff($ctx, $args),
@@ -252,7 +258,10 @@ class AiToolbox
                 'instrucciones' => $m->instructions,
                 'tiene_qr' => (bool) $m->qr_image,
                 'contra_entrega' => in_array($m->type, self::CASH_TYPES, true),
-            ], fn ($v) => $v !== null && $v !== ''))->values()];
+                'pago_en_linea' => $m->type === 'culqi' ? 'Se paga con el link que envía enviar_link_pago' : null,
+            ], fn ($v) => $v !== null && $v !== ''))
+            ->filter(fn ($m) => $m['tipo'] !== 'culqi' || \App\Models\CulqiSetting::current()->isReady())
+            ->values()];
     }
 
     // ---------------------------------------------------------------------
@@ -313,6 +322,50 @@ class AiToolbox
         $ctx->queueFile('image', $method->qr_image, null, "QR de {$method->title}");
 
         return ['enviado' => true, 'metodo' => $method->title];
+    }
+
+    private function sendPaymentLink(TurnContext $ctx): array
+    {
+        $settings = \App\Models\CulqiSetting::current();
+        if (! $settings->isReady()) {
+            return ['error' => 'El pago en línea no está disponible. Ofrece otro método de pago.'];
+        }
+
+        $template = \App\Models\AiSetting::current()->systemMessage('payment_link');
+
+        if ($ctx->simulation) {
+            $ctx->queueText('(link de pago de prueba)', 'Link de pago (simulado)');
+            $ctx->event('Link de pago enviado (simulado)');
+
+            return ['enviado' => true, 'siguiente_paso' => 'Avisa que le enviaste el link y que el pedido se confirma al pagar.'];
+        }
+
+        $order = Order::where('conversation_id', $ctx->conversation->id)
+            ->where('status', 'pendiente_pago')
+            ->latest('id')
+            ->first();
+
+        if (! $order) {
+            return ['error' => 'No hay un pedido pendiente de pago. Primero registra el pedido con registrar_pedido.'];
+        }
+
+        $link = app(\App\Services\Payments\PaymentService::class)->linkFor($order);
+
+        $ctx->orderId = $order->id;
+        $ctx->queueText(strtr($template, [
+            '{monto}' => number_format($link->amount, 2),
+            '{horas}' => (string) max(1, (int) round(now()->diffInMinutes($link->expires_at) / 60)),
+            '{link}' => $link->url(),
+            '{pedido}' => (string) $order->id,
+        ]), 'Link de pago');
+        $ctx->event("Link de pago del pedido #{$order->id} por S/ ".number_format($link->amount, 2));
+
+        return [
+            'enviado' => true,
+            'monto' => $link->amount,
+            'vence' => $link->expires_at->timezone('America/Lima')->format('d/m H:i'),
+            'siguiente_paso' => 'Avisa que le enviaste el link y que el pedido se confirma automáticamente al pagar. No escribas la URL tú mismo.',
+        ];
     }
 
     // ---------------------------------------------------------------------
@@ -395,6 +448,15 @@ class AiToolbox
         }
 
         $isCash = in_array($method->type, self::CASH_TYPES, true);
+        $isOnline = $method->type === 'culqi';
+        if ($isOnline && ! \App\Models\CulqiSetting::current()->isReady()) {
+            return ['error' => 'El pago en línea no está disponible ahora. Ofrece otro método de pago.'];
+        }
+        $nextStep = match (true) {
+            $isCash => 'Confirma el pedido y el total al cliente: pagará al recibir. Un asesor lo revisará.',
+            $isOnline => 'Envía el link de pago con enviar_link_pago y avisa que el pedido se confirma solo al pagar.',
+            default => 'Envía los datos de pago y el QR (enviar_qr_pago) y pide la foto del comprobante.',
+        };
         $details = collect($quote['items'])
             ->map(fn ($l) => self::formatQty($l['cantidad'], $l['unidad']).' '.$l['nombre'].' (S/ '.number_format($l['precio_unitario'], 2).' c/u) = S/ '.number_format($l['total_linea'], 2))
             ->implode("\n");
@@ -413,9 +475,7 @@ class AiToolbox
             return $summary + [
                 'pedido_id' => null,
                 'estado' => $isCash ? 'pago_revision' : 'pendiente_pago',
-                'siguiente_paso' => $isCash
-                    ? 'Confirma el pedido y el total al cliente: pagará al recibir.'
-                    : 'Envía los datos de pago y el QR (enviar_qr_pago) y pide la foto del comprobante.',
+                'siguiente_paso' => $nextStep,
             ];
         }
 
@@ -476,9 +536,7 @@ class AiToolbox
         return $summary + [
             'pedido_id' => $order->id,
             'estado' => $order->status,
-            'siguiente_paso' => $isCash
-                ? 'Confirma el pedido y el total al cliente: pagará al recibir. Un asesor lo revisará.'
-                : 'Envía los datos de pago y el QR (enviar_qr_pago) y pide la foto del comprobante.',
+            'siguiente_paso' => $nextStep,
         ];
     }
 
@@ -522,6 +580,8 @@ class AiToolbox
             ]);
 
             $ctx->conversation->update(['estado' => 'humano']);
+
+            app(\App\Services\Payments\PaymentService::class)->registerProof($order, $ctx->latestImagePath);
         });
 
         $ctx->orderId = $order->id;

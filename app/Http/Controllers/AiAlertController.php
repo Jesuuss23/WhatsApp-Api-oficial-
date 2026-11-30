@@ -32,11 +32,8 @@ class AiAlertController extends Controller
      */
     public function approvePayment(AiAlert $alert)
     {
-        if ($alert->order) {
-            $alert->order->update([
-                'status'  => 'aprobado_delivery',
-                'user_id' => auth()->id(), // Atribución al asesor que aprueba
-            ]);
+        if ($alert->order && $alert->order->status !== 'rechazado') {
+            app(\App\Services\Payments\PaymentService::class)->approveManual($alert->order, auth()->user());
         }
 
         $alert->update([
@@ -55,7 +52,7 @@ class AiAlertController extends Controller
     public function rejectPayment(AiAlert $alert)
     {
         if ($alert->order) {
-            $alert->order->update(['status' => 'rechazado']);
+            app(\App\Services\Payments\PaymentService::class)->rejectManual($alert->order, auth()->user());
         }
 
         $alert->update([

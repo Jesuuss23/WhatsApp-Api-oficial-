@@ -17,6 +17,8 @@ class AiSetting extends Model
     public const DEFAULT_SYSTEM_MESSAGES = [
         'handoff' => 'Te comunico con un asesor 🙋 En breve te atenderá una persona de nuestro equipo.',
         'fallback' => 'Disculpa, tuve un inconveniente para responderte. Un asesor te atenderá en breve 🙏',
+        'payment_received' => '¡Pago recibido! ✅ Confirmamos tu pago de S/ {monto} del pedido #{pedido}. Ya estamos preparando tu envío.',
+        'payment_link' => 'Aquí tienes tu link de pago seguro por S/ {monto} (vence en {horas} h): {link}',
     ];
 
     protected $fillable = [

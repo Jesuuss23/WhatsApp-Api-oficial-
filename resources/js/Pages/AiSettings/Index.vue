@@ -41,6 +41,8 @@ const props = defineProps({
 const systemMessageLabels = {
     handoff: 'Al derivar a un asesor',
     fallback: 'Si la IA falla',
+    payment_received: 'Pago confirmado ({monto}, {pedido})',
+    payment_link: 'Envío del link de pago ({monto}, {horas}, {link})',
 };
 
 const engineForm = useForm({
@@ -368,6 +370,7 @@ function togglePaymentActive(method) {
                             <option value="interbank">Interbank</option>
                             <option value="transferencia">Otra transferencia</option>
                             <option value="efectivo">Efectivo / contra entrega</option>
+                            <option value="culqi">Pago en línea (link Culqi)</option>
                         </select>
                     </div>
                     <div>

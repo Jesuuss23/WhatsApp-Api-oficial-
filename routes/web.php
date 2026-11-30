@@ -27,6 +27,10 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\WhatsAppController;
 use App\Http\Controllers\WhatsAppSettingsController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Payments\CulqiSettingsController;
+use App\Http\Controllers\Payments\CulqiWebhookController;
+use App\Http\Controllers\Payments\PayController;
+use App\Http\Controllers\Payments\PaymentController;
 use Inertia\Inertia;
 
 /*
@@ -38,6 +42,19 @@ Route::middleware('throttle:webhooks')->group(function () {
     Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
     Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
         ->middleware('meta.signature');
+    Route::post('/webhook/culqi/{token}', CulqiWebhookController::class)->name('webhooks.culqi');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Página pública de pago (link personal por pedido)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('pagar/{token}')->name('pay.')->middleware('throttle:30,1')->group(function () {
+    Route::get('/', [PayController::class, 'show'])->name('show');
+    Route::post('/preparar', [PayController::class, 'prepare'])->name('prepare');
+    Route::post('/cobrar', [PayController::class, 'charge'])->middleware('throttle:6,1')->name('charge');
+    Route::post('/verificar', [PayController::class, 'check'])->name('check');
 });
 
 /*
@@ -95,6 +112,7 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('can:orders')->group(function () {
         Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
+        Route::post('/orders/{order}/payment-link', [PaymentController::class, 'createLink'])->name('orders.payment-link');
         Route::post('/orders/{order}/assign-delivery', [OrderController::class, 'assignDelivery'])->name('orders.assignDelivery');
         Route::match(['PUT', 'POST'], '/orders/{order}/payment', [OrderController::class, 'updatePayment'])->name('orders.updatePayment');
         Route::get('/api/products/search', [ProductController::class, 'search'])->name('api.products.search');
@@ -228,6 +246,21 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:contacts.export')->group(function () {
         Route::get('/admin/export', [ExportController::class, 'index'])->name('admin.exports.index');
         Route::get('/admin/export/download', [ExportController::class, 'download'])->name('admin.exports.download');
+    });
+
+    Route::middleware('can:payments')->prefix('payments')->name('payments.')->group(function () {
+        Route::get('/', [PaymentController::class, 'index'])->name('index');
+        Route::post('/{payment}/approve', [PaymentController::class, 'approve'])->name('approve');
+        Route::post('/{payment}/reject', [PaymentController::class, 'reject'])->name('reject');
+        Route::post('/reconcile', [PaymentController::class, 'reconcile'])->middleware('throttle:6,1')->name('reconcile');
+        Route::post('/{payment}/refund', [PaymentController::class, 'refund'])->middleware('can:payments.manage')->name('refund');
+    });
+
+    Route::middleware('can:payments.manage')->prefix('settings/culqi')->name('settings.culqi.')->group(function () {
+        Route::get('/', [CulqiSettingsController::class, 'edit'])->name('edit');
+        Route::put('/', [CulqiSettingsController::class, 'update'])->name('update');
+        Route::post('/test', [CulqiSettingsController::class, 'test'])->middleware('throttle:10,1')->name('test');
+        Route::post('/rotate-webhook', [CulqiSettingsController::class, 'rotateWebhook'])->name('rotate-webhook');
     });
 
     Route::middleware('can:whatsapp.manage')->prefix('settings/whatsapp')->name('settings.whatsapp.')->group(function () {

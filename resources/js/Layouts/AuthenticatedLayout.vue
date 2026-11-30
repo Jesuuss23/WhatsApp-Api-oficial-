@@ -104,7 +104,7 @@ const { can, hasAny } = useAbilities();
                             </Dropdown>
 
                             <!-- 📦 Más herramientas -->
-                            <Dropdown v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'reports', 'contacts.export', 'users.manage', 'whatsapp.manage'])" align="left" width="48">
+                            <Dropdown v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'reports', 'contacts.export', 'users.manage', 'whatsapp.manage', 'payments', 'payments.manage'])" align="left" width="48">
                                 <template #trigger>
                                     <button class="inline-flex items-center rounded-xl bg-slate-800/80 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none gap-1 border border-slate-700/50">
                                         <span>📦 Herramientas</span>
@@ -128,6 +128,12 @@ const { can, hasAny } = useAbilities();
                                     </DropdownLink>
                                     <DropdownLink v-if="can('contacts.export')" :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
                                         📊 Exportación de Datos
+                                    </DropdownLink>
+                                    <DropdownLink v-if="can('payments')" :href="route('payments.index')" :active="route().current('payments.*')">
+                                        💰 Pagos
+                                    </DropdownLink>
+                                    <DropdownLink v-if="can('payments.manage')" :href="route('settings.culqi.edit')" :active="route().current('settings.culqi.*')">
+                                        💳 Pasarela Culqi
                                     </DropdownLink>
                                     <DropdownLink v-if="can('whatsapp.manage')" :href="route('settings.whatsapp.edit')" :active="route().current('settings.whatsapp.*')">
                                         📱 Conexión WhatsApp
@@ -226,13 +232,15 @@ const { can, hasAny } = useAbilities();
                     </div>
                 </div>
 
-                <div v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'contacts.export', 'users.manage', 'whatsapp.manage'])" class="pt-2 border-t border-slate-800">
+                <div v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'contacts.export', 'users.manage', 'whatsapp.manage', 'payments', 'payments.manage'])" class="pt-2 border-t border-slate-800">
                     <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">📦 Más herramientas</div>
                     <div class="space-y-1 pl-2">
                         <ResponsiveNavLink v-if="can('products.manage')" :href="route('admin.products.index')" :active="route().current('admin.products.index')" class="!text-slate-300">Productos</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('quick-replies.manage')" :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')" class="!text-slate-300">Comandos Rápidos</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('files')" :href="route('files.index')" :active="route().current('files.index')" class="!text-slate-300">Archivos</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('contacts.export')" :href="route('admin.exports.index')" :active="route().current('admin.exports.index')" class="!text-slate-300">Exportar Datos</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('payments')" :href="route('payments.index')" :active="route().current('payments.*')" class="!text-slate-300">Pagos</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('payments.manage')" :href="route('settings.culqi.edit')" :active="route().current('settings.culqi.*')" class="!text-slate-300">Pasarela Culqi</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('whatsapp.manage')" :href="route('settings.whatsapp.edit')" :active="route().current('settings.whatsapp.*')" class="!text-slate-300">Conexión WhatsApp</ResponsiveNavLink>
                         <ResponsiveNavLink v-if="can('users.manage')" :href="route('admin.users.index')" :active="route().current('admin.users.index')" class="!text-slate-300">Usuarios</ResponsiveNavLink>
                     </div>

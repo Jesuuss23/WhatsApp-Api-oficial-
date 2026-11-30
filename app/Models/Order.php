@@ -13,7 +13,7 @@ class Order extends Model
     'conversation_id', 'contact_id', 'seller_type', 'user_id', 'repartidor_id',
     'client_name', 'phone', 'address', 'district', 'reference', 'order_details',
     'subtotal', 'delivery_cost', 'total', 'payment_method_id', 'payment_proof_photo',
-    'operation_number', 'status', 'context', 'referral_data', 'items', 'delivery_zone_id'
+    'operation_number', 'status', 'context', 'referral_data', 'items', 'delivery_zone_id', 'paid_at'
 ];
 
     protected $casts = [
@@ -23,6 +23,7 @@ class Order extends Model
         'delivery_cost' => 'float',
         'total'         => 'float',
         'delivered_at'  => 'datetime',
+        'paid_at'       => 'datetime',
     ];
 
     public function conversation()
@@ -57,5 +58,20 @@ class Order extends Model
     public function internalConversation()
     {
         return $this->belongsTo(InternalConversation::class, 'internal_conversation_id');
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function paymentLinks()
+    {
+        return $this->hasMany(PaymentLink::class);
+    }
+
+    public function aiAlerts()
+    {
+        return $this->hasMany(AiAlert::class);
     }
 }
