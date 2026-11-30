@@ -21,8 +21,22 @@ class AiSettingController extends Controller
 
     public function updateSettings(Request $request)
     {
+        $validated = $request->validate([
+            'bot_name'            => ['sometimes', 'required', 'string', 'max:100'],
+            'bot_role'            => ['sometimes', 'required', 'string', 'max:150'],
+            'tone'                => ['sometimes', 'required', 'string', 'max:50'],
+            'system_prompt'       => ['sometimes', 'nullable', 'string', 'max:20000'],
+            'is_global_active'    => ['sometimes', 'boolean'],
+            'read_audio_enabled'  => ['sometimes', 'boolean'],
+            'read_images_enabled' => ['sometimes', 'boolean'],
+            'handoff_keywords'    => ['sometimes', 'nullable', 'array', 'max:50'],
+            'handoff_keywords.*'  => ['string', 'max:60'],
+        ]);
+
         $settings = AiSetting::firstOrCreate(['id' => 1]);
-        $settings->update($request->all());
+        $settings->update($validated);
+
+        \App\Support\Audit::log('ai_settings.updated', $settings, \App\Support\Audit::diff($settings));
 
         return back()->with('success', 'Configuración de IA actualizada correctamente.');
     }

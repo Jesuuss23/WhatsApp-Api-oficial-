@@ -88,7 +88,7 @@ function clearFilter() {
 }
 
 onMounted(() => {
-    echo.channel('conversations')
+    echo.private('conversations')
         .listen('.conversation.updated', (data) => {
             const conv = data.conversation ?? data;
             const index = props.conversations.findIndex(c => c.id === conv.id);

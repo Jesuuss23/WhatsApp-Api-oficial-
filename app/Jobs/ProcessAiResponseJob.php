@@ -8,6 +8,7 @@ use App\Models\AiSetting;
 use App\Models\PaymentMethod;
 use App\Models\DeliveryZone;
 use App\Models\IaSection;
+use App\Models\Tag;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;

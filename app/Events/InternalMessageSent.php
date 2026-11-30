@@ -3,7 +3,7 @@
 namespace App\Events;
 
 use App\Models\InternalMessage;
-use Illuminate\Broadcasting\Channel;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -22,7 +22,7 @@ class InternalMessageSent implements ShouldBroadcast
 
     public function broadcastOn(): array
     {
-        return [new Channel('internal-conversation.' . $this->message->internal_conversation_id)];
+        return [new PrivateChannel('internal-conversation.' . $this->message->internal_conversation_id)];
     }
 
     public function broadcastAs(): string

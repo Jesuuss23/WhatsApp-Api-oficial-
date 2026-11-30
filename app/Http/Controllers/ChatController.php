@@ -283,7 +283,7 @@ class ChatController extends Controller
 
         // --- Multimedia desde dispositivo/cámara/grabadora ---
         if ($request->hasFile('file')) {
-            $request->validate(['file' => 'required|file|max:16384']);
+            $request->validate(['file' => 'required|file|'.\App\Support\Uploads::MIMES.'|max:16384']);
 
             $path = $request->file('file')->store('uploads/sending', 'public');
             $fileUrl = asset('storage/' . $path);

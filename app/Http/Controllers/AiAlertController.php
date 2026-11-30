@@ -44,6 +44,8 @@ class AiAlertController extends Controller
             'resolved_by_user_id' => auth()->id(),
         ]);
 
+        \App\Support\Audit::log('payment.approved', $alert->order ?? $alert);
+
         return back()->with('success', 'Pago aprobado y orden enviada a la cola de Delivery.');
     }
 
@@ -60,6 +62,8 @@ class AiAlertController extends Controller
             'is_resolved'          => true,
             'resolved_by_user_id' => auth()->id(),
         ]);
+
+        \App\Support\Audit::log('payment.rejected', $alert->order ?? $alert);
 
         return back()->with('success', 'Comprobante rechazado.');
     }

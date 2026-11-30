@@ -37,7 +37,7 @@ const activeTab = ref('personality');
 
 // Formulario de Identidad y Reglas
 const settingsForm = useForm({
-    bot_name: props.settings?.bot_name || 'DonguBot',
+    bot_name: props.settings?.bot_name || 'Asistente',
     bot_role: props.settings?.bot_role || 'Asesor de Ventas',
     tone: props.settings?.tone || 'amigable',
     system_prompt: props.settings?.system_prompt || '',
@@ -150,7 +150,7 @@ function togglePaymentActive(method) {
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                         <label class="block text-xs font-bold text-gray-700 mb-1">Nombre del Bot</label>
-                        <input v-model="settingsForm.bot_name" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 text-xs bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" placeholder="Ej: Don Guando Bot" />
+                        <input v-model="settingsForm.bot_name" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 text-xs bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" placeholder="Ej: Asistente virtual" />
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-700 mb-1">Rol del Asistente</label>
@@ -218,7 +218,7 @@ function togglePaymentActive(method) {
                     </div>
                     <div>
                         <label class="font-bold text-gray-700 block mb-1">Título Identificador</label>
-                        <input v-model="paymentForm.title" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20" placeholder="Ej: Yape Oficial Donguando" required />
+                        <input v-model="paymentForm.title" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20" placeholder="Ej: Yape oficial" required />
                     </div>
                     <div>
                         <label class="font-bold text-gray-700 block mb-1">Número Celular / Cuenta</label>

@@ -28,6 +28,8 @@ class ExportController extends Controller
             'estado_conversacion'  => $request->query('estado_conversacion'),
         ];
 
+        \App\Support\Audit::log('contacts.exported', null, $filters);
+
         return Excel::download(new ContactsExport($filters), 'contactos.xlsx');
     }
 }

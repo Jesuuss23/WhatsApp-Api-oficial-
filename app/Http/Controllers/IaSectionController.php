@@ -117,7 +117,7 @@ class IaSectionController extends Controller
         $validated = $request->validate([
             'name'                 => 'required|string|max:255',
             'type'                 => 'required|in:pdf,image,link',
-            'path'                 => 'required_unless:type,link|nullable|file|max:16384',
+            'path'                 => 'required_unless:type,link|nullable|file|'.\App\Support\Uploads::MIMES.'|max:16384',
             'link'                 => 'required_if:type,link|nullable|url|max:2048',
             'assign_to_section_id' => 'nullable|exists:ia_sections,id',
             'order'                => 'nullable|integer|min:1|max:3',
@@ -157,7 +157,7 @@ class IaSectionController extends Controller
         $validated = $request->validate([
             'name'                => 'required|string|max:255',
             'type'                => 'required|in:pdf,image,link',
-            'path'                => 'nullable|file|max:16384',
+            'path'                => 'nullable|file|'.\App\Support\Uploads::MIMES.'|max:16384',
             'link'                => 'nullable|url|max:2048',
             'assign_to_section_id'=> 'nullable|exists:ia_sections,id',
             'order'               => 'nullable|integer|min:1|max:3',
