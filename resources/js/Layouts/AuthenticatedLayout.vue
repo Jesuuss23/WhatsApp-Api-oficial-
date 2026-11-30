@@ -6,8 +6,10 @@ import DropdownLink from '@/Components/DropdownLink.vue';
 import NavLink from '@/Components/NavLink.vue';
 import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
 import { Link } from '@inertiajs/vue3';
+import { useAbilities } from '@/composables/useAbilities';
 
 const showingNavigationDropdown = ref(false);
+const { can, hasAny } = useAbilities();
 </script>
 
 <template>
@@ -33,16 +35,24 @@ const showingNavigationDropdown = ref(false);
                                 📊 Dashboard
                             </NavLink>
 
-                            <NavLink :href="route('chat.index')" :active="route().current('chat.index')" class="!text-slate-200 hover:!text-white">
+                            <NavLink v-if="can('chat')" :href="route('chat.index')" :active="route().current('chat.index')" class="!text-slate-200 hover:!text-white">
                                 💬 Chats
                             </NavLink>
 
-                            <NavLink :href="route('automations.index')" :active="route().current('automations.index')" class="!text-slate-200 hover:!text-white">
+                            <NavLink v-if="can('delivery')" :href="route('delivery.index')" :active="route().current('delivery.index')" class="!text-slate-200 hover:!text-white">
+                                🛵 Delivery
+                            </NavLink>
+
+                            <NavLink :href="route('internal-chat.index')" :active="route().current('internal-chat.*')" class="!text-slate-200 hover:!text-white">
+                                👥 Equipo
+                            </NavLink>
+
+                            <NavLink v-if="can('automations.manage')" :href="route('automations.index')" :active="route().current('automations.index')" class="!text-slate-200 hover:!text-white">
                                 ⚡ Automatizaciones
                             </NavLink>
 
                             <!-- 🤖 Inteligencia Artificial -->
-                            <Dropdown align="left" width="48">
+                            <Dropdown v-if="can('ai.manage')" align="left" width="48">
                                 <template #trigger>
                                     <button class="inline-flex items-center rounded-xl bg-slate-800/80 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none gap-1 border border-slate-700/50">
                                         <span>🤖 IA</span>
@@ -52,22 +62,22 @@ const showingNavigationDropdown = ref(false);
                                     </button>
                                 </template>
                                 <template #content>
-                                    <DropdownLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
+                                    <DropdownLink v-if="can('ai.manage')" :href="route('ai-settings.index')" :active="route().current('ai-settings.index')">
                                         ⚙️ Configuración IA
                                     </DropdownLink>
-                                    <DropdownLink :href="route('ia-sections.index')" :active="route().current('ia-sections.index')">
+                                    <DropdownLink v-if="can('ai.manage')" :href="route('ia-sections.index')" :active="route().current('ia-sections.index')">
                                         📚 Recursos e Información
                                     </DropdownLink>
                                 </template>
                             </Dropdown>
 
                             <!-- 🚨 Alertas -->
-                            <NavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')" class="!text-slate-200 hover:!text-white">
+                            <NavLink v-if="can('alerts')" :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')" class="!text-slate-200 hover:!text-white">
                                 🚨 Alertas
                             </NavLink>
 
                             <!-- 🏷️ Etiquetas -->
-                            <Dropdown align="left" width="48">
+                            <Dropdown v-if="can('tags.manage')" align="left" width="48">
                                 <template #trigger>
                                     <button class="inline-flex items-center rounded-xl bg-slate-800/80 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none gap-1 border border-slate-700/50">
                                         <span>🏷️ Etiquetas</span>
@@ -77,17 +87,17 @@ const showingNavigationDropdown = ref(false);
                                     </button>
                                 </template>
                                 <template #content>
-                                    <DropdownLink :href="route('tags.index')" :active="route().current('tags.index')">
+                                    <DropdownLink v-if="can('tags.manage')" :href="route('tags.index')" :active="route().current('tags.index')">
                                         🏷️ Gestionar Etiquetas
                                     </DropdownLink>
-                                    <DropdownLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
+                                    <DropdownLink v-if="can('tags.manage')" :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')">
                                         🎯 Reglas de Asignación
                                     </DropdownLink>
                                 </template>
                             </Dropdown>
 
                             <!-- 📦 Más herramientas -->
-                            <Dropdown align="left" width="48">
+                            <Dropdown v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'reports', 'contacts.export', 'users.manage'])" align="left" width="48">
                                 <template #trigger>
                                     <button class="inline-flex items-center rounded-xl bg-slate-800/80 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all focus:outline-none gap-1 border border-slate-700/50">
                                         <span>📦 Herramientas</span>
@@ -97,19 +107,22 @@ const showingNavigationDropdown = ref(false);
                                     </button>
                                 </template>
                                 <template #content>
-                                    <DropdownLink :href="route('admin.products.index')" :active="route().current('admin.products.index')">
+                                    <DropdownLink v-if="can('products.manage')" :href="route('admin.products.index')" :active="route().current('admin.products.index')">
                                         🛍️ Productos
                                     </DropdownLink>
-                                    <DropdownLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
+                                    <DropdownLink v-if="can('quick-replies.manage')" :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')">
                                         ⚡ Comandos Rápidos
                                     </DropdownLink>
-                                    <DropdownLink :href="route('files.index')" :active="route().current('files.index')">
+                                    <DropdownLink v-if="can('files')" :href="route('files.index')" :active="route().current('files.index')">
                                         📁 Galería de Archivos
                                     </DropdownLink>
-                                    <DropdownLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
+                                    <DropdownLink v-if="can('reports')" :href="route('reports.index')" :active="route().current('reports.index')">
+                                        📈 Reportes
+                                    </DropdownLink>
+                                    <DropdownLink v-if="can('contacts.export')" :href="route('admin.exports.index')" :active="route().current('admin.exports.index')">
                                         📊 Exportación de Datos
                                     </DropdownLink>
-                                    <DropdownLink :href="route('admin.users.index')" :active="route().current('admin.users.index')">
+                                    <DropdownLink v-if="can('users.manage')" :href="route('admin.users.index')" :active="route().current('admin.users.index')">
                                         👥 Usuarios del Sistema
                                     </DropdownLink>
                                 </template>
@@ -176,36 +189,39 @@ const showingNavigationDropdown = ref(false);
             <div :class="{ block: showingNavigationDropdown, hidden: !showingNavigationDropdown }" class="sm:hidden border-b border-slate-800 bg-slate-900 px-4 pt-2 pb-6 space-y-3">
                 <div class="space-y-1">
                     <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')" class="!text-slate-200">📊 Dashboard</ResponsiveNavLink>
-                    <ResponsiveNavLink :href="route('chat.index')" :active="route().current('chat.index')" class="!text-slate-200">💬 Chats</ResponsiveNavLink>
-                    <ResponsiveNavLink :href="route('automations.index')" :active="route().current('automations.index')" class="!text-slate-200">⚡ Automatizaciones</ResponsiveNavLink>
+                    <ResponsiveNavLink v-if="can('chat')" :href="route('chat.index')" :active="route().current('chat.index')" class="!text-slate-200">💬 Chats</ResponsiveNavLink>
+                    <ResponsiveNavLink v-if="can('delivery')" :href="route('delivery.index')" :active="route().current('delivery.index')" class="!text-slate-200">🛵 Delivery</ResponsiveNavLink>
+                    <ResponsiveNavLink :href="route('internal-chat.index')" :active="route().current('internal-chat.*')" class="!text-slate-200">👥 Equipo</ResponsiveNavLink>
+                    <ResponsiveNavLink v-if="can('reports')" :href="route('reports.index')" :active="route().current('reports.index')" class="!text-slate-200">📈 Reportes</ResponsiveNavLink>
+                    <ResponsiveNavLink v-if="can('automations.manage')" :href="route('automations.index')" :active="route().current('automations.index')" class="!text-slate-200">⚡ Automatizaciones</ResponsiveNavLink>
                 </div>
 
-                <div class="pt-2 border-t border-slate-800">
+                <div v-if="can('ai.manage')" class="pt-2 border-t border-slate-800">
                     <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">🤖 Inteligencia Artificial</div>
                     <div class="space-y-1 pl-2">
-                        <ResponsiveNavLink :href="route('ai-settings.index')" :active="route().current('ai-settings.index')" class="!text-slate-300">Configuración IA</ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('ia-sections.index')" :active="route().current('ia-sections.index')" class="!text-slate-300">Recursos e Información</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('ai.manage')" :href="route('ai-settings.index')" :active="route().current('ai-settings.index')" class="!text-slate-300">Configuración IA</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('ai.manage')" :href="route('ia-sections.index')" :active="route().current('ia-sections.index')" class="!text-slate-300">Recursos e Información</ResponsiveNavLink>
                     </div>
                 </div>
 
-                <ResponsiveNavLink :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')" class="!text-slate-200">🚨 Alertas</ResponsiveNavLink>
+                <ResponsiveNavLink v-if="can('alerts')" :href="route('ai-alerts.index')" :active="route().current('ai-alerts.index')" class="!text-slate-200">🚨 Alertas</ResponsiveNavLink>
 
-                <div class="pt-2 border-t border-slate-800">
+                <div v-if="can('tags.manage')" class="pt-2 border-t border-slate-800">
                     <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">🏷️ Etiquetas</div>
                     <div class="space-y-1 pl-2">
-                        <ResponsiveNavLink :href="route('tags.index')" :active="route().current('tags.index')" class="!text-slate-300">Gestionar Etiquetas</ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')" class="!text-slate-300">Reglas Tags</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('tags.manage')" :href="route('tags.index')" :active="route().current('tags.index')" class="!text-slate-300">Gestionar Etiquetas</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('tags.manage')" :href="route('admin.tag-rules.index')" :active="route().current('admin.tag-rules.index')" class="!text-slate-300">Reglas Tags</ResponsiveNavLink>
                     </div>
                 </div>
 
-                <div class="pt-2 border-t border-slate-800">
+                <div v-if="hasAny(['products.manage', 'quick-replies.manage', 'files', 'contacts.export', 'users.manage'])" class="pt-2 border-t border-slate-800">
                     <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">📦 Más herramientas</div>
                     <div class="space-y-1 pl-2">
-                        <ResponsiveNavLink :href="route('admin.products.index')" :active="route().current('admin.products.index')" class="!text-slate-300">Productos</ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')" class="!text-slate-300">Comandos Rápidos</ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('files.index')" :active="route().current('files.index')" class="!text-slate-300">Archivos</ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.exports.index')" :active="route().current('admin.exports.index')" class="!text-slate-300">Exportar Datos</ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.users.index')" :active="route().current('admin.users.index')" class="!text-slate-300">Usuarios</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('products.manage')" :href="route('admin.products.index')" :active="route().current('admin.products.index')" class="!text-slate-300">Productos</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('quick-replies.manage')" :href="route('admin.quick-replies.index')" :active="route().current('admin.quick-replies.index')" class="!text-slate-300">Comandos Rápidos</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('files')" :href="route('files.index')" :active="route().current('files.index')" class="!text-slate-300">Archivos</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('contacts.export')" :href="route('admin.exports.index')" :active="route().current('admin.exports.index')" class="!text-slate-300">Exportar Datos</ResponsiveNavLink>
+                        <ResponsiveNavLink v-if="can('users.manage')" :href="route('admin.users.index')" :active="route().current('admin.users.index')" class="!text-slate-300">Usuarios</ResponsiveNavLink>
                     </div>
                 </div>
 

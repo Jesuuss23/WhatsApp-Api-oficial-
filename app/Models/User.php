@@ -19,6 +19,7 @@ class User extends Authenticatable
         'rol_id',
         'activo',
         'ultima_conexion',
+        'ultima_actividad',
         'esta_en_linea',
     ];
 
@@ -41,6 +42,37 @@ class User extends Authenticatable
     public function rol()
     {
         return $this->belongsTo(Role::class, 'rol_id');
+    }
+
+    public function roleName(): ?string
+    {
+        return $this->rol?->nombre;
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->roleName() !== null && $this->roleName() === config('permissions.super_role');
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    public function hasAnyRole(array $roles): bool
+    {
+        return $this->roleName() !== null && in_array($this->roleName(), $roles, true);
+    }
+
+    /**
+     * Permisos efectivos del usuario (para el menú del panel).
+     *
+     * @return array<int, string>
+     */
+    public function abilities(): array
+    {
+        return collect(array_keys(config('permissions.abilities', [])))
+            ->filter(fn (string $ability) => $this->can($ability))
+            ->values()
+            ->all();
     }
     public function internalConversations()
     {

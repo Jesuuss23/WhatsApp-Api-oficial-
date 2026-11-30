@@ -103,9 +103,14 @@ class InternalChatController extends Controller
 
     public function store(Request $request, InternalConversation $conversation)
     {
+        abort_unless(
+            $conversation->users()->where('users.id', auth()->id())->exists(),
+            403
+        );
+
         $request->validate([
             'message'    => 'nullable|string',
-            'attachment' => 'nullable|file|max:16384',
+            'attachment' => 'nullable|file|'.\App\Support\Uploads::MIMES.'|max:16384',
         ]);
 
         $attachmentPath = null;
@@ -141,7 +146,9 @@ class InternalChatController extends Controller
             ->count();
 
         event(new \App\Events\InternalConversationUpdated([
-            'user_id'       => $otherUserId,
+            'recipient_id'  => $otherUserId,
+            // En la bandeja del destinatario la fila corresponde a quien envía.
+            'user_id'       => $authId,
             'last_message'  => $message->body ?? ($message->attachment_path ? 'Archivo' : 'Sin mensajes'),
             'last_time'     => $message->created_at->diffForHumans(),
             'last_timestamp'=> $message->created_at->timestamp,

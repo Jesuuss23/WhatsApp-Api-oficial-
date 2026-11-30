@@ -81,7 +81,7 @@ class QuickReplyController extends Controller
     public function uploadFile(Request $request)
     {
         $request->validate([
-            'file'        => 'required|file|max:16384',
+            'file'        => 'required|file|'.\App\Support\Uploads::MIMES.'|max:16384',
             'tipo_archivo' => 'required|in:imagen,documento',
         ]);
 

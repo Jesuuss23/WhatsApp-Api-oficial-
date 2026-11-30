@@ -46,7 +46,7 @@ class AutomationController extends Controller
             'steps.*.ia_prompt'          => 'nullable|string',
             'steps.*.ia_window_messages' => 'nullable|integer|min:1|max:50',
             'steps.*.stop_on_response'   => 'boolean',
-            'steps.*.attachment'         => 'nullable|file|max:16384',
+            'steps.*.attachment'         => 'nullable|file|'.\App\Support\Uploads::MIMES.'|max:16384',
         ]);
 
         $automation = Automation::create([
@@ -95,7 +95,7 @@ class AutomationController extends Controller
             'steps.*.ia_prompt'          => 'nullable|string',
             'steps.*.ia_window_messages' => 'nullable|integer|min:1|max:50',
             'steps.*.stop_on_response'   => 'boolean',
-            'steps.*.attachment'         => 'nullable|file|max:16384',
+            'steps.*.attachment'         => 'nullable|file|'.\App\Support\Uploads::MIMES.'|max:16384',
         ]);
 
         $automation->update([

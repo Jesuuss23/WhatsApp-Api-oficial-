@@ -1,6 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { ref, computed, onMounted } from 'vue';
 import echo from '@/echo';
 
@@ -23,7 +23,7 @@ const filteredUsers = computed(() => {
 });
 
 onMounted(() => {
-    echo.channel('internal-conversations')
+    echo.private('internal-inbox.' + usePage().props.auth.user.id)
         .listen('.conversation.updated', (data) => {
             const index = users.value.findIndex(u => u.id === data.user_id);
             if (index !== -1) {

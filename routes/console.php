@@ -1,10 +1,7 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
-Schedule::command('automations:process')->everyMinute();
-Schedule::command('tags:inactive-contacts')->hourly();
+
+// withoutOverlapping evita que dos ejecuciones simultáneas envíen mensajes duplicados.
+Schedule::command('automations:process')->everyMinute()->withoutOverlapping();
+Schedule::command('tags:inactive-contacts')->hourly()->withoutOverlapping();
