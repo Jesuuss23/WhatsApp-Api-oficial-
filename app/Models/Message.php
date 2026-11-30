@@ -12,6 +12,7 @@ class Message extends Model
         'user_id',
         'meta_message_id',
         'direccion',
+        'origin',
         'tipo',
         'estado',
         'texto_cuerpo',

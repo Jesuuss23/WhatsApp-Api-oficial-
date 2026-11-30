@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\QuickReplyController;
 use App\Http\Controllers\Admin\TagRuleController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AiAlertController;
+use App\Http\Controllers\AiPromptController;
 use App\Http\Controllers\AiSettingController;
 use App\Http\Controllers\AudioController;
 use App\Http\Controllers\AutomationController;
@@ -147,6 +148,14 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:ai.manage')->group(function () {
         Route::get('/ai-settings', [AiSettingController::class, 'index'])->name('ai-settings.index');
         Route::post('/ai-settings/update', [AiSettingController::class, 'updateSettings'])->name('ai-settings.update');
+        Route::put('/ai-settings/engine', [AiSettingController::class, 'updateEngine'])->name('ai-settings.engine.update');
+        Route::post('/ai-settings/engine/test', [AiSettingController::class, 'testEngine'])->middleware('throttle:10,1')->name('ai-settings.engine.test');
+
+        Route::get('/ai-prompt', [AiPromptController::class, 'edit'])->name('ai-prompt.edit');
+        Route::post('/ai-prompt/versions', [AiPromptController::class, 'store'])->name('ai-prompt.store');
+        Route::post('/ai-prompt/versions/{version}/activate', [AiPromptController::class, 'activate'])->name('ai-prompt.activate');
+        Route::post('/ai-prompt/simulate', [AiPromptController::class, 'simulate'])->middleware('throttle:30,1')->name('ai-prompt.simulate');
+        Route::get('/ai-turns', [AiPromptController::class, 'turns'])->name('ai-turns.index');
         Route::post('/ai-settings/payment-methods', [AiSettingController::class, 'storePaymentMethod'])->name('ai-settings.payment-methods.store');
         Route::put('/ai-settings/payment-methods/{id}', [AiSettingController::class, 'updatePaymentMethod'])->name('ai-settings.payment-methods.update');
         Route::delete('/ai-settings/payment-methods/{id}', [AiSettingController::class, 'destroyPaymentMethod'])->name('ai-settings.payment-methods.destroy');

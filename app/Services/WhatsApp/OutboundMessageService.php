@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 class OutboundMessageService
 {
     /**
-     * @param  array{type: string, text?: ?string, caption?: ?string, media_path?: ?string, media_url?: ?string, mime_type?: ?string, filename?: ?string, size?: ?int, reply_to_message_id?: ?int}  $data
+     * @param  array{type: string, text?: ?string, caption?: ?string, media_path?: ?string, media_url?: ?string, mime_type?: ?string, filename?: ?string, size?: ?int, reply_to_message_id?: ?int, origin?: string}  $data
      * @return array{0: Message, 1: bool} [mensaje, si se creó ahora]
      */
     public function queue(Conversation $conversation, array $data, ?User $user = null, ?string $clientId = null): array
@@ -45,6 +45,7 @@ class OutboundMessageService
                     'user_id' => $user?->id,
                     'client_id' => $clientId,
                     'direccion' => 'outgoing',
+                    'origin' => $data['origin'] ?? ($user ? 'agent' : 'system'),
                     'tipo' => $type,
                     'estado' => MessageStatus::Pending->value,
                     'texto_cuerpo' => $body,

@@ -13,11 +13,15 @@ class Order extends Model
     'conversation_id', 'contact_id', 'seller_type', 'user_id', 'repartidor_id',
     'client_name', 'phone', 'address', 'district', 'reference', 'order_details',
     'subtotal', 'delivery_cost', 'total', 'payment_method_id', 'payment_proof_photo',
-    'operation_number', 'status', 'context', 'referral_data'
+    'operation_number', 'status', 'context', 'referral_data', 'items', 'delivery_zone_id'
 ];
 
     protected $casts = [
         'referral_data' => 'array',
+        'items'         => 'array',
+        'subtotal'      => 'float',
+        'delivery_cost' => 'float',
+        'total'         => 'float',
         'delivered_at'  => 'datetime',
     ];
 

@@ -45,9 +45,8 @@ return [
     'openai' => [
         'api_key' => env('OPENAI_API_KEY'),
     ],
-    'ai' => [
-        'n8n_webhook_url' => env('AI_N8N_WEBHOOK_URL'),
-        'n8n_automations_webhook_url'=> env('N8N_AUTOMATIONS_WEBHOOK_URL'),
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
     ],
 
 ];

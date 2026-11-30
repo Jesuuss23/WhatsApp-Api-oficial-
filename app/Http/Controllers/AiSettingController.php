@@ -12,9 +12,28 @@ class AiSettingController extends Controller
 {
     public function index()
     {
+        $settings = AiSetting::current();
+
         return Inertia::render('AiSettings/Index', [
-            'settings'       => AiSetting::firstOrCreate(['id' => 1]),
-            'paymentMethods' => PaymentMethod::all(),
+            'settings'       => $settings->only([
+                'business_name', 'bot_name', 'bot_role', 'tone', 'is_global_active', 'read_audio_enabled',
+                'read_images_enabled', 'handoff_keywords', 'provider', 'model', 'temperature', 'max_output_tokens',
+                'history_messages', 'debounce_seconds', 'max_ai_replies', 'price_input_per_million',
+                'price_output_per_million', 'system_messages',
+            ]) + [
+                'has_api_key'               => filled($settings->api_key),
+                'has_transcription_api_key' => filled($settings->transcription_api_key),
+                'env_key_available'         => filled($settings->provider === 'anthropic' ? config('services.anthropic.api_key') : config('services.openai.api_key')),
+            ],
+            'providers'             => AiSetting::DEFAULT_MODELS,
+            'defaultSystemMessages' => AiSetting::DEFAULT_SYSTEM_MESSAGES,
+            'defaultKeywords'       => (new AiSetting)->handoffKeywords(),
+            'stats'                 => [
+                'turns_today' => \App\Models\AiTurn::where('is_simulation', false)->whereDate('created_at', today())->count(),
+                'errors_today' => \App\Models\AiTurn::where('is_simulation', false)->where('status', 'error')->whereDate('created_at', today())->count(),
+                'cost_month'  => round((float) \App\Models\AiTurn::where('created_at', '>=', now()->startOfMonth())->sum('cost'), 4),
+            ],
+            'paymentMethods' => PaymentMethod::orderBy('sort_order')->orderBy('id')->get(),
             'deliveryZones'  => DeliveryZone::all(),
         ]);
     }
@@ -22,10 +41,10 @@ class AiSettingController extends Controller
     public function updateSettings(Request $request)
     {
         $validated = $request->validate([
+            'business_name'       => ['sometimes', 'nullable', 'string', 'max:120'],
             'bot_name'            => ['sometimes', 'required', 'string', 'max:100'],
             'bot_role'            => ['sometimes', 'required', 'string', 'max:150'],
             'tone'                => ['sometimes', 'required', 'string', 'max:50'],
-            'system_prompt'       => ['sometimes', 'nullable', 'string', 'max:20000'],
             'is_global_active'    => ['sometimes', 'boolean'],
             'read_audio_enabled'  => ['sometimes', 'boolean'],
             'read_images_enabled' => ['sometimes', 'boolean'],
@@ -33,7 +52,7 @@ class AiSettingController extends Controller
             'handoff_keywords.*'  => ['string', 'max:60'],
         ]);
 
-        $settings = AiSetting::firstOrCreate(['id' => 1]);
+        $settings = AiSetting::current();
         $settings->update($validated);
 
         \App\Support\Audit::log('ai_settings.updated', $settings, \App\Support\Audit::diff($settings));
@@ -41,15 +60,76 @@ class AiSettingController extends Controller
         return back()->with('success', 'Configuración de IA actualizada correctamente.');
     }
 
+    public function updateEngine(Request $request)
+    {
+        $validated = $request->validate([
+            'provider'                 => ['required', 'in:'.implode(',', AiSetting::PROVIDERS)],
+            'model'                    => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:\-\/]+$/'],
+            'api_key'                  => ['nullable', 'string', 'max:500'],
+            'transcription_api_key'    => ['nullable', 'string', 'max:500'],
+            'clear_api_key'            => ['sometimes', 'boolean'],
+            'temperature'              => ['required', 'numeric', 'min:0', 'max:1.5'],
+            'max_output_tokens'        => ['required', 'integer', 'min:100', 'max:4000'],
+            'history_messages'         => ['required', 'integer', 'min:4', 'max:60'],
+            'debounce_seconds'         => ['required', 'integer', 'min:0', 'max:60'],
+            'max_ai_replies'           => ['nullable', 'integer', 'min:1', 'max:200'],
+            'price_input_per_million'  => ['required', 'numeric', 'min:0', 'max:1000'],
+            'price_output_per_million' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'system_messages'          => ['nullable', 'array'],
+            'system_messages.*'        => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $settings = AiSetting::current();
+
+        // Una llave en blanco conserva la guardada.
+        foreach (['api_key', 'transcription_api_key'] as $secret) {
+            if (blank($validated[$secret] ?? null)) {
+                unset($validated[$secret]);
+            }
+        }
+        if ($request->boolean('clear_api_key')) {
+            $validated['api_key'] = null;
+        }
+        unset($validated['clear_api_key']);
+
+        $validated['system_messages'] = array_intersect_key(
+            $validated['system_messages'] ?? [],
+            AiSetting::DEFAULT_SYSTEM_MESSAGES
+        );
+
+        $settings->update($validated);
+
+        $changes = \App\Support\Audit::diff($settings);
+        unset($changes['api_key'], $changes['transcription_api_key']);
+        \App\Support\Audit::log('ai_settings.engine_updated', $settings, $changes);
+
+        return back()->with('success', 'Motor de IA actualizado.');
+    }
+
+    public function testEngine(\App\Services\Ai\AiEngine $engine)
+    {
+        $settings = AiSetting::current();
+
+        try {
+            $reply = $engine->complete($settings, 'Eres una prueba de conexión.', 'Responde solo con la palabra OK.');
+        } catch (\Throwable $e) {
+            return back()->with('error', 'La IA no respondió: '.mb_substr($e->getMessage(), 0, 300));
+        }
+
+        return back()->with('success', "Conexión correcta con {$settings->provider} ({$settings->resolvedModel()}). Respuesta: ".mb_substr($reply, 0, 60));
+    }
+
     public function storePaymentMethod(Request $request)
     {
         $validated = $request->validate([
-            'type'           => 'required|string',
-            'title'          => 'required|string',
-            'account_number' => 'nullable|string',
-            'account_holder' => 'nullable|string',
+            'type'           => 'required|string|max:30',
+            'title'          => 'required|string|max:100',
+            'account_number' => 'nullable|string|max:100',
+            'account_holder' => 'nullable|string|max:150',
+            'instructions'   => 'nullable|string|max:1000',
+            'sort_order'     => 'sometimes|integer|min:0|max:1000',
             'qr_image'       => 'nullable|image|max:2048',
-            'is_active'      => 'sometimes|boolean',          
+            'is_active'      => 'sometimes|boolean',
         ]);
 
         if ($request->hasFile('qr_image')) {
@@ -83,10 +163,12 @@ class AiSettingController extends Controller
         $method = PaymentMethod::findOrFail($id);
 
         $validated = $request->validate([
-            'type'           => 'sometimes|string',
-            'title'          => 'sometimes|string',
-            'account_number' => 'nullable|string',
-            'account_holder' => 'nullable|string',
+            'type'           => 'sometimes|string|max:30',
+            'title'          => 'sometimes|string|max:100',
+            'account_number' => 'nullable|string|max:100',
+            'account_holder' => 'nullable|string|max:150',
+            'instructions'   => 'nullable|string|max:1000',
+            'sort_order'     => 'sometimes|integer|min:0|max:1000',
             'qr_image'       => 'nullable|image|max:2048',
             'is_active'      => 'sometimes|boolean',
         ]);

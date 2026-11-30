@@ -10,6 +10,7 @@ function openEditPayment(method) {
     paymentForm.title = method.title;
     paymentForm.account_number = method.account_number;
     paymentForm.account_holder = method.account_holder;
+    paymentForm.instructions = method.instructions || '';
     paymentForm.qr_image = null; 
 }
 
@@ -29,21 +30,62 @@ function deletePaymentMethod(id) {
 }
 const props = defineProps({
     settings: Object,
+    providers: Object,
+    defaultSystemMessages: Object,
+    defaultKeywords: Array,
+    stats: Object,
     paymentMethods: Array,
     deliveryZones: Array,
 });
 
-const activeTab = ref('personality');
+const systemMessageLabels = {
+    handoff: 'Al derivar a un asesor',
+    fallback: 'Si la IA falla',
+};
+
+const engineForm = useForm({
+    provider: props.settings?.provider || 'openai',
+    model: props.settings?.model || '',
+    api_key: '',
+    transcription_api_key: '',
+    temperature: props.settings?.temperature ?? 0.4,
+    max_output_tokens: props.settings?.max_output_tokens ?? 800,
+    history_messages: props.settings?.history_messages ?? 20,
+    debounce_seconds: props.settings?.debounce_seconds ?? 8,
+    max_ai_replies: props.settings?.max_ai_replies ?? 15,
+    price_input_per_million: props.settings?.price_input_per_million ?? 0,
+    price_output_per_million: props.settings?.price_output_per_million ?? 0,
+    system_messages: { ...(props.settings?.system_messages || {}) },
+});
+
+const saveEngine = () => {
+    engineForm.put(route('ai-settings.engine.update'), {
+        preserveScroll: true,
+        onSuccess: () => engineForm.reset('api_key', 'transcription_api_key'),
+    });
+};
+
+const testing = ref(false);
+const testEngine = () => {
+    testing.value = true;
+    router.post(route('ai-settings.engine.test'), {}, {
+        preserveScroll: true,
+        onFinish: () => (testing.value = false),
+    });
+};
+
+const activeTab = ref('engine');
 
 // Formulario de Identidad y Reglas
 const settingsForm = useForm({
+    business_name: props.settings?.business_name || '',
     bot_name: props.settings?.bot_name || 'Asistente',
     bot_role: props.settings?.bot_role || 'Asesor de Ventas',
     tone: props.settings?.tone || 'amigable',
-    system_prompt: props.settings?.system_prompt || '',
     is_global_active: props.settings?.is_global_active ?? true,
     read_audio_enabled: props.settings?.read_audio_enabled ?? true,
     read_images_enabled: props.settings?.read_images_enabled ?? true,
+    handoff_keywords_raw: (props.settings?.handoff_keywords || props.defaultKeywords || []).join(', '),
 });
 
 // Formulario de Método de Pago (Yape/Plin/Cuentas)
@@ -52,6 +94,7 @@ const paymentForm = useForm({
     title: '',
     account_number: '',
     account_holder: '',
+    instructions: '',
     qr_image: null,
 });
 
@@ -65,7 +108,12 @@ const zoneForm = useForm({
 });
 
 const saveSettings = () => {
-    settingsForm.post(route('ai-settings.update'));
+    settingsForm
+        .transform(({ handoff_keywords_raw, ...data }) => ({
+            ...data,
+            handoff_keywords: handoff_keywords_raw.split(',').map(k => k.trim()).filter(Boolean),
+        }))
+        .post(route('ai-settings.update'), { preserveScroll: true });
 };
 
 const savePaymentMethod = () => {
@@ -130,9 +178,13 @@ function togglePaymentActive(method) {
             <!-- Pestañas de Navegación (Navegación horizontal fluida) -->
             <div class="bg-white p-1.5 rounded-2xl border border-gray-100 shadow-2xs overflow-x-auto scrollbar-none">
                 <div class="flex space-x-1 min-w-max text-xs font-bold">
-                    <button @click="activeTab = 'personality'" 
+                    <button @click="activeTab = 'engine'"
+                            :class="['px-4 py-2.5 rounded-xl transition-all flex items-center gap-2', activeTab === 'engine' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-50']">
+                        <span>⚡</span> <span>Motor de IA</span>
+                    </button>
+                    <button @click="activeTab = 'personality'"
                             :class="['px-4 py-2.5 rounded-xl transition-all flex items-center gap-2', activeTab === 'personality' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-50']">
-                        <span>🤖</span> <span>Personalidad y Prompt</span>
+                        <span>🤖</span> <span>Identidad y derivación</span>
                     </button>
                     <button @click="activeTab = 'payments'" 
                             :class="['px-4 py-2.5 rounded-xl transition-all flex items-center gap-2', activeTab === 'payments' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-50']">
@@ -145,59 +197,159 @@ function togglePaymentActive(method) {
                 </div>
             </div>
 
-            <!-- TAB 1: Personalidad -->
-            <div v-if="activeTab === 'personality'" class="bg-white p-5 sm:p-6 rounded-2xl border border-gray-100 shadow-2xs space-y-5">
+            <!-- Accesos y consumo -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Link :href="route('ai-prompt.edit')" class="bg-white p-4 rounded-2xl border border-gray-100 shadow-2xs hover:border-blue-300 transition">
+                    <p class="text-xs font-bold text-gray-900">🧠 Prompt y simulador</p>
+                    <p class="text-[11px] text-gray-500 mt-0.5">Edita las instrucciones, revisa versiones y prueba conversaciones sin enviar nada.</p>
+                </Link>
+                <Link :href="route('ai-turns.index')" class="bg-white p-4 rounded-2xl border border-gray-100 shadow-2xs hover:border-blue-300 transition">
+                    <p class="text-xs font-bold text-gray-900">📜 Registro de la IA</p>
+                    <p class="text-[11px] text-gray-500 mt-0.5">Hoy: {{ stats.turns_today }} respuestas<span v-if="stats.errors_today" class="text-red-600 font-bold"> · {{ stats.errors_today }} con error</span></p>
+                </Link>
+                <div class="bg-white p-4 rounded-2xl border border-gray-100 shadow-2xs">
+                    <p class="text-xs font-bold text-gray-900">💵 Costo estimado del mes</p>
+                    <p class="text-lg font-extrabold text-emerald-600 mt-0.5">US$ {{ Number(stats.cost_month).toFixed(4) }}</p>
+                    <p class="text-[10px] text-gray-400">Según los precios por millón de tokens que configures.</p>
+                </div>
+            </div>
+
+            <!-- TAB: Motor de IA -->
+            <form v-if="activeTab === 'engine'" @submit.prevent="saveEngine" class="bg-white p-5 sm:p-6 rounded-2xl border border-gray-100 shadow-2xs space-y-6 text-xs">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Nombre del Bot</label>
-                        <input v-model="settingsForm.bot_name" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 text-xs bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" placeholder="Ej: Asistente virtual" />
+                        <label class="block font-bold text-gray-700 mb-1">Proveedor</label>
+                        <select v-model="engineForm.provider" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs">
+                            <option value="openai">OpenAI</option>
+                            <option value="anthropic">Anthropic (Claude)</option>
+                        </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Rol del Asistente</label>
-                        <input v-model="settingsForm.bot_role" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 text-xs bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" placeholder="Ej: Asesor de Ventas" />
+                        <label class="block font-bold text-gray-700 mb-1">Modelo</label>
+                        <input v-model="engineForm.model" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs font-mono" :placeholder="providers[engineForm.provider]" />
+                        <p class="text-[10px] text-gray-400 mt-1">Vacío = {{ providers[engineForm.provider] }}</p>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Tono de Conversación</label>
-                        <select v-model="settingsForm.tone" class="w-full border border-gray-200 rounded-xl p-2.5 text-xs bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
-                            <option value="amigable">Amigable y Cercano</option>
-                            <option value="formal">Profesional y Formal</option>
-                            <option value="vendedor">Persuasivo / Enfocado a Cierre</option>
+                        <label class="block font-bold text-gray-700 mb-1">Llave secreta (API key)</label>
+                        <input v-model="engineForm.api_key" type="password" autocomplete="new-password" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs font-mono"
+                               :placeholder="settings.has_api_key ? '•••••••• guardada (vacío = no cambiar)' : (settings.env_key_available ? 'Usando la del servidor (.env)' : 'Pega aquí tu llave')" />
+                        <p v-if="!settings.has_api_key && !settings.env_key_available" class="text-[10px] text-red-600 mt-1 font-bold">Sin llave la IA no puede responder.</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Creatividad (0 a 1.5)</label>
+                        <input v-model.number="engineForm.temperature" type="number" step="0.05" min="0" max="1.5" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Espera para agrupar (seg)</label>
+                        <input v-model.number="engineForm.debounce_seconds" type="number" min="0" max="60" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Límite de mensajes de la IA</label>
+                        <input v-model.number="engineForm.max_ai_replies" type="number" min="1" max="200" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" placeholder="Sin límite" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Mensajes de historial</label>
+                        <input v-model.number="engineForm.history_messages" type="number" min="4" max="60" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Largo máximo (tokens)</label>
+                        <input v-model.number="engineForm.max_output_tokens" type="number" min="100" max="4000" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">US$ por millón (entrada)</label>
+                        <input v-model.number="engineForm.price_input_per_million" type="number" step="0.0001" min="0" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">US$ por millón (salida)</label>
+                        <input v-model.number="engineForm.price_output_per_million" type="number" step="0.0001" min="0" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Llave OpenAI para audios</label>
+                        <input v-model="engineForm.transcription_api_key" type="password" autocomplete="new-password" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs font-mono"
+                               :placeholder="settings.has_transcription_api_key ? '•••••••• guardada' : 'Opcional'" />
+                    </div>
+                </div>
+                <p class="text-[11px] text-gray-500 -mt-3">La espera para agrupar junta los mensajes seguidos del cliente ("hola", "quiero", "precio") y responde una sola vez. El límite cuenta solo los mensajes de la IA desde la última intervención de un asesor.</p>
+
+                <div class="space-y-3">
+                    <h3 class="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2">Mensajes automáticos del sistema</h3>
+                    <div v-for="(label, key) in systemMessageLabels" :key="key">
+                        <label class="block font-bold text-gray-700 mb-1">{{ label }}</label>
+                        <textarea v-model="engineForm.system_messages[key]" rows="2" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" :placeholder="defaultSystemMessages[key]"></textarea>
+                    </div>
+                </div>
+
+                <div v-if="Object.keys(engineForm.errors).length" class="bg-red-50 text-red-700 rounded-xl p-3">
+                    <p v-for="(error, field) in engineForm.errors" :key="field">{{ error }}</p>
+                </div>
+
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" @click="testEngine" :disabled="testing" class="border border-gray-200 hover:bg-gray-50 font-bold px-5 py-2.5 rounded-xl disabled:opacity-50">
+                        {{ testing ? 'Probando…' : 'Probar conexión' }}
+                    </button>
+                    <button type="submit" :disabled="engineForm.processing" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl disabled:opacity-50">
+                        Guardar motor
+                    </button>
+                </div>
+            </form>
+
+            <!-- TAB: Identidad y derivación -->
+            <div v-if="activeTab === 'personality'" class="bg-white p-5 sm:p-6 rounded-2xl border border-gray-100 shadow-2xs space-y-5 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Nombre del negocio</label>
+                        <input v-model="settingsForm.business_name" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" placeholder="Ej: Donguando" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Nombre del bot</label>
+                        <input v-model="settingsForm.bot_name" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Rol</label>
+                        <input v-model="settingsForm.bot_role" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Tono</label>
+                        <select v-model="settingsForm.tone" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs">
+                            <option value="amigable">Amigable y cercano</option>
+                            <option value="formal">Profesional y formal</option>
+                            <option value="vendedor">Persuasivo / enfocado a cierre</option>
                         </select>
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-gray-700 mb-1">Prompt Principal del Sistema (Instrucciones de Negocio)</label>
-                    <textarea v-model="settingsForm.system_prompt" rows="7" class="w-full border border-gray-200 rounded-xl p-3 text-xs font-mono bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 leading-relaxed" placeholder="Escribe aquí las reglas principales, precios y FAQs que debe seguir la IA..."></textarea>
+                    <label class="block font-bold text-gray-700 mb-1">Palabras que derivan a un asesor (separadas por coma)</label>
+                    <input v-model="settingsForm.handoff_keywords_raw" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" />
+                    <p class="text-[10px] text-gray-400 mt-1">Se buscan como palabras completas, sin importar mayúsculas ni tildes.</p>
                 </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label class="flex items-center gap-3 p-3 bg-gray-50/60 rounded-xl border border-gray-200/80 cursor-pointer">
+                        <input type="checkbox" v-model="settingsForm.read_audio_enabled" class="rounded text-blue-600 h-4 w-4" />
+                        <div>
+                            <span class="font-bold text-gray-800 block">🎙️ Transcribir notas de voz</span>
+                            <span class="text-[11px] text-gray-500">Necesita una llave de OpenAI (Whisper).</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 bg-gray-50/60 rounded-xl border border-gray-200/80 cursor-pointer">
+                        <input type="checkbox" v-model="settingsForm.read_images_enabled" class="rounded text-blue-600 h-4 w-4" />
+                        <div>
+                            <span class="font-bold text-gray-800 block">📸 Leer imágenes</span>
+                            <span class="text-[11px] text-gray-500">Comprobantes de pago y fotos de productos.</span>
+                        </div>
+                    </label>
+                </div>
+
+                <p class="text-[11px] text-gray-500">Las instrucciones del negocio (cómo vender, políticas, preguntas frecuentes) se editan en <Link :href="route('ai-prompt.edit')" class="text-blue-600 font-bold">Prompt y simulador</Link>.</p>
 
                 <div class="flex justify-end">
-                    <button @click="saveSettings" class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition-all shadow-2xs">
-                        Guardar Cambios
+                    <button @click="saveSettings" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl transition-all">
+                        Guardar cambios
                     </button>
-                </div>
-            </div>
-
-            <!-- TAB 2: Lectura Multimodal (Audios e Imágenes) -->
-            <div v-if="activeTab === 'multimodal'" class="bg-white p-5 sm:p-6 rounded-2xl border border-gray-100 shadow-2xs space-y-4">
-                <h3 class="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2">Capacidades Multimodales de la IA</h3>
-                
-                <div class="space-y-3">
-                    <label class="flex items-center gap-3 p-3 bg-gray-50/60 rounded-xl border border-gray-200/80 cursor-pointer hover:bg-blue-50/30 transition-colors">
-                        <input type="checkbox" v-model="settingsForm.read_audio_enabled" @change="saveSettings" class="rounded text-blue-600 focus:ring-blue-500/20 h-4 w-4" />
-                        <div>
-                            <span class="text-xs font-bold text-gray-800 block">🎙️ Lectura y Transcripción Automática de Audios</span>
-                            <span class="text-[11px] text-gray-500">Permite que el bot escuche y entienda las notas de voz enviadas por los clientes.</span>
-                        </div>
-                    </label>
-
-                    <label class="flex items-center gap-3 p-3 bg-gray-50/60 rounded-xl border border-gray-200/80 cursor-pointer hover:bg-blue-50/30 transition-colors">
-                        <input type="checkbox" v-model="settingsForm.read_images_enabled" @change="saveSettings" class="rounded text-blue-600 focus:ring-blue-500/20 h-4 w-4" />
-                        <div>
-                            <span class="text-xs font-bold text-gray-800 block">📸 Visión Artificial para Lectura de Imágenes</span>
-                            <span class="text-[11px] text-gray-500">Permite analizar comprobantes de pago (Yape/Plin/Bancos) y fotos de productos.</span>
-                        </div>
-                    </label>
                 </div>
             </div>
 
@@ -214,6 +366,8 @@ function togglePaymentActive(method) {
                             <option value="bcp">BCP</option>
                             <option value="bbva">BBVA</option>
                             <option value="interbank">Interbank</option>
+                            <option value="transferencia">Otra transferencia</option>
+                            <option value="efectivo">Efectivo / contra entrega</option>
                         </select>
                     </div>
                     <div>
@@ -233,6 +387,13 @@ function togglePaymentActive(method) {
                             class="w-full border border-gray-200 rounded-xl p-1.5 bg-gray-50/50 text-xs" 
                         />
                     </div> 
+                    <div class="sm:col-span-2 lg:col-span-4">
+                        <label class="font-bold text-gray-700 block mb-1">Titular e instrucciones para la IA (opcional)</label>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <input v-model="paymentForm.account_holder" type="text" class="w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" placeholder="Titular de la cuenta" />
+                            <input v-model="paymentForm.instructions" type="text" class="sm:col-span-2 w-full border border-gray-200 rounded-xl p-2.5 bg-gray-50/50 text-xs" placeholder="Ej: Indicar el nombre del cliente en el mensaje del Yape" />
+                        </div>
+                    </div>
                     <div class="sm:col-span-2 lg:col-span-4 flex justify-end mt-2">
                         <button type="submit" class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition-all shadow-2xs">
                             {{ editingPaymentId ? 'Actualizar Método' : '➕ Agregar Método de Pago' }}

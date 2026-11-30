@@ -10,9 +10,9 @@ class TranscriptionService
     protected string $apiKey;
     protected string $baseUrl;
 
-    public function __construct()
+    public function __construct(?string $apiKey = null)
     {
-        $this->apiKey  = config('services.openai.api_key');
+        $this->apiKey  = (string) ($apiKey ?? \App\Models\AiSetting::current()->resolvedTranscriptionKey());
         $this->baseUrl = 'https://api.openai.com/v1/audio/transcriptions';
     }
 

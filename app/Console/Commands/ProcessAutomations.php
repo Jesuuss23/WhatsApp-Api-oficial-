@@ -8,7 +8,6 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\WhatsAppService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
 class ProcessAutomations extends Command
@@ -141,199 +140,124 @@ protected function processAutomation(Automation $automation, WhatsAppService $wh
 
 protected function sendStep($automation, $conversation, $step, $whatsapp, $contact): bool
     {
-        $textoEnviado = '';
-        $tipoMensaje = 'text';
-        $attachmentUrl = null;
-        $mime = null;
+        $messenger = app(\App\Services\Ai\BotMessenger::class);
 
-        // 1. Obtener el último mensaje del CLIENTE (incoming)
         $lastCustomerMessage = $conversation->messages()
             ->where('direccion', 'incoming')
             ->latest()
             ->first();
 
-        $hoursSinceLastCustomerMessage = $lastCustomerMessage 
-            ? $lastCustomerMessage->created_at->diffInHours(now()) 
-            : 999;
+        $isWindowClosed = ! $lastCustomerMessage || $lastCustomerMessage->created_at->lt(now()->subDay());
 
-        $isWindowClosed = $hoursSinceLastCustomerMessage >= 24;
-
-        // 💡 REGLA 1: Si la ventana está CERRADA (>= 24h) y hay Template, enviar ÚNICAMENTE el Template
-        if ($isWindowClosed && !empty($step->template_name)) {
-            
-            $templateData = $whatsapp->getTemplateByNameAndLanguage($step->template_name, $step->language ?: 'es');
-            $realText = $step->message_text ?: "Plantilla: {$step->template_name}";
-
-            if ($templateData && isset($templateData['components'])) {
-                $bodyComponent = collect($templateData['components'])->firstWhere('type', 'BODY');
-                if ($bodyComponent && isset($bodyComponent['text'])) {
-                    $realText = $bodyComponent['text'];
-                }
+        // Ventana de 24 h cerrada: solo se puede enviar una plantilla aprobada.
+        if ($isWindowClosed) {
+            if (empty($step->template_name)) {
+                return false;
             }
 
-            // Enviar plantilla estática por Meta API
-            $whatsapp->sendTemplate(
-                $contact->whatsapp_id,
-                $step->template_name,
-                $step->language ?: 'es'
+            return $this->sendTemplate($conversation, $step, $whatsapp, $messenger);
+        }
+
+        $sent = false;
+
+        if ($step->use_ia_for_message) {
+            $text = $this->generateMessageWithIA($conversation, $step, $contact);
+            if (filled($text)) {
+                $messenger->text($conversation, $text, 'automation');
+                $sent = true;
+            }
+        } elseif (! empty($step->message_text)) {
+            $messenger->text($conversation, $step->message_text, 'automation');
+            $sent = true;
+        } elseif (! empty($step->template_name)) {
+            $sent = $this->sendTemplate($conversation, $step, $whatsapp, $messenger);
+        }
+
+        if ($step->attachment_path && Storage::disk('public')->exists($step->attachment_path)) {
+            $mime = Storage::disk('public')->mimeType($step->attachment_path) ?: '';
+            $messenger->file(
+                $conversation,
+                str_starts_with($mime, 'image/') ? 'image' : 'document',
+                $step->attachment_path,
+                basename($step->attachment_path),
+                null,
+                'automation'
             );
-            
-            $textoEnviado = $realText;
-
-        // 💡 REGLA 2: Si la ventana está ABIERTA (< 24h), procesar Mensaje Libre / IA + Adjunto opcional
-        } else {
-
-            // Opción A: Usar IA
-            if ($step->use_ia_for_message) {
-                $messages = $conversation->messages()
-                    ->latest()
-                    ->take($step->ia_window_messages ?? 10)
-                    ->get()
-                    ->reverse()
-                    ->pluck('texto_cuerpo')
-                    ->implode("\n");
-
-                $contactName = $contact->nombre_personalizado ?? $contact->nombre_whatsapp ?? 'Cliente';
-                $textoEnviado = $this->generateMessageWithIA($messages, $step, $contactName);
-                
-                if ($textoEnviado) {
-                    $whatsapp->sendText($contact->whatsapp_id, $textoEnviado);
-                }
-
-            // Opción B: Texto Personalizado
-            } elseif (!empty($step->message_text)) {
-                $whatsapp->sendText($contact->whatsapp_id, $step->message_text);
-                $textoEnviado = $step->message_text;
-
-            // Opción C: Fallback si no hay texto pero sí template
-            } elseif (!empty($step->template_name)) {
-                $whatsapp->sendTemplate(
-                    $contact->whatsapp_id,
-                    $step->template_name,
-                    $step->language ?: 'es'
-                );
-                $textoEnviado = "Plantilla: {$step->template_name}";
-            }
-
-            // ⚠️ EL ADJUNTO SOLO SE ENVÍA SI NO SE FORZÓ UNA PLANTILLA DE 24H
-            if ($step->attachment_path && Storage::disk('public')->exists($step->attachment_path)) {
-                $attachmentUrl = asset('storage/' . $step->attachment_path);
-                $mime = Storage::disk('public')->mimeType($step->attachment_path);
-                if (str_contains($mime, 'image')) {
-                    $whatsapp->sendImage($contact->whatsapp_id, $attachmentUrl);
-                    $tipoMensaje = 'image';
-                } else {
-                    $whatsapp->sendDocument($contact->whatsapp_id, $attachmentUrl, basename($step->attachment_path));
-                    $tipoMensaje = 'document';
-                }
-            }
+            $sent = true;
         }
 
-        // Guardar mensaje en BD y emitir por WebSockets al Dashboard
-        if ($textoEnviado || $attachmentUrl) {
-            $message = Message::create([
-                'conversation_id' => $conversation->id,
-                'contact_id'      => $contact->id,
-                'user_id'         => null,
-                'direccion'       => 'outgoing',
-                'tipo'            => $tipoMensaje,
-                'estado'          => 'sent',
-                'texto_cuerpo'    => $textoEnviado ?: 'Archivo adjunto',
-            ]);
-
-            if ($attachmentUrl && $step->attachment_path) {
-                \App\Models\MessageAttachment::create([
-                    'message_id'      => $message->id,
-                    'ruta_archivo'    => $step->attachment_path,
-                    'mime_type'       => $mime ?? 'application/octet-stream',
-                    'tamano_bytes'    => Storage::disk('public')->size($step->attachment_path),
-                    'nombre_original' => basename($step->attachment_path),
-                ]);
-            }
-
-            $attachmentData = null;
-            if ($attachmentUrl && $step->attachment_path) {
-                $attachmentData = [
-                    'url'       => asset('storage/' . $step->attachment_path),
-                    'mime_type' => $mime ?? 'application/octet-stream',
-                    'ruta'      => $step->attachment_path,
-                    'filename'  => basename($step->attachment_path),
-                ];
-            }
-
-            $messageData = [
-                'id'               => $message->id,
-                'conversation_id'  => $message->conversation_id,
-                'texto_cuerpo'     => $message->texto_cuerpo,
-                'tipo'             => $message->tipo,
-                'direccion'        => $message->direccion,
-                'created_at'       => $message->created_at,
-                'attachment'       => $attachmentData,
-                'location'         => null,
-                'reply_to'         => null,
-                'urls'             => [],
-            ];
-
-            \App\Events\MessageSent::dispatch($messageData);
-
-            \App\Events\ConversationUpdated::dispatch([
-                'id'                         => $conversation->id,
-                'contact_name'               => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-                'whatsapp_id'                => $contact->whatsapp_id,
-                'estado'                     => $conversation->estado,
-                'asignado_a'                 => $conversation->user ? $conversation->user->nombre : null,
-                'ultimo_agente'              => 'Sistema',
-                'ultimo_mensaje_agente_hace' => 'ahora',
-                'last_message'               => 'Sistema: ' . ($textoEnviado ?? 'Archivo'),
-                'last_time'                  => now()->diffForHumans(),
-                'unread_count'               => $contact->contador_sin_leer,
-                'ultimo_lector_id'           => null,
-                'tags'                       => $contact->tags->map(fn($t) => [
-                    'id'        => $t->id,
-                    'nombre'    => $t->nombre,
-                    'color_hex' => $t->color_hex,
-                ]),
-            ]);
-
-            return true;
-        }
-
-        return false;
+        return $sent;
     }
 
-    protected function generateMessageWithIA($messagesText, $step, $contactName = 'Cliente')
+    protected function sendTemplate($conversation, $step, WhatsAppService $whatsapp, \App\Services\Ai\BotMessenger $messenger): bool
     {
+        $language = $step->language ?: 'es';
+        $text = $step->message_text ?: "Plantilla: {$step->template_name}";
+
         try {
-            $aiSettings = \App\Models\AiSetting::first();
-            $systemPrompt = $aiSettings->system_prompt ?? 'Eres un asistente de ventas amable y servicial.';
-            $userCustomPrompt = $step->ia_prompt ?: ($step->message_text ?: 'Genera un mensaje personalizado para retomar la conversación.');
-
-            if ($step->message_text) {
-                $userCustomPrompt .= "\n\nMensaje base sugerido: " . $step->message_text;
+            $template = $whatsapp->getTemplateByNameAndLanguage($step->template_name, $language);
+            $body = collect($template['components'] ?? [])->firstWhere('type', 'BODY');
+            if (! empty($body['text'])) {
+                $text = $body['text'];
             }
 
-            $payload = [
-                'messages'         => $messagesText,
-                'contact_name'     => $contactName,
-                'automation_name'  => $step->automation->name ?? 'Automatización',
-                'user_prompt'      => $userCustomPrompt,
-                'system_prompt'    => $systemPrompt,
-            ];
+            $result = $whatsapp->sendTemplate($conversation->contact->whatsapp_id, $step->template_name, $language);
+        } catch (\Throwable $e) {
+            \Log::warning("Automatización {$step->automation_id}: no se pudo enviar la plantilla {$step->template_name}: {$e->getMessage()}");
 
-            $webhookUrl = config('services.ai.n8n_automations_webhook_url');
-            $response = Http::timeout(30)->post($webhookUrl, $payload);
-
-            if ($response->successful()) {
-                $data = $response->json();
-                if (isset($data[0]) && is_array($data[0])) {
-                    $data = $data[0];
-                }
-                return $data['reply_text'] ?? $step->message_text;
-            }
-        } catch (\Exception $e) {
-            \Log::error('Error en IA de automatización: ' . $e->getMessage());
+            return false;
         }
 
-        return $step->message_text;
+        $message = Message::create([
+            'conversation_id' => $conversation->id,
+            'contact_id' => $conversation->contact_id,
+            'meta_message_id' => $result['messages'][0]['id'] ?? null,
+            'direccion' => 'outgoing',
+            'origin' => 'automation',
+            'tipo' => 'template',
+            'estado' => 'sent',
+            'sent_at' => now(),
+            'texto_cuerpo' => $text,
+        ]);
+
+        \App\Events\MessageSent::dispatch(\App\Support\MessagePresenter::toArray($message));
+        $messenger->broadcastConversation($conversation, $message);
+
+        return true;
+    }
+
+    protected function generateMessageWithIA($conversation, $step, $contact): ?string
+    {
+        $settings = \App\Models\AiSetting::current();
+        $history = $conversation->messages()
+            ->latest('id')
+            ->take($step->ia_window_messages ?: 10)
+            ->get()
+            ->reverse()
+            ->map(fn ($m) => ($m->direccion === 'incoming' ? 'Cliente: ' : 'Nosotros: ').\App\Services\Ai\ConversationTranscript::describe($m))
+            ->implode("\n");
+
+        $name = $contact->nombre_personalizado ?? $contact->nombre_whatsapp ?? 'Cliente';
+        $instruction = $step->ia_prompt ?: 'Escribe un mensaje breve y amable para retomar la conversación.';
+        if ($step->message_text) {
+            $instruction .= "\n\nMensaje base sugerido: ".$step->message_text;
+        }
+
+        $business = $settings->business_name ?: config('app.name');
+        $system = "Eres {$settings->bot_name}, {$settings->bot_role} de {$business}. Escribes un único mensaje de WhatsApp en español de Perú, "
+            .'corto (1 a 3 líneas), natural y sin inventar precios ni promociones. Responde solo con el texto del mensaje.';
+
+        try {
+            return app(\App\Services\Ai\AiEngine::class)->complete(
+                $settings,
+                $system,
+                "Cliente: {$name}\nAutomatización: {$step->automation->name}\n\nÚltimos mensajes:\n{$history}\n\nInstrucción: {$instruction}",
+                $conversation->id,
+            ) ?: $step->message_text;
+        } catch (\Throwable $e) {
+            \Log::error('Error en IA de automatización: '.$e->getMessage());
+
+            return $step->message_text;
+        }
     }
 }
