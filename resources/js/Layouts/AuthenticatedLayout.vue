@@ -49,8 +49,8 @@ const { can, hasAny } = useAbilities();
                                 👥 Equipo
                             </NavLink>
 
-                            <NavLink v-if="can('automations.manage')" :href="route('automations.index')" :active="route().current('automations.index')" class="!text-slate-200 hover:!text-white">
-                                ⚡ Automatizaciones
+                            <NavLink v-if="can('automations.manage')" :href="route('flows.index')" :active="route().current('flows.*')" class="!text-slate-200 hover:!text-white">
+                                ⚡ Flujos
                             </NavLink>
 
                             <!-- 🤖 Inteligencia Artificial -->
@@ -216,7 +216,7 @@ const { can, hasAny } = useAbilities();
                     <ResponsiveNavLink v-if="can('delivery')" :href="route('delivery.index')" :active="route().current('delivery.index')" class="!text-slate-200">🛵 Delivery</ResponsiveNavLink>
                     <ResponsiveNavLink :href="route('internal-chat.index')" :active="route().current('internal-chat.*')" class="!text-slate-200">👥 Equipo</ResponsiveNavLink>
                     <ResponsiveNavLink v-if="can('reports')" :href="route('reports.index')" :active="route().current('reports.index')" class="!text-slate-200">📈 Reportes</ResponsiveNavLink>
-                    <ResponsiveNavLink v-if="can('automations.manage')" :href="route('automations.index')" :active="route().current('automations.index')" class="!text-slate-200">⚡ Automatizaciones</ResponsiveNavLink>
+                    <ResponsiveNavLink v-if="can('automations.manage')" :href="route('flows.index')" :active="route().current('flows.*')" class="!text-slate-200">⚡ Flujos</ResponsiveNavLink>
                 </div>
 
                 <div v-if="can('ai.manage')" class="pt-2 border-t border-slate-800">

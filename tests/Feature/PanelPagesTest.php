@@ -17,7 +17,7 @@ class PanelPagesTest extends TestCase
     {
         return [
             ['/dashboard'], ['/chat'], ['/ai-alerts'], ['/files'], ['/delivery'],
-            ['/admin/products'], ['/ai-settings'], ['/ia-sections'], ['/automations'],
+            ['/admin/products'], ['/ai-settings'], ['/ia-sections'], ['/flows'], ['/flows/runs'],
             ['/tags'], ['/admin/tag-rules'], ['/admin/quick-replies'], ['/admin/export'],
             ['/admin/users'], ['/internal-chat'], ['/profile'], ['/notifications'], ['/settings/alerts'],
         ];

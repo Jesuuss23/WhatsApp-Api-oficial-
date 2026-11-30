@@ -4,6 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * Automatización por pasos del sistema anterior. Solo se conserva para migrarla
+ * a un flujo visual (flows:import-automations).
+ */
 class Automation extends Model
 {
     protected $fillable = [
@@ -21,9 +25,11 @@ class Automation extends Model
         'last_run_at' => 'datetime',
     ];
 
-    /**
-     * Relación con los pasos secuenciales de la automatización
-     */
+        public function flow()
+    {
+        return $this->hasOne(Flow::class, 'migrated_from_automation_id');
+    }
+
     public function steps()
     {
         return $this->hasMany(AutomationStep::class)->orderBy('step_order');

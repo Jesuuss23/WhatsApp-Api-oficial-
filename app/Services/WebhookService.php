@@ -65,11 +65,13 @@ class WebhookService
             ->where('estado', '!=', 'cerrada')
             ->first();
 
+        $newConversation = false;
         if (!$conversation) {
             $conversation = Conversation::create([
                 'contact_id' => $contact->id,
                 'estado'     => 'bot',
             ]);
+            $newConversation = true;
         }
 
         // Respuesta a mensaje citado
@@ -160,9 +162,11 @@ class WebhookService
             case 'interactive':
                 $interactive = $message['interactive'] ?? [];
                 if (isset($interactive['button_reply']['title'])) {
-                    $messageData['texto_cuerpo'] = '[Botón] ' . $interactive['button_reply']['title'];
+                    $messageData['texto_cuerpo'] = $interactive['button_reply']['title'];
+                    $messageData['interactive_reply_id'] = mb_substr((string) ($interactive['button_reply']['id'] ?? ''), 0, 100);
                 } elseif (isset($interactive['list_reply']['title'])) {
-                    $messageData['texto_cuerpo'] = '[Lista] ' . $interactive['list_reply']['title'];
+                    $messageData['texto_cuerpo'] = $interactive['list_reply']['title'];
+                    $messageData['interactive_reply_id'] = mb_substr((string) ($interactive['list_reply']['id'] ?? ''), 0, 100);
                 } else {
                     $messageData['texto_cuerpo'] = '[Mensaje interactivo]';
                 }
@@ -233,13 +237,17 @@ class WebhookService
             ]),
         ]);
 
+        // Flujos visuales: reanudan esperas o arrancan por palabra clave, anuncio, etc.
+        // Si un flujo se hace cargo del mensaje, la IA no lo responde.
+        $handledByFlow = app(\App\Services\Flows\FlowTriggers::class)->incomingMessage($savedMessage, $newConversation);
+
         // Los archivos se descargan siempre; la IA responde (si está a cargo)
         // tras unos segundos de espera para agrupar mensajes seguidos.
         $jobs = [];
         if (in_array($type, ['image', 'audio', 'video', 'document', 'sticker']) && !empty($mediaId)) {
             $jobs[] = new DownloadMetaMediaJob($savedMessage->id, $mediaId, $type);
         }
-        if ($conversation->estado === 'bot') {
+        if ($conversation->estado === 'bot' && ! $handledByFlow) {
             $jobs[] = (new \App\Jobs\ProcessAiResponseJob($conversation->id, $savedMessage->id))
                 ->delay(now()->addSeconds(\App\Models\AiSetting::current()->debounce_seconds));
         }

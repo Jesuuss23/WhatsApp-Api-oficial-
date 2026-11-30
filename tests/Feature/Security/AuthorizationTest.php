@@ -37,7 +37,7 @@ class AuthorizationTest extends TestCase
         $this->actingAs($asesor)->post('/admin/users', [])->assertForbidden();
         $this->actingAs($asesor)->get('/admin/export/download')->assertForbidden();
         $this->actingAs($asesor)->post('/ai-settings/update', ['bot_name' => 'X'])->assertForbidden();
-        $this->actingAs($asesor)->get('/automations')->assertForbidden();
+        $this->actingAs($asesor)->get('/flows')->assertForbidden();
     }
 
     public function test_repartidor_cannot_open_customer_chats(): void
