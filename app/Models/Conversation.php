@@ -14,9 +14,39 @@ class Conversation extends Model
         'cerrada_at',
         'ultimo_lector_id',
         'cart_reminded_at',
+        'assigned_at',
+        'assigned_by',
+        'queued_at',
+        'queue_alerted_at',
     ];
 
-    protected $casts = ['cart_reminded_at' => 'datetime'];
+    protected $casts = [
+        'cart_reminded_at' => 'datetime',
+        'assigned_at' => 'datetime',
+        'queued_at' => 'datetime',
+        'queue_alerted_at' => 'datetime',
+    ];
+
+    /** Estados en los que el chat lo atiende una persona. */
+    public const HUMAN_STATES = ['humano', 'pendiente'];
+
+    protected static function booted(): void
+    {
+        // Pasa a una persona y nadie lo tiene: el reparto automático elige asesor
+        // (después de guardar todo, para no asignar algo que se deshace).
+        static::saved(function (Conversation $c) {
+            if (! ($c->wasRecentlyCreated || $c->wasChanged('estado'))) {
+                return;
+            }
+            if (in_array($c->estado, self::HUMAN_STATES, true)) {
+                if ($c->user_id === null) {
+                    \Illuminate\Support\Facades\DB::afterCommit(fn () => app(\App\Services\Chat\ChatRouter::class)->route($c));
+                }
+            } else {
+                static::whereKey($c->id)->whereNotNull('queued_at')->update(['queued_at' => null, 'queue_alerted_at' => null]);
+            }
+        });
+    }
 
     public function contact()
     {

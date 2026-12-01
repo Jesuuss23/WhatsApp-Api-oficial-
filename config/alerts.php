@@ -118,6 +118,18 @@ return [
             'roles' => ['Supervisor', 'Asesor'],
             'channels' => ['panel', 'push'],
         ],
+        'chat_assigned' => [
+            'label' => 'Te asignaron un chat',
+            'severity' => 'media',
+            'roles' => [],
+            'channels' => ['panel', 'push'],
+        ],
+        'chat_waiting' => [
+            'label' => 'Chats esperando sin asesor de turno',
+            'severity' => 'alta',
+            'roles' => ['Supervisor'],
+            'channels' => ['panel', 'push'],
+        ],
         'cash_difference' => [
             'label' => 'Caja de un repartidor con diferencia',
             'severity' => 'alta',

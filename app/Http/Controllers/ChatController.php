@@ -135,7 +135,11 @@ class ChatController extends Controller
     {
         $data = $request->validate(['user_id' => ['nullable', 'integer', 'exists:users,id']]);
         $conversation = Conversation::findOrFail($id);
-        $conversation->update(['user_id' => $data['user_id'] ?? null]);
+        $userId = $data['user_id'] ?? null;
+        $conversation->update(['user_id' => $userId]);
+        $conversation->forceFill($userId
+            ? ['assigned_at' => now(), 'assigned_by' => 'manual', 'queued_at' => null, 'queue_alerted_at' => null]
+            : ['assigned_at' => null, 'assigned_by' => null])->saveQuietly();
         ConversationPresenter::broadcast($conversation);
 
         return response()->json(['asignado_id' => $conversation->user_id, 'asignado_a' => $conversation->user?->nombre]);
@@ -151,6 +155,7 @@ class ChatController extends Controller
                 ->filter(fn ($u) => in_array('chat', $u->abilities(), true))
                 ->map(fn ($u) => ['id' => $u->id, 'name' => trim($u->nombre.' '.$u->apellido) ?: $u->name])
                 ->values(),
+            'routing' => fn () => app(ChatRoutingController::class)->status($request->user()),
             'filters' => [
                 'tag_id' => $request->integer('tag_id') ?: null,
                 'search' => (string) $request->query('search', ''),
