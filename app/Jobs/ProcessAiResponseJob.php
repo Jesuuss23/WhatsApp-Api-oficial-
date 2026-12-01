@@ -57,6 +57,15 @@ class ProcessAiResponseJob implements ShouldQueue
             return;
         }
 
+        // Espera a que el cliente deje de escribir: al menos «debounce» segundos desde su último mensaje.
+        // (Con cola «sync» no hay cómo esperar: se responde al momento.)
+        $quietFor = $this->secondsUntilQuiet($settings);
+        if ($quietFor > 0 && ! $this->isSyncQueue()) {
+            $this->release($quietFor);
+
+            return;
+        }
+
         $lock = Cache::lock("ai-conversation-{$conversation->id}", $this->timeout);
         if (! $lock->get()) {
             $this->release(5);
@@ -123,6 +132,12 @@ class ProcessAiResponseJob implements ShouldQueue
                 return;
             }
 
+            // Mientras la IA pensaba el cliente siguió escribiendo: si esta respuesta no hizo nada más
+            // (pedido, derivación, archivos), se descarta y el trabajo del último mensaje responde todo junto.
+            if ($this->hasNewerIncoming() && ! $ctx->handedOff && $ctx->orderId === null && $ctx->events === [] && $ctx->outbound === []) {
+                return;
+            }
+
             if (filled($turn->reply)) {
                 $messenger->text($conversation, $turn->reply, 'ai');
             }
@@ -139,6 +154,22 @@ class ProcessAiResponseJob implements ShouldQueue
         } finally {
             $lock->release();
         }
+    }
+
+    /** Segundos que faltan para que pasen «debounce» segundos desde el último mensaje del cliente. */
+    private function secondsUntilQuiet(AiSetting $settings): int
+    {
+        $last = Message::where('conversation_id', $this->conversationId)->where('direccion', 'incoming')->max('created_at');
+        if (! $last || $settings->debounce_seconds <= 0) {
+            return 0;
+        }
+
+        return max(0, (int) ceil(now()->diffInSeconds(\Illuminate\Support\Carbon::parse($last)->addSeconds($settings->debounce_seconds), false)));
+    }
+
+    private function isSyncQueue(): bool
+    {
+        return config('queue.connections.'.config('queue.default').'.driver') === 'sync' || $this->job === null;
     }
 
     private function hasNewerIncoming(): bool

@@ -83,6 +83,10 @@ Aparte de la API oficial se pueden vincular números personales escaneando un QR
 - Los archivos se envían en base64 leyendo el archivo que ya existe (no se copia), así que el servidor Evolution no necesita descargarlos del panel.
 - «Sincronizar chats» trae los grupos del número y sus chats recientes (estos últimos solo si el servidor Evolution guarda mensajes). Los estados de entrega (enviado, entregado, leído) llegan por el mismo webhook.
 
+### Archivos: sin duplicados y por origen
+
+Los archivos se guardan por su contenido: el mismo archivo subido o recibido varias veces queda una sola vez en disco. Los nuevos de la API oficial van en `storage/app/public/official/` y los de WhatsApp personal en `evolution/` (los archivos antiguos se quedan donde estaban). Reenviar un mensaje, por la API oficial o por un número personal, usa el archivo que ya existe y no hace una copia; la galería muestra cada archivo una sola vez. Convertir un audio o video para WhatsApp ya no borra el original.
+
 ## Roles y permisos
 
 Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Administrador**
@@ -125,6 +129,10 @@ La IA vive dentro del sistema (sin n8n):
 - **Prompt y simulador**: instrucciones del negocio por secciones, con historial de versiones y
   botón para volver a una versión anterior. El simulador prueba conversaciones sin tocar WhatsApp.
 - **Registro de la IA**: cada respuesta con lo que vio, las herramientas que usó, tokens y costo.
+- **Mensajes en ráfaga**: si el cliente manda varios mensajes seguidos, la IA espera a que pasen
+  8 segundos (ajustable) sin mensajes nuevos y responde todos juntos en una sola respuesta. Si el
+  cliente vuelve a escribir mientras la IA piensa, esa respuesta se descarta y se responde todo junto
+  (salvo que ya haya registrado un pedido, derivado o enviado archivos). Necesita el worker de colas.
 - La IA trabaja con herramientas (buscar productos, delivery, métodos de pago, enviar catálogo o QR,
   registrar pedido, registrar comprobante, derivar a asesor, crear alerta). Los totales de los pedidos
   los calcula el sistema con el catálogo y la zona de delivery.

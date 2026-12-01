@@ -92,76 +92,26 @@ class FileManagerController extends Controller
             'contact_ids.*' => 'integer|exists:contacts,id',
         ]);
 
-        $attachment = \App\Models\MessageAttachment::with('message')->findOrFail($request->attachment_id);
-        $message = $attachment->message;
-        $fileUrl = asset('storage/' . $attachment->ruta_archivo);
+        $attachment = \App\Models\MessageAttachment::with('message.attachments')->findOrFail($request->attachment_id);
+        $data = $attachment->message ? \App\Http\Controllers\ChatController::forwardPayload($attachment->message) : null;
+        if (! $data || empty($data['media_path'])) {
+            return response()->json(['message' => 'Este archivo no se puede enviar.'], 422);
+        }
+        // Siempre el archivo elegido (un mensaje podría tener más de uno), sin copiarlo.
+        $data = ['media_path' => $attachment->ruta_archivo, 'mime_type' => $attachment->mime_type, 'filename' => $attachment->nombre_original ?: basename($attachment->ruta_archivo)] + $data;
+        $outbound = app(\App\Services\WhatsApp\OutboundMessageService::class);
 
-        $contacts = \App\Models\Contact::whereIn('id', $request->contact_ids)->get();
-
-        foreach ($contacts as $contact) {
+        foreach (\App\Models\Contact::whereIn('id', $request->contact_ids)->get() as $contact) {
             if (! $contact->isWhatsApp()) {
                 continue; // los archivos se envían solo por WhatsApp
             }
-            $targetConversation = \App\Models\Conversation::where('contact_id', $contact->id)
-                ->where('estado', '!=', 'cerrada')
-                ->first();
-            if (!$targetConversation) {
-                $targetConversation = \App\Models\Conversation::create([
-                    'contact_id' => $contact->id,
-                    'estado'     => 'bot',
-                ]);
-            }
+            $targetConversation = \App\Models\Conversation::where('contact_id', $contact->id)->where('estado', '!=', 'cerrada')->first()
+                ?? \App\Models\Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
 
-            $whatsappService = \App\Services\WhatsAppService::forConversation($targetConversation);
-            try {
-                switch ($message->tipo) {
-                    case 'image':
-                    case 'sticker':
-                        $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $message->texto_cuerpo);
-                        break;
-                    case 'video':
-                        $result = $whatsappService->sendVideo($contact->whatsapp_id, $fileUrl, $message->texto_cuerpo);
-                        break;
-                    case 'audio':
-                        $result = $whatsappService->sendAudio($contact->whatsapp_id, $fileUrl);
-                        break;
-                    case 'document':
-                        $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl, $attachment->nombre_original);
-                        break;
-                    default:
-                        continue 2;
-                }
-
-                $metaMessageId = $result['messages'][0]['id'] ?? null;
-
-                $newMessage = \App\Models\Message::create([
-                    'conversation_id' => $targetConversation->id,
-                    'contact_id'      => $contact->id,
-                    'user_id'         => auth()->id(),
-                    'meta_message_id' => $metaMessageId,
-                    'whatsapp_account_id' => $whatsappService->config()->account?->id,
-                    'direccion'       => 'outgoing',
-                    'tipo'            => $message->tipo,
-                    'estado'          => 'sent',
-                    'texto_cuerpo'    => $message->texto_cuerpo,
-                ]);
-
-                \App\Models\MessageAttachment::create([
-                    'message_id'      => $newMessage->id,
-                    'meta_media_id'   => $attachment->meta_media_id,
-                    'ruta_archivo'    => $attachment->ruta_archivo,
-                    'nombre_original' => $attachment->nombre_original,
-                    'mime_type'       => $attachment->mime_type,
-                    'tamano_bytes'    => $attachment->tamano_bytes,
-                ]);
-
-                $newMessage->load('attachments');
-                \App\Events\MessageSent::dispatch($newMessage->toArray());
-
-                $targetConversation->touch();
-                \App\Support\ConversationPresenter::broadcast($targetConversation, $newMessage);
-            } catch (\Exception $e) {
-                \Log::error('Error enviando archivo a chat', ['contact_id' => $contact->id, 'error' => $e->getMessage()]);
+            [$message, $created] = $outbound->queue($targetConversation, $data, $request->user());
+            if ($created) {
+                \App\Events\MessageSent::dispatch(\App\Support\MessagePresenter::toArray($message));
+                \App\Support\ConversationPresenter::broadcast($targetConversation, $message);
             }
         }
 

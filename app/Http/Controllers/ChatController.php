@@ -326,7 +326,8 @@ class ChatController extends Controller
         if ($request->hasFile('file')) {
             $file = $request->file('file');
             $data += [
-                'media_path' => $file->store('uploads/sending', 'public'),
+                // Por contenido: subir dos veces el mismo archivo no lo duplica en disco.
+                'media_path' => \App\Support\MediaStore::putUpload($file, \App\Support\MediaStore::OFFICIAL, 'sending'),
                 'mime_type'  => $file->getMimeType(),
                 'filename'   => $file->getClientOriginalName(),
                 'size'       => $file->getSize(),
@@ -409,119 +410,67 @@ class ChatController extends Controller
         ConversationPresenter::broadcast($conversation, $message);
     }
 
-    public function forward(Request $request, $id)
+    public function forward(Request $request, $id, OutboundMessageService $outbound)
     {
         $originalConversation = Conversation::findOrFail($id);
         $originalMessage = $originalConversation->messages()->with('attachments')->findOrFail($request->message_id);
 
         $request->validate([
-            'target_contact_ids'   => 'required|array|min:1',
+            'target_contact_ids'   => 'required|array|min:1|max:20',
             'target_contact_ids.*' => 'exists:contacts,id',
         ]);
 
-        $contacts = Contact::whereIn('id', $request->target_contact_ids)->get();
+        $data = self::forwardPayload($originalMessage);
+        if (! $data) {
+            return response()->json(['message' => 'Este mensaje no se puede reenviar.'], 422);
+        }
 
-        foreach ($contacts as $contact) {
+        $sent = 0;
+        foreach (Contact::whereIn('id', $request->target_contact_ids)->get() as $contact) {
             if (! $contact->isWhatsApp()) {
                 continue; // reenviar solo por WhatsApp: en Messenger/Instagram la ventana suele estar cerrada
             }
-            $targetConversation = Conversation::where('contact_id', $contact->id)
-                ->where('estado', '!=', 'cerrada')
-                ->first();
+            $targetConversation = Conversation::where('contact_id', $contact->id)->where('estado', '!=', 'cerrada')->first()
+                ?? Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
 
-            if (!$targetConversation) {
-                $targetConversation = Conversation::create([
-                    'contact_id' => $contact->id,
-                    'estado'     => 'bot',
-                ]);
-            }
-
-            $whatsappService = WhatsAppService::forConversation($targetConversation);
-            $attachment = $originalMessage->attachments->first();
-            $fileUrl = $attachment ? asset('storage/' . $attachment->ruta_archivo) : null;
-            $result = null;
-
-            try {
-                switch ($originalMessage->tipo) {
-                    case 'text':
-                        $result = $whatsappService->sendText($contact->whatsapp_id, $originalMessage->texto_cuerpo);
-                        break;
-                    case 'image':
-                    case 'sticker':
-                        if ($fileUrl) {
-                            $result = $whatsappService->sendImage($contact->whatsapp_id, $fileUrl, $originalMessage->texto_cuerpo);
-                        }
-                        break;
-                    case 'audio':
-                        if ($fileUrl) {
-                            $result = $whatsappService->sendAudio($contact->whatsapp_id, $fileUrl);
-                        }
-                        break;
-                    case 'video':
-                        if ($fileUrl) {
-                            $result = $whatsappService->sendVideo($contact->whatsapp_id, $fileUrl, $originalMessage->texto_cuerpo);
-                        }
-                        break;
-                    case 'document':
-                        if ($fileUrl) {
-                            $result = $whatsappService->sendDocument($contact->whatsapp_id, $fileUrl, $attachment->ruta_archivo);
-                        }
-                        break;
-                }
-
-                $metaMessageId = $result['messages'][0]['id'] ?? null;
-
-                $newMessage = Message::create([
-                    'conversation_id' => $targetConversation->id,
-                    'contact_id'      => $contact->id,
-                    'user_id'         => auth()->id(),
-                    'meta_message_id' => $metaMessageId,
-                    'whatsapp_account_id' => $whatsappService->config()->account?->id,
-                    'direccion'       => 'outgoing',
-                    'tipo'            => $originalMessage->tipo,
-                    'estado'          => 'sent',
-                    'texto_cuerpo'    => $originalMessage->texto_cuerpo,
-                ]);
-
-            if ($attachment) {
-                \App\Models\MessageAttachment::create([
-                    'message_id'    => $newMessage->id,
-                    'meta_media_id' => $attachment->meta_media_id,
-                    'ruta_archivo'  => $attachment->ruta_archivo,
-                    'mime_type'     => $attachment->mime_type,
-                    'tamano_bytes'  => $attachment->tamano_bytes,
-                ]);
-            }
-
-                $newMessage->load('attachments', 'location');
-                $messageData = [
-                    'id'               => $newMessage->id,
-                    'conversation_id'  => $newMessage->conversation_id,
-                    'texto_cuerpo'     => $newMessage->texto_cuerpo,
-                    'tipo'             => $newMessage->tipo,
-                    'direccion'        => $newMessage->direccion,
-                    'created_at'       => $newMessage->created_at,
-                    'attachment'       => $newMessage->attachments->first() ? [
-                        'url'       => asset('storage/' . $newMessage->attachments->first()->ruta_archivo),
-                        'mime_type' => $newMessage->attachments->first()->mime_type,
-                        'ruta'      => $newMessage->attachments->first()->ruta_archivo,
-                    ] : null,
-                    'location'         => $newMessage->location ? $newMessage->location->toArray() : null,
-                ];
-                \App\Events\MessageSent::dispatch($messageData);
-
-                $targetConversation->touch();
-                $lastMsg = $targetConversation->messages()->latest()->first();
+            // Pasa por la cola normal (reintentos, estados) y reutiliza el archivo original: no se copia.
+            [$message, $created] = $outbound->queue($targetConversation, $data, $request->user());
+            if ($created) {
+                \App\Events\MessageSent::dispatch(MessagePresenter::toArray($message));
                 ConversationPresenter::broadcast($targetConversation);
-            } catch (\Exception $e) {
-                \Log::error('Error reenviando mensaje', [
-                    'contact_id' => $contact->id,
-                    'error'      => $e->getMessage()
-                ]);
+                $sent++;
             }
         }
 
-        return response()->json(['success' => true]);
+        return response()->json(['success' => true, 'sent' => $sent]);
+    }
+
+    /**
+     * Lo que se reenvía de un mensaje: su texto o su archivo, con la ruta del
+     * archivo que ya existe (nunca una copia).
+     *
+     * @return array{type: string, text?: ?string, caption?: ?string, media_path?: string, mime_type?: ?string, filename?: ?string}|null
+     */
+    public static function forwardPayload(Message $message): ?array
+    {
+        $attachment = $message->attachments->first();
+        $type = $message->tipo === 'sticker' ? 'image' : $message->tipo;
+
+        if ($attachment?->ruta_archivo && in_array($type, ['image', 'video', 'audio', 'document'], true)) {
+            return [
+                'type' => $type,
+                'caption' => $type === 'audio' ? null : $message->texto_cuerpo,
+                'media_path' => $attachment->ruta_archivo,
+                'mime_type' => $attachment->mime_type,
+                'filename' => $attachment->nombre_original ?: basename($attachment->ruta_archivo),
+                'size' => $attachment->tamano_bytes,
+            ];
+        }
+        if (filled($message->texto_cuerpo) && ! in_array($type, ['image', 'video', 'audio', 'document'], true)) {
+            return ['type' => 'text', 'text' => $message->texto_cuerpo];
+        }
+
+        return null;
     }
     public function sendQuickReply(Request $request, $conversationId, OutboundMessageService $outbound)
     {
