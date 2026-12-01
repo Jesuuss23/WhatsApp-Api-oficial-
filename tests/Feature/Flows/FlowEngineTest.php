@@ -402,6 +402,19 @@ class FlowEngineTest extends TestCase
         $this->assertNotNull($flow->fresh()->last_scheduled_at);
     }
 
+    public function test_scheduled_slot_is_compared_in_the_timezone_dates_are_stored_in(): void
+    {
+        $tag = Tag::create(['nombre' => 'Clientes', 'color_hex' => '#000']);
+        $this->travelTo(now('America/Lima')->setTime(10, 5));
+        $flow = $this->flow(['event' => 'scheduled', 'mode' => 'daily', 'time' => '10:00', 'tag_ids' => [$tag->id]], ['a' => ['send_template', ['name' => 'promo']]], ['trigger>a']);
+
+        $slot = app(FlowTriggers::class)->dueSlot($flow);
+        $flow->forceFill(['last_scheduled_at' => now()->subMinutes(4)])->saveQuietly(); // ya corrió a las 10:01
+
+        // La guarda en SQL que evita correr dos veces el mismo horario.
+        $this->assertSame(0, \App\Models\Flow::whereKey($flow->id)->where('last_scheduled_at', '<', $slot)->count());
+    }
+
     // ------------------------------------------------------------------
     // Nodos
     // ------------------------------------------------------------------

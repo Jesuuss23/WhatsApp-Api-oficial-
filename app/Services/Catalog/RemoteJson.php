@@ -37,7 +37,7 @@ class RemoteJson
         }
 
         try {
-            $response = $request->get($url);
+            $response = $request->withOptions(OutboundUrl::pin($url))->get($url);
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             $host = parse_url($url, PHP_URL_HOST) ?: 'el servidor';
             $why = str_contains(strtolower($e->getMessage()), 'timed out') ? 'tardó demasiado en responder' : 'no responde o rechazó la conexión';

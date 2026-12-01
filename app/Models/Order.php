@@ -17,7 +17,7 @@ class Order extends Model
     'delivery_evidence_photo', 'delivered_at', 'notified', 'survey_due_at', 'survey_sent_at', 'rating', 'rated_at',
     'external_ref', 'fulfillment_status', 'fulfillment_note', 'fulfillment_at', 'stock_committed_at',
     'delivery_lat', 'delivery_lng', 'location_source', 'route_position', 'cash_collected', 'delivery_note',
-    'offline_ref', 'delivery_synced_at', 'cash_settlement_id',
+    'offline_ref', 'delivery_synced_at', 'cash_settlement_id', 'internal_conversation_id',
 ];
 
     protected $casts = [

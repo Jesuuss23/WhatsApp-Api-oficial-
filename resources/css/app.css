@@ -163,6 +163,26 @@
     .ui-prose {
         @apply text-sm leading-relaxed text-fg-muted;
     }
+
+    /* Documentos en Markdown dentro del panel (contratos de integración). */
+    .ui-doc {
+        @apply text-sm leading-relaxed text-fg-muted;
+    }
+    .ui-doc h1 { @apply mb-3 text-xl font-semibold text-fg; }
+    .ui-doc h2 { @apply mb-2 mt-8 border-t border-line pt-6 text-lg font-semibold text-fg; }
+    .ui-doc h3 { @apply mb-2 mt-6 text-base font-semibold text-fg; }
+    .ui-doc p, .ui-doc ul, .ui-doc ol, .ui-doc table, .ui-doc pre { @apply mb-3; }
+    .ui-doc ul { @apply list-disc space-y-1 pl-5; }
+    .ui-doc ol { @apply list-decimal space-y-1 pl-5; }
+    .ui-doc strong { @apply font-semibold text-fg; }
+    .ui-doc a { @apply font-medium text-primary underline-offset-2 hover:underline; }
+    .ui-doc hr { @apply hidden; }
+    .ui-doc code { @apply rounded bg-subtle px-1 py-0.5 font-mono text-xs text-fg; }
+    .ui-doc pre { @apply overflow-x-auto rounded-lg border border-line bg-subtle p-3 text-xs leading-snug; }
+    .ui-doc pre code { @apply bg-transparent p-0; }
+    .ui-doc table { @apply block w-full overflow-x-auto text-left text-xs; }
+    .ui-doc th { @apply border-b border-line bg-subtle px-3 py-2 font-semibold text-fg; }
+    .ui-doc td { @apply border-b border-line px-3 py-2 align-top; }
 }
 
 @layer utilities {

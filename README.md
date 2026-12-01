@@ -171,7 +171,7 @@ En la misma pantalla, las **fuentes de información** son URLs que la IA consult
 pregunta (horarios, estado de un pedido en el otro sistema, preguntas frecuentes), con caché por
 fuente, recorte de tamaño y límites por turno y por conversación.
 
-El contrato que debe implementar el otro sistema está en [`docs/contrato-catalogo.md`](docs/contrato-catalogo.md).
+El contrato que debe implementar el otro sistema está en [`docs/contrato-catalogo.md`](docs/contrato-catalogo.md). En el panel, **Catálogo externo → Formato de datos (JSON)** lo muestra con ejemplos reales y permite descargarlo.
 Si el otro sistema está en la red interna, activa `CATALOG_ALLOW_PRIVATE_HOSTS=true` (por defecto se
 bloquean direcciones privadas para evitar SSRF).
 
@@ -190,7 +190,7 @@ En **Configuración → Sistema de pedidos** se conecta la URL de tu otro sistem
   en `/webhook/orders`. Se ve en la ficha del cliente y en la lista de pedidos; «preparando» y
   «despachado» pueden avisar al cliente desde Avisos automáticos, y «cancelado» alerta al equipo.
 
-El contrato está en [`docs/contrato-pedidos.md`](docs/contrato-pedidos.md).
+El contrato está en [`docs/contrato-pedidos.md`](docs/contrato-pedidos.md). En el panel, **Sistema de pedidos → Formato de datos (JSON)** muestra el JSON exacto que enviamos (generado por el mismo código que hace los envíos) y el que aceptamos.
 
 ## Flujos visuales
 

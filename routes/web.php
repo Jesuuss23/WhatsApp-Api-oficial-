@@ -330,6 +330,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/health', [AlertSettingsController::class, 'runHealth'])->middleware('throttle:6,1')->name('health');
     });
 
+    Route::middleware('can:catalog.manage')->group(function () {
+        Route::get('/settings/integrations/{doc}', [\App\Http\Controllers\Integrations\IntegrationDocsController::class, 'show'])
+            ->whereIn('doc', ['pedidos', 'catalogo'])->name('integrations.docs');
+        Route::get('/settings/integrations/{doc}/download', [\App\Http\Controllers\Integrations\IntegrationDocsController::class, 'download'])
+            ->whereIn('doc', ['pedidos', 'catalogo'])->name('integrations.docs.download');
+    });
+
     Route::middleware('can:catalog.manage')->prefix('settings/catalog')->name('catalog.')->group(function () {
         Route::get('/', [CatalogSourceController::class, 'index'])->name('index');
         Route::post('/sources', [CatalogSourceController::class, 'store'])->name('sources.store');

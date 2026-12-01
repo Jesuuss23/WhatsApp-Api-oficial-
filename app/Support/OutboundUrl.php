@@ -8,6 +8,9 @@ namespace App\Support;
  */
 class OutboundUrl
 {
+    /** IPs ya revisadas por dominio, para conectarse justo a esas (ver pin()). */
+    private static array $checked = [];
+
     public static function problem(string $url, bool $allowPrivate = false): ?string
     {
         $parts = parse_url($url);
@@ -32,7 +35,26 @@ class OutboundUrl
                 return 'No se permiten direcciones internas.';
             }
         }
+        self::$checked[$host] = $ips[0];
 
         return null;
+    }
+
+    /**
+     * Opciones de conexión que obligan a usar la IP que problem() revisó. Sin
+     * esto, el dominio podría resolver a otra IP (interna) entre la revisión y la
+     * llamada, o por IPv6, que gethostbynamel no revisa.
+     */
+    public static function pin(string $url): array
+    {
+        $parts = parse_url($url) ?: [];
+        $host = strtolower(trim($parts['host'] ?? '', '[]'));
+        $ip = self::$checked[$host] ?? null;
+        if (! $ip || filter_var($host, FILTER_VALIDATE_IP) || ! defined('CURLOPT_RESOLVE')) {
+            return [];
+        }
+        $port = $parts['port'] ?? (strtolower($parts['scheme'] ?? '') === 'https' ? 443 : 80);
+
+        return ['curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:{$ip}"]], 'force_ip_resolve' => 'v4'];
     }
 }

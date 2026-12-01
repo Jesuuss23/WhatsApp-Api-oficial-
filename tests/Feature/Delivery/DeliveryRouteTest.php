@@ -187,6 +187,7 @@ class DeliveryRouteTest extends TestCase
 
         $new->refresh();
         $this->assertSame('en_ruta', $new->status);
+        $this->assertNotNull($new->internal_conversation_id, 'el repartidor ve el botón «Chat asesor»');
         $this->assertSame('distrito', $new->location_source);
         $this->assertNotNull($new->route_position);
         $this->assertEqualsCanonicalizing([1, 2], [$existing->fresh()->route_position, $new->route_position]);
