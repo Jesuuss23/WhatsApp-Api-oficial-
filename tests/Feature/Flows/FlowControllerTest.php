@@ -62,7 +62,8 @@ class FlowControllerTest extends TestCase
         $this->actingAs($this->admin)->putJson(route('flows.update', $flow), $this->payload($this->graph()))
             ->assertOk()->assertJsonPath('errors', []);
         $saved = $flow->fresh()->draft_graph;
-        $this->assertSame(['id', 'type', 'position', 'data'], array_keys($saved['nodes'][0]));
+        // MySQL reordena las claves de una columna JSON: se compara el conjunto, no el orden.
+        $this->assertEqualsCanonicalizing(['id', 'type', 'position', 'data'], array_keys($saved['nodes'][0]));
         $this->assertSame('next', $saved['edges'][0]['sourceHandle']);
 
         $this->actingAs($this->admin)->post(route('flows.publish', $flow), ['note' => 'Primera'])->assertSessionHasNoErrors();

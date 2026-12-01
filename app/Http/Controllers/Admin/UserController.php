@@ -27,6 +27,7 @@ class UserController extends Controller
                 'rol'             => $user->rol?->nombre ?? 'Sin rol',
                 'rol_id'          => $user->rol_id,
                 'activo'          => $user->activo,
+                'two_factor'      => $user->hasTwoFactor(),
                 'ultima_conexion' => $user->ultima_conexion?->diffForHumans(),
             ]);
 

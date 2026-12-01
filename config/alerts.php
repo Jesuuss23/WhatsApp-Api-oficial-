@@ -94,6 +94,18 @@ return [
             'roles' => ['Supervisor'],
             'channels' => ['panel', 'push'],
         ],
+        'backup_failed' => [
+            'label' => 'Falló la copia de seguridad',
+            'severity' => 'critica',
+            'roles' => [],
+            'channels' => ['panel', 'push', 'email'],
+        ],
+        'system_error' => [
+            'label' => 'Error del sistema',
+            'severity' => 'alta',
+            'roles' => [],
+            'channels' => ['panel', 'push'],
+        ],
         'culqi_keys_invalid' => [
             'label' => 'Llaves de Culqi inválidas',
             'severity' => 'critica',

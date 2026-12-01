@@ -1,8 +1,8 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { useForm } from '@inertiajs/vue3';
+import { router, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import { Pencil, Search, UserPlus, Users } from 'lucide-vue-next';
+import { Pencil, Search, ShieldCheck, UserPlus, Users } from 'lucide-vue-next';
 import { PageHeader, UiAvatar, UiBadge, UiButton, UiCard, UiEmpty, UiField, UiInput, UiModal, UiSelect, UiSwitch, UiTable } from '@/Components/ui';
 
 const props = defineProps({
@@ -49,6 +49,12 @@ function openEditModal(user) {
     showCreateModal.value = true;
 }
 
+function resetTwoFactor(user) {
+    if (confirm(`¿Restablecer la verificación en dos pasos de ${fullName(user)}? Deberá configurarla de nuevo al entrar.`)) {
+        router.delete(route('admin.users.two-factor.reset', user.id), { preserveScroll: true, onSuccess: () => closeModal() });
+    }
+}
+
 function closeModal() {
     showCreateModal.value = false;
 }
@@ -89,7 +95,7 @@ function submit() {
                 <div class="hidden md:block">
                     <UiTable>
                         <thead>
-                            <tr><th>Usuario</th><th>Rol</th><th>Estado</th><th class="text-right">Última conexión</th><th class="w-16"></th></tr>
+                            <tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>2 pasos</th><th class="text-right">Última conexión</th><th class="w-16"></th></tr>
                         </thead>
                         <tbody>
                             <tr v-for="user in visible" :key="user.id">
@@ -104,6 +110,7 @@ function submit() {
                                 </td>
                                 <td><UiBadge>{{ user.rol }}</UiBadge></td>
                                 <td><UiBadge :tone="user.activo ? 'success' : 'neutral'" dot>{{ user.activo ? 'Activo' : 'Inactivo' }}</UiBadge></td>
+                                <td><UiBadge v-if="user.two_factor" tone="success" size="xs" :icon="ShieldCheck">Activa</UiBadge><span v-else class="text-xs text-fg-subtle">No</span></td>
                                 <td class="whitespace-nowrap text-right text-fg-subtle">{{ user.ultima_conexion || 'Nunca' }}</td>
                                 <td class="text-right"><UiButton size="xs" variant="ghost" icon-only :icon="Pencil" aria-label="Editar" @click="openEditModal(user)" /></td>
                             </tr>
@@ -142,6 +149,10 @@ function submit() {
                     <UiSelect v-model="form.rol_id" :options="roleOptions" placeholder="Seleccionar rol" required />
                 </UiField>
                 <UiSwitch v-if="editingUser" v-model="form.activo" label="Usuario activo" description="Si lo desactivas, se cierra su sesión." />
+                <div v-if="editingUser?.two_factor" class="flex items-center justify-between gap-3 rounded-lg border border-line p-3 text-sm">
+                    <span class="text-fg-muted">Verificación en dos pasos activa. Si perdió el celular, restablécela.</span>
+                    <UiButton size="xs" variant="danger-soft" @click="resetTwoFactor(editingUser)">Restablecer</UiButton>
+                </div>
             </form>
             <template #footer>
                 <UiButton @click="closeModal">Cancelar</UiButton>

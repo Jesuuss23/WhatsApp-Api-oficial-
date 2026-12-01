@@ -1,7 +1,8 @@
 <script setup>
 import { ref, watch } from 'vue';
+import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { Copy, Pencil, Plus, ShoppingBag, StickyNote, Trash2, X } from 'lucide-vue-next';
+import { Copy, Pencil, Plus, ShieldOff, ShoppingBag, StickyNote, Trash2, X } from 'lucide-vue-next';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -52,6 +53,14 @@ async function removeNote(note) {
     if (!confirm('¿Borrar esta nota?')) return;
     await axios.delete(route('contacts.notes.destroy', note.id));
     notes.value = notes.value.filter((n) => n.id !== note.id);
+}
+
+const canPrivacy = (usePage().props.auth?.abilities || []).includes('privacy.manage');
+async function anonymize() {
+    const typed = prompt('Esto borra para siempre los mensajes, archivos, notas y datos personales de este cliente. Los pedidos quedan sin nombre ni dirección.\n\nEscribe ANONIMIZAR para confirmar:');
+    if (typed !== 'ANONIMIZAR') return;
+    await axios.post(route('contacts.anonymize', props.active.contact_id), { confirm: typed });
+    router.visit(route('chat.index'));
 }
 
 async function copyPhone() {
@@ -152,6 +161,11 @@ async function copyPhone() {
                         </div>
                     </li>
                 </ul>
+            </section>
+
+            <section v-if="canPrivacy && !String(active.whatsapp_id || '').startsWith('anon-')" class="border-t border-line pt-3">
+                <UiButton size="xs" variant="danger-soft" :icon="ShieldOff" @click="anonymize">Borrar datos personales</UiButton>
+                <p class="mt-1 text-2xs text-fg-subtle">Para pedidos de borrado (Ley 29733).</p>
             </section>
         </div>
 

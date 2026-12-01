@@ -38,6 +38,15 @@ return [
             'report' => false,
         ],
 
+        // Copias de seguridad en el mismo servidor. En producción conviene
+        // BACKUP_DISK=s3 (fuera del VPS); ver docs/despliegue.md.
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/backups'),
+            'serve' => false,
+            'throw' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

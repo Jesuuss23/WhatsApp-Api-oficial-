@@ -80,8 +80,10 @@ return new class extends Migration
     {
         Schema::dropIfExists('info_sources');
         Schema::table('products', function (Blueprint $table) {
+            // MySQL: primero la llave foránea, que usa el índice único.
+            $table->dropForeign(['catalog_source_id']);
             $table->dropUnique(['catalog_source_id', 'external_id']);
-            $table->dropConstrainedForeignId('catalog_source_id');
+            $table->dropColumn('catalog_source_id');
             $table->dropColumn(['external_id', 'stock', 'categoria', 'imagen_url', 'synced_at']);
         });
         Schema::dropIfExists('catalog_syncs');

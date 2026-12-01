@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
             \App\Http\Middleware\EnsureUserIsActive::class,
+            \App\Http\Middleware\EnsureTwoFactorIsSetUp::class,
         ]);
 
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
@@ -35,6 +36,16 @@ return Application::configure(basePath: dirname(__DIR__))
         }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Registro propio de errores (Sistema → Errores) con alerta al administrador.
+        $exceptions->reportable(function (\Throwable $e) {
+            app(\App\Services\System\ErrorReporter::class)->capture($e);
+        });
+
+        // Sentry, solo si se configura SENTRY_LARAVEL_DSN.
+        if (env('SENTRY_LARAVEL_DSN')) {
+            \Sentry\Laravel\Integration::handles($exceptions);
+        }
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

@@ -1,6 +1,6 @@
 import {
     Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, LayoutDashboard,
-    LineChart, MessageCircle, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
+    LineChart, MessageCircle, Server, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
     Tags, Target, Truck, Users, Workflow, Zap,
 } from 'lucide-vue-next';
 
@@ -51,6 +51,7 @@ export const sections = [
             { label: 'Pasarela Culqi', route: 'settings.culqi.edit', match: 'settings.culqi.*', icon: CreditCard, can: 'payments.manage' },
             { label: 'Reglas de alertas', route: 'settings.alerts.edit', match: 'settings.alerts.*', icon: Settings2, can: 'alerts.manage' },
             { label: 'Usuarios', route: 'admin.users.index', match: 'admin.users.*', icon: Users, can: 'users.manage' },
+            { label: 'Sistema', route: 'system.index', match: 'system.*', icon: Server, can: 'system.manage' },
         ],
     },
 ];

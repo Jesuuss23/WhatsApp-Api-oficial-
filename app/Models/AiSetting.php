@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class AiSetting extends Model
 {
+    use \App\Models\Concerns\SingleRow;
+
     public const PROVIDERS = ['openai', 'anthropic'];
 
     public const DEFAULT_MODELS = [
@@ -66,10 +68,7 @@ class AiSetting extends Model
 
     public static function current(): self
     {
-        $settings = static::firstOrCreate(['id' => 1]);
-
-        // Recién creada: se recargan los valores por defecto de la base de datos.
-        return $settings->wasRecentlyCreated ? $settings->fresh() : $settings;
+        return static::singleRow();
     }
 
     public function activePrompt()

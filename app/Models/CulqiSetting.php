@@ -7,6 +7,8 @@ use Illuminate\Support\Str;
 
 class CulqiSetting extends Model
 {
+    use \App\Models\Concerns\SingleRow;
+
     /** Métodos que muestra el Checkout de Culqi (claves de paymentMethods). */
     public const METHODS = [
         'tarjeta' => 'Tarjeta de crédito o débito',
@@ -37,12 +39,10 @@ class CulqiSetting extends Model
 
     public static function current(): self
     {
-        $settings = static::firstOrCreate(['id' => 1], [
+        return static::singleRow([
             'webhook_token' => Str::random(48),
             'enabled_methods' => ['tarjeta', 'yape'],
         ]);
-
-        return $settings->wasRecentlyCreated ? $settings->fresh() : $settings;
     }
 
     public function publicKey(): ?string

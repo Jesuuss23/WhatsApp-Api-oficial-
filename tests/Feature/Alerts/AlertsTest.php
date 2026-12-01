@@ -216,11 +216,9 @@ class AlertsTest extends TestCase
 
         $this->assertSame('fail', app(HealthMonitor::class)->checkWebhook(AlertSetting::current())['status']);
 
-        config(['queue.default' => 'database']);
-        DB::table('jobs')->insert([
-            'queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null,
-            'available_at' => now()->subMinutes(10)->getTimestamp(), 'created_at' => now()->subMinutes(10)->getTimestamp(),
-        ]);
+        // La prueba de vida de la cola se envió hace 10 minutos y nadie la procesó.
+        \Illuminate\Support\Facades\Cache::forever('heartbeat:queue_sent', now()->subMinutes(10)->getTimestamp());
+        \Illuminate\Support\Facades\Cache::forever('heartbeat:queue', now()->subMinutes(11)->getTimestamp());
         $this->assertSame('fail', app(HealthMonitor::class)->checkQueue()['status']);
 
         Notification::assertSentTo($this->admin, SystemAlert::class, fn ($n) => $n->payload['alert_type'] === 'webhook_silent');
