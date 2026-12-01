@@ -14,18 +14,19 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('media_files', function (Blueprint $table) {
-            $table->dropIndex(['storage_config_id', 'file_path']);
-            $table->unique('file_path');
+            // Primero el índice nuevo: MySQL no deja quitar el compuesto mientras la llave foránea lo usa.
             $table->index('storage_config_id');
+            $table->unique('file_path');
+            $table->dropIndex(['storage_config_id', 'file_path']);
         });
     }
 
     public function down(): void
     {
         Schema::table('media_files', function (Blueprint $table) {
+            $table->index(['storage_config_id', 'file_path']);
             $table->dropUnique(['file_path']);
             $table->dropIndex(['storage_config_id']);
-            $table->index(['storage_config_id', 'file_path']);
         });
     }
 };
