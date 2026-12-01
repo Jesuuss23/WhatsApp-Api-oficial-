@@ -18,12 +18,12 @@ class AiBudget
 {
     public static function monthStart(): Carbon
     {
-        return now('America/Lima')->startOfMonth()->utc();
+        return now('America/Lima')->startOfMonth()->timezone(config('app.timezone'));
     }
 
     public static function todayStart(): Carbon
     {
-        return now('America/Lima')->startOfDay()->utc();
+        return now('America/Lima')->startOfDay()->timezone(config('app.timezone'));
     }
 
     public static function monthSpend(): float

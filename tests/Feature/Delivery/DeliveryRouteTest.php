@@ -287,6 +287,16 @@ class DeliveryRouteTest extends TestCase
         $this->assertNull($s['settlement']);
     }
 
+    public function test_deliveries_right_after_midnight_count_for_the_new_lima_day(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 00:30', 'America/Lima'));
+        $this->delivered(50, 50)->forceFill(['delivered_at' => now()->subMinutes(20)])->saveQuietly(); // 00:10
+        $this->delivered(70, 70)->forceFill(['delivered_at' => now()->subHour()])->saveQuietly(); // 23:30 del día anterior
+
+        $this->assertSame(50.0, app(CashBook::class)->summary($this->courier->id, '2026-12-01')['expected']);
+        $this->assertSame(70.0, app(CashBook::class)->summary($this->courier->id, '2026-11-30')['expected']);
+    }
+
     public function test_closing_with_a_difference_alerts_supervisors_and_can_be_redone(): void
     {
         $supervisor = User::factory()->role('Supervisor')->create();

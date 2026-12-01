@@ -185,6 +185,7 @@ class InboxTest extends TestCase
 
     public function test_dashboard_shows_daily_indicators(): void
     {
+        $this->travelTo(now()->setTime(12, 0)); // a medianoche los mensajes de hace 10 minutos serían de ayer
         $c = $this->conversation('Gina');
         $in = $this->message($c, 'Hola');
         $in->forceFill(['created_at' => now()->subMinutes(10)])->save();

@@ -18,12 +18,12 @@ use Illuminate\Support\Facades\DB;
  */
 class CashBook
 {
-    /** @return array{0: Carbon, 1: Carbon} inicio y fin del día de Lima, en UTC */
+    /** @return array{0: Carbon, 1: Carbon} inicio y fin del día de Lima, en la zona horaria con que se guardan las fechas */
     public static function range(string $date): array
     {
         $day = Carbon::parse($date, 'America/Lima')->startOfDay();
 
-        return [$day->copy()->utc(), $day->copy()->endOfDay()->utc()];
+        return [$day->copy()->timezone(config('app.timezone')), $day->copy()->endOfDay()->timezone(config('app.timezone'))];
     }
 
     /** Entregas del repartidor en ese día. */
