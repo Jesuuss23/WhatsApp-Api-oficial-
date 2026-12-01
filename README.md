@@ -61,9 +61,9 @@ y los canales de tiempo real son privados (`routes/channels.php`).
 | Rol | Acceso |
 |---|---|
 | Administrador | Todo, incluidos usuarios y exportación |
-| Supervisor | Chats, pedidos, alertas, reportes, IA, flujos, etiquetas, comandos, productos |
+| Supervisor | Chats, pedidos, alertas, reportes, IA, flujos, etiquetas, comandos, productos, rutas y caja del reparto |
 | Asesor | Chats, pedidos, alertas, archivos |
-| Repartidor | Panel de delivery |
+| Repartidor | Su ruta y sus entregas (también sin señal) |
 | Almacén | Productos |
 
 Todos los usuarios tienen acceso a su perfil y al chat interno.
@@ -236,8 +236,26 @@ o automático según el equipo (se elige en el menú del usuario o en Perfil).
   páginas de 40, así que un chat con miles de mensajes abre y se desplaza con fluidez.
   Atajos: `Alt + ↑/↓` cambia de chat, `Alt + I` muestra la ficha, `Alt + N` chat nuevo,
   `/` busca, `R` escribe y `?` muestra la ayuda.
-- **Repartidores**: `/delivery` está pensado para celular (foto de la entrega con la cámara,
-  confirmación de cobro en efectivo y acceso al mapa).
+- **Repartidores**: `/delivery` está pensado para celular (ver «Reparto»).
+
+## Reparto
+
+- **Ruta sugerida**: al asignar un pedido se ubica la entrega (ubicación que el cliente mandó por
+  WhatsApp en los últimos 7 días → coordenadas o enlace de Google Maps en la dirección → centro
+  aproximado del distrito de Lima o Callao) y se reordenan las paradas del repartidor por cercanía
+  desde el punto de partida (vecino más cercano + 2-opt). Las que no se pueden ubicar van al final.
+  El repartidor puede subir o bajar paradas y abrir la ruta completa en Google Maps (tramos de
+  10 paradas, partiendo de donde está el teléfono).
+- **Sin señal**: al confirmar una entrega, la foto (comprimida a 1600 px) y la hora real se guardan
+  en el teléfono y se suben al volver la conexión, al abrir la pantalla o cada 30 segundos. Cada
+  entrega lleva un identificador propio, así que un reenvío no la registra dos veces. La hora del
+  teléfono se acepta si es de las últimas 72 horas. `public/sw.js` guarda la pantalla `/delivery`
+  para que abra sin señal y la borra al cerrar o iniciar sesión.
+- **Caja del día** (`/delivery/settlement`, permiso `delivery.settle`): por repartidor y día de
+  Lima, efectivo que debía cobrar (pedidos con pago en efectivo o contra entrega), lo que marcó
+  como cobrado en cada entrega y lo que entregó. Al cerrar se guarda la diferencia; si no cuadra
+  llega la alerta «Caja de un repartidor con diferencia». Se puede volver a cerrar si hubo entregas
+  después. Ahí mismo se fija el punto de partida de las rutas (enlace de Google Maps o coordenadas).
 
 ## Avisos al cliente y campañas
 
@@ -292,5 +310,6 @@ configurable y mensajería fiable, 3) motor de IA propio sin n8n, 4) pagos con C
 fuentes de información (ver `docs/contrato-catalogo.md`), 9) listo para producción (copias,
 errores, Redis, 2FA, conservación de datos; ver `docs/despliegue.md`), 10) avisos al cliente y
 campañas, 11) pedidos y stock con el otro sistema (ver `docs/contrato-pedidos.md`),
-12) IA medible: Claude con prompt caching, gasto en vivo con tope mensual, embudo y pruebas del prompt.
+12) IA medible: Claude con prompt caching, gasto en vivo con tope mensual, embudo y pruebas del prompt,
+13) reparto más eficiente: ruta sugerida, entregas sin señal y caja del día.
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.

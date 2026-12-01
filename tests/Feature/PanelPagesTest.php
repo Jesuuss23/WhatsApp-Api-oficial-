@@ -21,7 +21,7 @@ class PanelPagesTest extends TestCase
             ['/tags'], ['/admin/tag-rules'], ['/admin/quick-replies'], ['/admin/export'],
             ['/admin/users'], ['/internal-chat'], ['/profile'], ['/notifications'], ['/settings/alerts'],
             ['/settings/catalog'], ['/settings/system'], ['/settings/order-sync'], ['/settings/customer-messages'],
-            ['/reports'], ['/reports/ai'], ['/ai-prompt'], ['/ai-turns'],
+            ['/reports'], ['/reports/ai'], ['/delivery/settlement'], ['/ai-prompt'], ['/ai-turns'],
         ];
     }
 

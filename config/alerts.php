@@ -118,6 +118,12 @@ return [
             'roles' => ['Supervisor', 'Asesor'],
             'channels' => ['panel', 'push'],
         ],
+        'cash_difference' => [
+            'label' => 'Caja de un repartidor con diferencia',
+            'severity' => 'alta',
+            'roles' => ['Supervisor'],
+            'channels' => ['panel', 'push'],
+        ],
         'ai_budget' => [
             'label' => 'Gasto de la IA cerca o encima del tope mensual',
             'severity' => 'alta',

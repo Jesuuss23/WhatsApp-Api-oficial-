@@ -60,6 +60,6 @@ class ReportsTest extends TestCase
         $this->assertNotNull($order->delivery_evidence_photo);
 
         // No se puede volver a cerrar un pedido ya entregado.
-        $this->actingAs($rep)->post("/delivery/orders/{$order->id}/complete", ['evidence' => $photo()])->assertStatus(422);
+        $this->actingAs($rep)->post("/delivery/orders/{$order->id}/complete", ['evidence' => $photo()])->assertSessionHasErrors('order');
     }
 }
