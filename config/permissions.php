@@ -25,6 +25,7 @@ return [
 
         // Logística
         'delivery'             => ['Supervisor', 'Repartidor'],
+        'delivery.settle'      => ['Supervisor'],
 
         // Catálogo
         'products.manage'      => ['Supervisor', 'Almacén'],

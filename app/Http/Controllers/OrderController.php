@@ -159,7 +159,13 @@ class OrderController extends Controller
         $order->update([
             'repartidor_id' => $request->repartidor_id,
             'status'        => 'en_ruta',
+            'route_position' => null,
         ]);
+
+        // Ubica la entrega y reordena la ruta del repartidor con el pedido nuevo.
+        $routes = app(\App\Services\Delivery\DeliveryRoute::class);
+        $routes->locate($order);
+        $routes->optimize((int) $request->repartidor_id);
 
         // Buscar conversación existente uno a uno entre asesor y repartidor
         $conversation = InternalConversation::where('is_group', false)

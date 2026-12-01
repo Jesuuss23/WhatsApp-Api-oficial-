@@ -16,6 +16,8 @@ class Order extends Model
     'operation_number', 'status', 'context', 'referral_data', 'items', 'delivery_zone_id', 'paid_at',
     'delivery_evidence_photo', 'delivered_at', 'notified', 'survey_due_at', 'survey_sent_at', 'rating', 'rated_at',
     'external_ref', 'fulfillment_status', 'fulfillment_note', 'fulfillment_at', 'stock_committed_at',
+    'delivery_lat', 'delivery_lng', 'location_source', 'route_position', 'cash_collected', 'delivery_note',
+    'offline_ref', 'delivery_synced_at', 'cash_settlement_id',
 ];
 
     protected $casts = [
@@ -33,7 +35,18 @@ class Order extends Model
         'rating'        => 'integer',
         'fulfillment_at' => 'datetime',
         'stock_committed_at' => 'datetime',
+        'delivery_lat' => 'float',
+        'delivery_lng' => 'float',
+        'route_position' => 'integer',
+        'cash_collected' => 'float',
+        'delivery_synced_at' => 'datetime',
     ];
+
+    /** ¿Se cobra en la puerta (efectivo o contra entrega)? */
+    public function paysOnDelivery(): bool
+    {
+        return in_array($this->paymentMethod?->type, \App\Services\Ai\AiToolbox::CASH_TYPES, true);
+    }
 
     public function conversation()
     {

@@ -43,7 +43,7 @@ class AiInsights
 
     public function report(int $days): array
     {
-        $from = now('America/Lima')->subDays($days - 1)->startOfDay()->utc();
+        $from = now('America/Lima')->subDays($days - 1)->startOfDay()->timezone(config('app.timezone'));
 
         $aiConvs = AiTurn::where('is_simulation', false)->where('created_at', '>=', $from)
             ->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->flip();
@@ -146,14 +146,14 @@ class AiInsights
     private function weekly(int $weeks): array
     {
         $start = now('America/Lima')->startOfWeek()->subWeeks($weeks - 1);
-        $from = $start->copy()->utc();
+        $from = $start->copy()->timezone(config('app.timezone'));
 
         $buckets = [];
         for ($i = 0; $i < $weeks; $i++) {
             $w = $start->copy()->addWeeks($i);
             $buckets[$w->format('Y-m-d')] = ['week' => $w->format('Y-m-d'), 'label' => $w->locale('es')->isoFormat('D MMM'), 'handled' => 0, 'won' => 0, 'cost' => 0.0, 'rate' => null];
         }
-        $weekOf = fn ($ts) => Carbon::parse($ts, 'UTC')->timezone('America/Lima')->startOfWeek()->format('Y-m-d');
+        $weekOf = fn ($ts) => Carbon::parse($ts, config('app.timezone'))->timezone('America/Lima')->startOfWeek()->format('Y-m-d');
 
         $handled = [];
         AiTurn::where('is_simulation', false)->where('created_at', '>=', $from)->whereNotNull('conversation_id')
@@ -171,7 +171,7 @@ class AiInsights
 
         Order::where('seller_type', 'ia')->where('created_at', '>=', $from)->whereNotIn('status', self::VOID)
             ->whereNotNull('conversation_id')->get(['conversation_id', 'created_at'])
-            ->groupBy(fn ($o) => $weekOf($o->created_at->utc()->toDateTimeString()))
+            ->groupBy(fn ($o) => $weekOf($o->created_at->toDateTimeString()))
             ->each(function ($group, $week) use (&$buckets) {
                 if (isset($buckets[$week])) {
                     $buckets[$week]['won'] = $group->pluck('conversation_id')->unique()->count();

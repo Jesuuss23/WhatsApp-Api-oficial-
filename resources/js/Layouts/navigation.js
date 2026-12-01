@@ -1,7 +1,7 @@
 import {
     ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
     LineChart, Megaphone, MessageCircle, MessageSquareHeart, Server, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
-    Tags, Target, Truck, Users, Workflow, Zap,
+    Tags, Target, Truck, Users, Wallet, Workflow, Zap,
 } from 'lucide-vue-next';
 
 /**
@@ -15,7 +15,8 @@ export const sections = [
             { label: 'Inicio', route: 'dashboard', match: 'dashboard', icon: LayoutDashboard },
             { label: 'Chats', route: 'chat.index', match: 'chat.*', icon: MessageCircle, can: 'chat', badge: 'unreadChats' },
             { label: 'Pedidos', route: 'orders.index', match: 'orders.*', icon: ClipboardList, can: 'orders' },
-            { label: 'Delivery', route: 'delivery.index', match: 'delivery.*', icon: Truck, can: 'delivery' },
+            { label: 'Delivery', route: 'delivery.index', match: 'delivery.index', icon: Truck, can: 'delivery' },
+            { label: 'Caja del reparto', route: 'delivery.settlement', match: 'delivery.settlement', icon: Wallet, can: 'delivery.settle' },
             { label: 'Alertas', route: 'ai-alerts.index', match: 'ai-alerts.*', icon: BellRing, can: 'alerts' },
             { label: 'Equipo', route: 'internal-chat.index', match: 'internal-chat.*', icon: MessagesSquare },
         ],

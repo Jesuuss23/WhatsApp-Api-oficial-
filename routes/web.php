@@ -166,8 +166,15 @@ Route::middleware('auth')->group(function () {
     */
     Route::middleware('can:delivery')->group(function () {
         Route::get('/delivery', [DeliveryController::class, 'index'])->name('delivery.index');
-        Route::post('/delivery/orders/{order}/messages', [DeliveryController::class, 'sendMessage'])->name('delivery.messages.store');
-        Route::post('/delivery/orders/{order}/complete', [DeliveryController::class, 'completeOrder'])->name('delivery.complete');
+        Route::post('/delivery/orders/{order}/complete', [DeliveryController::class, 'completeOrder'])->middleware('throttle:60,1')->name('delivery.complete');
+        Route::post('/delivery/orders/{order}/move', [DeliveryController::class, 'move'])->name('delivery.move');
+        Route::post('/delivery/route/optimize', [DeliveryController::class, 'optimize'])->name('delivery.optimize');
+    });
+
+    Route::middleware('can:delivery.settle')->group(function () {
+        Route::get('/delivery/settlement', [DeliveryController::class, 'settlement'])->name('delivery.settlement');
+        Route::post('/delivery/settlement', [DeliveryController::class, 'close'])->name('delivery.settlement.close');
+        Route::put('/delivery/settings', [DeliveryController::class, 'updateSettings'])->name('delivery.settings.update');
     });
 
     /*
