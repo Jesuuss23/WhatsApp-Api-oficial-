@@ -28,9 +28,7 @@ class ContactAnonymizer
 
             $orders = 0;
             foreach ($contact->orders()->get() as $order) {
-                foreach (['payment_proof_photo', 'delivery_evidence_photo'] as $photo) {
-                    $files += self::deletePublicFile($order->{$photo});
-                }
+                $photos = [$order->payment_proof_photo, $order->delivery_evidence_photo];
                 $order->forceFill([
                     'client_name' => 'Cliente anonimizado',
                     'phone' => '',
@@ -41,6 +39,10 @@ class ContactAnonymizer
                     'payment_proof_photo' => null,
                     'delivery_evidence_photo' => null,
                 ])->save();
+                // Después de quitar la referencia: el archivo se borra si nadie más lo usa.
+                foreach ($photos as $photo) {
+                    $files += self::deletePublicFile($photo);
+                }
                 $orders++;
             }
 

@@ -188,7 +188,7 @@ class DeliveryController extends Controller
             }
         }
 
-        $path = $request->file('evidence')->store('delivery_evidences', 'public');
+        $path = \App\Support\MediaStore::putUpload($request->file('evidence'), \App\Support\MediaStore::APP, 'delivery-evidence');
 
         $done = DB::transaction(function () use ($order, $path, $deliveredAt, $amount, $data) {
             $fresh = Order::whereKey($order->id)->lockForUpdate()->first();
@@ -197,7 +197,7 @@ class DeliveryController extends Controller
             }
             $fresh->update([
                 'status' => 'entregado',
-                'delivery_evidence_photo' => '/storage/'.$path,
+                'delivery_evidence_photo' => $path,
                 'delivered_at' => $deliveredAt,
                 'cash_collected' => $amount,
                 'delivery_note' => $data['note'] ?? null,
@@ -209,7 +209,7 @@ class DeliveryController extends Controller
         });
 
         if (! $done) {
-            \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
+            \App\Support\MediaStore::release($path);
 
             return $this->failed($request, 'Este pedido ya figura como entregado.');
         }

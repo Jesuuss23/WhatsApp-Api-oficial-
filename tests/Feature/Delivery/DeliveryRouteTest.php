@@ -233,7 +233,7 @@ class DeliveryRouteTest extends TestCase
         $this->assertTrue($order->delivered_at->equalTo($at));
         $this->assertSame('a1b2-c3', $order->offline_ref);
         $this->assertNotNull($order->delivery_synced_at);
-        $this->assertCount(1, Storage::disk('public')->files('delivery_evidences'));
+        $this->assertCount(1, Storage::disk('public')->allFiles('app/delivery-evidence'));
     }
 
     public function test_delivery_time_outside_the_last_72_hours_is_ignored(): void

@@ -155,8 +155,7 @@ class AiSettingController extends Controller
         ]);
 
         if ($request->hasFile('qr_image')) {
-            $path = $request->file('qr_image')->store('payment_qr', 'public');
-            $validated['qr_image'] = $path;
+            $validated['qr_image'] = \App\Support\MediaStore::putUpload($request->file('qr_image'), \App\Support\MediaStore::APP, 'payment-qr');
         }
 
         PaymentMethod::create($validated);
@@ -195,15 +194,15 @@ class AiSettingController extends Controller
             'is_active'      => 'sometimes|boolean',
         ]);
 
+        $previous = $method->qr_image;
         if ($request->hasFile('qr_image')) {
-            if ($method->qr_image) {
-                Storage::disk('public')->delete($method->qr_image);
-            }
-            $path = $request->file('qr_image')->store('payment_qr', 'public');
-            $validated['qr_image'] = $path;
+            $validated['qr_image'] = \App\Support\MediaStore::putUpload($request->file('qr_image'), \App\Support\MediaStore::APP, 'payment-qr');
         }
 
         $method->update($validated);
+        if ($previous && $previous !== $method->qr_image) {
+            \App\Support\MediaStore::release($previous);
+        }
 
         return back()->with('success', 'Método de pago actualizado.');
     }
@@ -212,10 +211,8 @@ class AiSettingController extends Controller
     public function destroyPaymentMethod($id)
     {
         $method = PaymentMethod::findOrFail($id);
-        if ($method->qr_image) {
-            Storage::disk('public')->delete($method->qr_image);
-        }
         $method->delete();
+        \App\Support\MediaStore::release($method->qr_image);
 
         return back()->with('success', 'Método de pago eliminado.');
     }

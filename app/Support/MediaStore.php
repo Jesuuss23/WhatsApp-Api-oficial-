@@ -2,13 +2,12 @@
 
 namespace App\Support;
 
-use App\Models\FavoriteSticker;
 use App\Models\MediaFile;
-use App\Models\MessageAttachment;
-use App\Models\PersonalMessage;
 use App\Services\Storage\MediaDisks;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -28,6 +27,30 @@ class MediaStore
     public const OFFICIAL = 'official';
 
     public const EVOLUTION = 'evolution';
+
+    /** Archivos del resto del sistema: respuestas rápidas, pagos, pedidos, chat interno, IA, flujos. */
+    public const APP = 'app';
+
+    /** Columnas que guardan rutas de archivos: un archivo se borra solo si ninguna lo usa. */
+    public const REFERENCES = [
+        ['message_attachments', 'ruta_archivo'],
+        ['personal_messages', 'media_path'],
+        ['favorite_stickers', 'ruta_archivo'],
+        ['archivos_comandos', 'ruta_archivo'],
+        ['payment_methods', 'qr_image'],
+        ['orders', 'payment_proof_photo'],
+        ['orders', 'delivery_evidence_photo'],
+        ['payments', 'proof_path'],
+        ['internal_messages', 'attachment_path'],
+        ['ia_resources', 'path'],
+        ['automation_steps', 'attachment_path'],
+    ];
+
+    /** Columnas JSON (grafos de flujos) que pueden nombrar archivos en sus nodos. */
+    public const JSON_REFERENCES = [
+        ['flows', 'draft_graph'],
+        ['flow_versions', 'graph'],
+    ];
 
     // ---------------------------------------------------------------- guardar
 
@@ -96,12 +119,25 @@ class MediaStore
 
     public static function file(?string $path): ?MediaFile
     {
+        $path = self::normalize($path);
+
         return filled($path) ? self::disks()->file($path) : null;
+    }
+
+    /** Algunas rutas antiguas se guardaron como «/storage/carpeta/archivo». */
+    public static function normalize(?string $path): ?string
+    {
+        if (blank($path) || str_starts_with($path, 'http')) {
+            return $path;
+        }
+
+        return ltrim(preg_replace('#^/?storage/#', '', $path), '/');
     }
 
     /** El disco donde está esa ruta (la conexión con la que se guardó). */
     public static function disk(string $path): Filesystem
     {
+        $path = self::normalize($path);
         $file = self::file($path);
 
         return $file ? $file->disk() : Storage::disk(MediaDisks::LOCAL_DISK);
@@ -109,11 +145,15 @@ class MediaStore
 
     public static function exists(?string $path): bool
     {
+        $path = self::normalize($path);
+
         return filled($path) && ! str_contains($path, '..') && self::disk($path)->exists($path);
     }
 
     public static function get(string $path): ?string
     {
+        $path = self::normalize($path);
+
         return self::disk($path)->get($path);
     }
 
@@ -132,6 +172,10 @@ class MediaStore
         if (blank($path)) {
             return null;
         }
+        if (str_starts_with($path, 'http')) {
+            return $path;
+        }
+        $path = self::normalize($path);
         $file = self::file($path);
         if (! $file || $file->isLocal()) {
             return asset('storage/'.ltrim($path, '/'));
@@ -146,6 +190,7 @@ class MediaStore
     /** Enlace para un servicio externo (Meta descarga el archivo): firmado por 1 hora si el bucket es privado. */
     public static function externalUrl(string $path, int $minutes = 60): string
     {
+        $path = self::normalize($path);
         $file = self::file($path);
 
         return $file ? $file->url($minutes) : asset('storage/'.ltrim($path, '/'));
@@ -163,6 +208,7 @@ class MediaStore
      */
     public static function withLocalPath(string $path, callable $callback): mixed
     {
+        $path = self::normalize($path);
         $file = self::file($path);
         if (! $file || $file->isLocal()) {
             return $callback(Storage::disk(MediaDisks::LOCAL_DISK)->path($path));
@@ -221,13 +267,11 @@ class MediaStore
      */
     public static function release(?string $path): bool
     {
-        if (blank($path) || str_contains($path, '..')) {
+        $path = self::normalize($path);
+        if (blank($path) || str_starts_with($path, 'http') || str_contains($path, '..')) {
             return false;
         }
-        $inUse = MessageAttachment::where('ruta_archivo', $path)->exists()
-            || PersonalMessage::where('media_path', $path)->exists()
-            || FavoriteSticker::where('ruta_archivo', $path)->exists();
-        if ($inUse) {
+        if (self::inUse($path)) {
             return false;
         }
         $deleted = self::disk($path)->delete($path);
@@ -235,6 +279,22 @@ class MediaStore
         self::disks()->forget();
 
         return $deleted;
+    }
+
+    public static function inUse(string $path): bool
+    {
+        foreach (self::REFERENCES as [$table, $column]) {
+            if (Schema::hasTable($table) && DB::table($table)->whereIn($column, [$path, '/storage/'.$path])->exists()) {
+                return true;
+            }
+        }
+        foreach (self::JSON_REFERENCES as [$table, $column]) {
+            if (Schema::hasTable($table) && DB::table($table)->where($column, 'like', '%'.str_replace('/', '%', $path).'%')->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ---------------------------------------------------------------- interno

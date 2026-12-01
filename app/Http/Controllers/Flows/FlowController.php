@@ -252,7 +252,7 @@ class FlowController extends Controller
     {
         $request->validate(['file' => ['required', 'file', Uploads::MIMES, 'max:16384']]);
         $file = $request->file('file');
-        $path = $file->store('flows', 'public');
+        $path = \App\Support\MediaStore::putUpload($file, \App\Support\MediaStore::APP, 'flows');
 
         return response()->json([
             'path' => $path,

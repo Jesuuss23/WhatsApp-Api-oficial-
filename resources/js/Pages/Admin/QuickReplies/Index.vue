@@ -269,7 +269,7 @@ const archivosVisibles = computed(() => props.archivos.filter((a) => a.tipo_arch
                 <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                     <div v-for="arch in archivosVisibles" :key="arch.id" class="group overflow-hidden rounded-xl border border-line bg-surface shadow-card">
                         <div class="flex h-28 items-center justify-center bg-subtle">
-                            <img v-if="arch.tipo_archivo === 'imagen'" :src="'/storage/' + arch.ruta_archivo" :alt="arch.nombre_original" loading="lazy" class="h-full w-full object-cover" />
+                            <img v-if="arch.tipo_archivo === 'imagen'" :src="arch.url" :alt="arch.nombre_original" loading="lazy" class="h-full w-full object-cover" />
                             <FileText v-else class="h-10 w-10 text-fg-subtle" />
                         </div>
                         <div class="flex items-center gap-1 p-2">

@@ -86,7 +86,7 @@ class QuickReplyController extends Controller
         ]);
 
         $file = $request->file('file');
-        $path = $file->store('archivos_comandos', 'public');
+        $path = \App\Support\MediaStore::putUpload($file, \App\Support\MediaStore::APP, 'quick-replies');
         
         ArchivoComando::create([
             'nombre_original' => $file->getClientOriginalName(),
@@ -102,8 +102,8 @@ class QuickReplyController extends Controller
     public function destroyFile($id)
     {
         $archivo = ArchivoComando::findOrFail($id);
-        Storage::disk('public')->delete($archivo->ruta_archivo);
         $archivo->delete();
+        \App\Support\MediaStore::release($archivo->ruta_archivo);
         return back()->with('success', 'Archivo eliminado');
     }
 

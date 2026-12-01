@@ -126,7 +126,7 @@ class IaSectionController extends Controller
 
         // Procesar archivo o enlace
         if ($request->type !== 'link' && $request->hasFile('path')) {
-            $storedPath = $request->file('path')->store('ia_resources', 'public');
+            $storedPath = \App\Support\MediaStore::putUpload($request->file('path'), \App\Support\MediaStore::APP, 'ia-resources');
             $validated['path'] = $storedPath;
         } else {
             $validated['path'] = $request->link;
@@ -164,12 +164,9 @@ class IaSectionController extends Controller
             'is_active'           => 'boolean',
         ]);
 
+        $previous = $resource->type !== 'link' ? $resource->path : null;
         if ($request->type !== 'link' && $request->hasFile('path')) {
-            if ($resource->path && $resource->type !== 'link') {
-                Storage::disk('public')->delete($resource->path);
-            }
-            $path = $request->file('path')->store('ia_resources', 'public');
-            $validated['path'] = $path;
+            $validated['path'] = \App\Support\MediaStore::putUpload($request->file('path'), \App\Support\MediaStore::APP, 'ia-resources');
         } elseif ($request->type === 'link') {
             $validated['path'] = $request->link ?? $resource->path;
         } else {
@@ -177,6 +174,9 @@ class IaSectionController extends Controller
         }
 
         $resource->update($validated);
+        if ($previous && $previous !== $resource->path) {
+            \App\Support\MediaStore::release($previous);
+        }
 
         // Actualizar asignación de sección si se indicó
         if ($request->filled('assign_to_section_id')) {
@@ -202,10 +202,10 @@ class IaSectionController extends Controller
 
     public function destroyResource(IaResource $resource)
     {
-        if ($resource->type !== 'link' && $resource->path) {
-            Storage::disk('public')->delete($resource->path);
-        }
         $resource->delete();
+        if ($resource->type !== 'link') {
+            \App\Support\MediaStore::release($resource->path);
+        }
         return back()->with('success', 'Recurso eliminado.');
     }
 }

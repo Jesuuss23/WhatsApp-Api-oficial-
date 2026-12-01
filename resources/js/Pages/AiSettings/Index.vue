@@ -431,7 +431,7 @@ const noKey = computed(() => !props.settings?.has_api_key && !props.settings?.en
                                 <p class="font-mono text-xs text-fg-subtle">{{ method.account_number || 'Sin número registrado' }}</p>
                                 <p v-if="method.account_holder" class="text-xs text-fg-subtle">{{ method.account_holder }}</p>
                             </div>
-                            <img v-if="method.qr_image" :src="'/storage/' + method.qr_image" alt="QR" class="h-16 w-16 shrink-0 rounded-md border border-line bg-white object-contain p-1" />
+                            <img v-if="method.qr_image" :src="method.qr_url" alt="QR" class="h-16 w-16 shrink-0 rounded-md border border-line bg-white object-contain p-1" />
                         </div>
                         <div class="flex items-center justify-between border-t border-line pt-3">
                             <UiSwitch :model-value="!!method.is_active" size="sm" :label="method.is_active ? 'Activo' : 'Inactivo'" @update:model-value="togglePaymentActive(method)" />

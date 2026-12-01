@@ -16,4 +16,12 @@ class ArchivoComando extends Model
     {
         return $this->hasMany(QuickReply::class, 'archivo_id');
     }
+
+    protected $appends = ['url'];
+
+    /** Enlace para ver el archivo, esté en el disco local o en S3 / R2. */
+    public function getUrlAttribute(): ?string
+    {
+        return \App\Support\MediaStore::url($this->ruta_archivo);
+    }
 }

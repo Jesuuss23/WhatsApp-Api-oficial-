@@ -111,7 +111,7 @@ class OrderController extends Controller
 
         $method = isset($data['payment_method_id']) ? PaymentMethod::find($data['payment_method_id']) : null;
         $proof = $request->hasFile('payment_proof')
-            ? $request->file('payment_proof')->store('payment_proofs', 'public')
+            ? \App\Support\MediaStore::putUpload($request->file('payment_proof'), \App\Support\MediaStore::APP, 'payment-proofs')
             : null;
 
         $order = Order::create([
@@ -138,15 +138,15 @@ class OrderController extends Controller
             'payment_proof'     => 'nullable|image|max:2048',
         ]);
 
+        $previous = $order->payment_proof_photo;
         if ($request->hasFile('payment_proof')) {
-            if ($order->payment_proof_photo) {
-                Storage::disk('public')->delete($order->payment_proof_photo);
-            }
-            $path = $request->file('payment_proof')->store('payment_proofs', 'public');
-            $validated['payment_proof_photo'] = $path;
+            $validated['payment_proof_photo'] = \App\Support\MediaStore::putUpload($request->file('payment_proof'), \App\Support\MediaStore::APP, 'payment-proofs');
         }
 
         $order->update($validated);
+        if ($previous && $previous !== $order->payment_proof_photo) {
+            \App\Support\MediaStore::release($previous);
+        }
 
         return back()->with('success', 'Información de pago actualizada.');
     }

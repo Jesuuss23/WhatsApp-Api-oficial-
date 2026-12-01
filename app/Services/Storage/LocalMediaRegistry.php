@@ -3,12 +3,13 @@
 namespace App\Services\Storage;
 
 use App\Models\MediaFile;
-use App\Models\MessageAttachment;
-use App\Models\PersonalMessage;
+use App\Support\MediaStore;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Anota en «media_files» los archivos del chat que ya estaban en el disco
+ * Anota en «media_files» los archivos (del chat y del resto del sistema) que ya estaban en el disco
  * local antes del registro central, con su huella sha256. Idempotente.
  */
 class LocalMediaRegistry
@@ -20,9 +21,12 @@ class LocalMediaRegistry
         $registered = 0;
         $missing = 0;
 
-        $paths = MessageAttachment::query()->whereNotNull('ruta_archivo')->distinct()->pluck('ruta_archivo')
-            ->merge(PersonalMessage::query()->whereNotNull('media_path')->distinct()->pluck('media_path'))
+        // Todas las columnas que guardan rutas: chat, respuestas rápidas, pagos, pedidos, chat interno, IA.
+        $paths = collect(MediaStore::REFERENCES)
+            ->filter(fn ($ref) => Schema::hasTable($ref[0]))
+            ->flatMap(fn ($ref) => DB::table($ref[0])->whereNotNull($ref[1])->distinct()->pluck($ref[1]))
             ->filter(fn ($p) => filled($p) && ! str_starts_with($p, 'http') && ! str_contains($p, '..'))
+            ->map(fn ($p) => MediaStore::normalize($p))
             ->unique()->values();
 
         foreach ($paths->chunk($chunk) as $part) {
