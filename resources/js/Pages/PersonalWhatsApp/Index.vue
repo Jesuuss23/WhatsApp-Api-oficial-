@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import axios from 'axios';
 import { router, useForm } from '@inertiajs/vue3';
-import { CheckCircle2, LogOut, Plus, QrCode, RefreshCw, Server, Settings2, ShieldAlert, Trash2 } from 'lucide-vue-next';
+import { CheckCircle2, LogOut, Plus, QrCode, RefreshCw, Send, Server, Settings2, ShieldAlert, Trash2, Users } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty, UiField, UiInput, UiModal } from '@/Components/ui';
 
@@ -103,6 +103,17 @@ function act(key, method, url) {
     busy.value = key;
     router[method](url, {}, { preserveScroll: true, onFinish: () => (busy.value = '') });
 }
+// Mensaje de prueba (sale por la cola con pausa y «escribiendo…»)
+const testing = ref(null);
+const testForm = useForm({ to: '', text: 'Hola, es una prueba desde el panel.' });
+function openTest(a) {
+    testing.value = a;
+    testForm.clearErrors();
+}
+const sendTest = () => testForm.post(route('personal-whatsapp.test', testing.value.id), { preserveScroll: true, onSuccess: () => (testing.value = null) });
+const statusLabel = { queued: 'En cola', sending: 'Enviando', sent: 'Enviado', delivered: 'Entregado', read: 'Leído', failed: 'Falló' };
+const statusTone = { queued: 'neutral', sending: 'info', sent: 'info', delivered: 'success', read: 'success', failed: 'danger' };
+
 function logout(a) {
     if (confirm(`¿Desconectar «${a.name}»? El teléfono deja de estar vinculado al panel.`)) act(`out-${a.id}`, 'post', route('personal-whatsapp.logout', a.id));
 }
@@ -141,11 +152,18 @@ function remove(a) {
                             Espera entre envíos: {{ a.min_delay_seconds }} a {{ a.max_delay_seconds }} s · hasta {{ a.daily_limit }} envíos al día
                             <template v-if="a.last_connected_at"> · conectado {{ a.last_connected_at }}</template>
                         </p>
+                        <p class="mt-0.5 text-xs text-fg-subtle">
+                            {{ a.chats_count }} chats y grupos · hoy {{ a.sent_today }} enviados<template v-if="a.queued_count">, {{ a.queued_count }} en cola</template><template v-if="a.failed_today">, <span class="text-danger">{{ a.failed_today }} fallidos</span></template>
+                        </p>
                         <p v-if="a.disconnect_reason && a.status !== 'connected'" class="mt-1 text-xs text-danger">{{ a.disconnect_reason }}</p>
                         <p v-else-if="a.last_error" class="mt-1 text-xs text-danger">{{ a.last_error }}</p>
                     </div>
                     <div class="flex flex-wrap gap-1">
                         <UiButton v-if="a.can_manage && a.status !== 'connected'" size="sm" :icon="QrCode" @click="startLink(a)">Vincular con QR</UiButton>
+                        <template v-if="a.status === 'connected'">
+                            <UiButton size="sm" variant="ghost" :icon="Users" :loading="busy === `sync-${a.id}`" @click="act(`sync-${a.id}`, 'post', route('personal-whatsapp.chats.sync', a.id))">Sincronizar chats</UiButton>
+                            <UiButton size="sm" variant="ghost" :icon="Send" @click="openTest(a)">Prueba</UiButton>
+                        </template>
                         <UiButton size="sm" variant="ghost" :icon="RefreshCw" :loading="busy === `ref-${a.id}`" @click="act(`ref-${a.id}`, 'post', route('personal-whatsapp.refresh', a.id))">Comprobar</UiButton>
                         <template v-if="a.can_manage">
                             <UiButton size="sm" variant="ghost" :icon="Settings2" @click="openEdit(a)">Ajustes</UiButton>
@@ -154,6 +172,13 @@ function remove(a) {
                         </template>
                     </div>
                 </div>
+                <ul v-if="a.recent.length" class="mt-3 divide-y divide-line rounded-lg border border-line text-sm">
+                    <li v-for="m in a.recent" :key="m.id" class="flex items-center gap-3 px-3 py-1.5">
+                        <span class="w-20 shrink-0 text-xs text-fg-subtle">{{ m.at }}</span>
+                        <span class="min-w-0 flex-1 truncate"><span class="font-medium text-fg">{{ m.to }}</span> <span class="text-fg-muted">{{ m.type === 'text' ? m.body : `[${m.type}] ${m.body}` }}</span></span>
+                        <UiBadge :tone="statusTone[m.status]" :title="m.error || undefined">{{ statusLabel[m.status] ?? m.status }}</UiBadge>
+                    </li>
+                </ul>
             </UiCard>
 
             <UiCard v-if="server" title="Servidor Evolution API" description="Tu propio servidor con Evolution API v2.3.7. Cada número que se vincule crea ahí una instancia.">
@@ -215,6 +240,23 @@ function remove(a) {
             </div>
             <template #footer>
                 <UiButton :variant="qr.status === 'connected' ? 'primary' : 'secondary'" @click="closeQr">{{ qr.status === 'connected' ? 'Listo' : 'Cerrar' }}</UiButton>
+            </template>
+        </UiModal>
+
+        <!-- Mensaje de prueba -->
+        <UiModal :show="!!testing" :title="`Prueba desde ${testing?.name ?? ''}`" size="md" @close="testing = null">
+            <form id="test-form" class="space-y-4" @submit.prevent="sendTest">
+                <UiField label="Número (con código de país)" :error="testForm.errors.to" for="test-to">
+                    <UiInput id="test-to" v-model="testForm.to" inputmode="tel" placeholder="51987654321" class="font-mono" />
+                </UiField>
+                <UiField label="Mensaje" :error="testForm.errors.text" for="test-text">
+                    <UiInput id="test-text" v-model="testForm.text" maxlength="4000" />
+                </UiField>
+                <p class="text-xs text-fg-subtle">Sale por la cola: espera la pausa del número y muestra «escribiendo…» antes de enviarse.</p>
+            </form>
+            <template #footer>
+                <UiButton @click="testing = null">Cancelar</UiButton>
+                <UiButton type="submit" form="test-form" variant="primary" :icon="Send" :loading="testForm.processing">Poner en cola</UiButton>
             </template>
         </UiModal>
 

@@ -34,6 +34,7 @@ class EvolutionEvents
             'connection.update' => $this->connection($account, is_array($data) ? $data : []),
             'logout.instance' => $this->closed($account, 'Se cerró la sesión de WhatsApp.'),
             'remove.instance' => $this->closed($account, 'La instancia se borró en el servidor Evolution.'),
+            'messages.update' => $this->statuses($account, is_array($data) ? (array_is_list($data) ? $data : [$data]) : []),
             default => null,
         };
     }
@@ -69,6 +70,7 @@ class EvolutionEvents
                 'disconnect_reason' => null,
                 'last_error' => null,
             ]);
+            \App\Jobs\SyncPersonalChatsJob::dispatch($account->id)->delay(now()->addSeconds(20));
 
             return;
         }
@@ -93,6 +95,41 @@ class EvolutionEvents
             };
             if ($status) {
                 $this->closed($account, $text, $status);
+            }
+        }
+    }
+
+    /** Estados de lo enviado: SERVER_ACK, DELIVERY_ACK, READ, PLAYED o ERROR. Nunca retroceden. */
+    protected function statuses(PersonalAccount $account, array $updates): void
+    {
+        foreach ($updates as $u) {
+            if (! is_array($u) || empty($u['keyId']) || (isset($u['fromMe']) && ! $u['fromMe'])) {
+                continue;
+            }
+            $next = match ($u['status'] ?? null) {
+                'SERVER_ACK' => 'sent',
+                'DELIVERY_ACK' => 'delivered',
+                'READ', 'PLAYED' => 'read',
+                'ERROR' => 'failed',
+                default => null,
+            };
+            $message = $next ? $account->messages()->where('evolution_message_id', $u['keyId'])->first() : null;
+            if (! $message || $message->status === 'failed') {
+                continue;
+            }
+            if ($next === 'failed') {
+                if ($message->status === 'sent') {
+                    $message->update(['status' => 'failed', 'error' => 'WhatsApp no pudo entregar el mensaje.', 'failed_at' => now()]);
+                }
+
+                continue;
+            }
+            if ((\App\Models\PersonalMessage::RANK[$next] ?? 0) > (\App\Models\PersonalMessage::RANK[$message->status] ?? 0)) {
+                $message->update(['status' => $next] + match ($next) {
+                    'delivered' => ['delivered_at' => now()],
+                    'read' => ['read_at' => now(), 'delivered_at' => $message->delivered_at ?? now()],
+                    default => [],
+                });
             }
         }
     }

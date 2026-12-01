@@ -55,6 +55,22 @@ class PersonalAccount extends Model
         return $this->belongsToMany(User::class, 'personal_account_user');
     }
 
+    public function chats(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PersonalChat::class);
+    }
+
+    public function messages(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PersonalMessage::class);
+    }
+
+    /** Envíos de hoy (hora de Lima) que cuentan para el límite diario. */
+    public function sentToday(): int
+    {
+        return $this->messages()->where(fn ($q) => $q->where('status', 'sending')->orWhere('sent_at', '>=', now()->startOfDay()))->count();
+    }
+
     /** Números que el usuario puede ver y usar. */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {

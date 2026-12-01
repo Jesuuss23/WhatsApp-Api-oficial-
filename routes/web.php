@@ -415,6 +415,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/', [$c, 'store'])->middleware('throttle:10,1')->name('store');
         Route::get('/{account}/qr', [$c, 'qr'])->middleware('throttle:40,1')->name('qr');
         Route::post('/{account}/refresh', [$c, 'refresh'])->middleware('throttle:20,1')->name('refresh');
+        Route::post('/{account}/chats/sync', [$c, 'syncChats'])->middleware('throttle:6,1')->name('chats.sync');
+        Route::get('/{account}/chats', [$c, 'chats'])->name('chats');
+        Route::post('/{account}/test', [$c, 'sendTest'])->middleware('throttle:10,1')->name('test');
         Route::put('/{account}', [$c, 'update'])->name('update');
         Route::post('/{account}/logout', [$c, 'logout'])->name('logout');
         Route::delete('/{account}', [$c, 'destroy'])->name('destroy');
