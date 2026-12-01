@@ -88,6 +88,12 @@ return [
             'roles' => [],
             'channels' => ['panel', 'push', 'email'],
         ],
+        'catalog_sync_failed' => [
+            'label' => 'Falló la sincronización del catálogo externo',
+            'severity' => 'alta',
+            'roles' => ['Supervisor'],
+            'channels' => ['panel', 'push'],
+        ],
         'culqi_keys_invalid' => [
             'label' => 'Llaves de Culqi inválidas',
             'severity' => 'critica',

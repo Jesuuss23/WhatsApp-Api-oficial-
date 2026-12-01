@@ -39,6 +39,7 @@ return [
 
         // Solo administrador
         'alerts.manage'        => [],
+        'catalog.manage'       => [],
         'contacts.export'      => [],
         'payments.manage'      => [],
         'users.manage'         => [],

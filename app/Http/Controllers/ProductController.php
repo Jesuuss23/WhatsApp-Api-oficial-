@@ -11,7 +11,7 @@ class ProductController extends Controller
     // Vista de administración (tabla)
     public function index()
     {
-        $products = Product::orderBy('nombre')->get();
+        $products = Product::with('catalogSource:id,name')->orderBy('nombre')->get();
         return Inertia::render('Products/Index', [
             'products' => $products,
         ]);
@@ -21,13 +21,13 @@ class ProductController extends Controller
     public function search(Request $request)
     {
         $q = $request->query('q');
-        $products = Product::where('activo', true)
+        $products = Product::available()
             ->where(function ($query) use ($q) {
                 $query->where('nombre', 'like', "%{$q}%")
                       ->orWhere('descripcion', 'like', "%{$q}%");
             })
             ->limit(20)
-            ->get(['id', 'nombre', 'unidad', 'precio']);
+            ->get(['id', 'nombre', 'unidad', 'precio', 'stock', 'catalog_source_id']);
         return response()->json($products);
     }
 
@@ -48,6 +48,7 @@ class ProductController extends Controller
     // Actualizar producto
     public function update(Request $request, Product $product)
     {
+        $this->ensureLocal($product);
         $validated = $request->validate([
             'nombre'      => 'required|string|max:255',
             'unidad'      => 'required|in:kilo,unidad',
@@ -62,7 +63,14 @@ class ProductController extends Controller
     // Eliminar producto
     public function destroy(Product $product)
     {
+        $this->ensureLocal($product);
         $product->delete();
         return back()->with('success', 'Producto eliminado.');
+    }
+
+    /** Los productos del catálogo externo se cambian en su sistema de origen. */
+    private function ensureLocal(Product $product): void
+    {
+        abort_if($product->is_external, 403, 'Este producto viene del catálogo externo y solo se puede cambiar allá.');
     }
 }
