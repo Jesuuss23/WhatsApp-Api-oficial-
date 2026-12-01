@@ -115,7 +115,12 @@ async function copyPhone() {
             </div>
 
             <section class="space-y-3">
-                <h3 class="text-2xs font-semibold uppercase tracking-wide text-fg-subtle">Atención</h3>
+                <div class="flex items-center justify-between">
+                    <h3 class="text-2xs font-semibold uppercase tracking-wide text-fg-subtle">Atención</h3>
+                    <span v-if="panel?.stage" class="text-2xs text-fg-subtle" title="Hasta dónde llegó esta conversación">
+                        Etapa: <span class="font-semibold text-fg">{{ panel.stage.label }}</span><span v-if="panel.stage.by"> · {{ panel.stage.by === 'ia' ? 'IA' : 'asesor' }}</span>
+                    </span>
+                </div>
                 <UiSwitch :model-value="aiOn" label="Responde la IA" :description="aiOn ? 'La IA contesta los mensajes nuevos.' : 'Solo responden los asesores.'" @update:model-value="emit('toggle-ai')" />
                 <div>
                     <label class="mb-1 block text-xs text-fg-muted" for="assignee">Asesor asignado</label>

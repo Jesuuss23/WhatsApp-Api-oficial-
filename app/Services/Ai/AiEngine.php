@@ -44,6 +44,8 @@ class AiEngine
         $toolLog = [];
         $inTokens = 0;
         $outTokens = 0;
+        $cacheRead = 0;
+        $cacheWrite = 0;
         $reply = null;
         $input = self::redactImages($messages);
 
@@ -59,26 +61,25 @@ class AiEngine
 
         try {
             $driver = $this->driverFor($settings);
-            $system = $this->prompts->build($settings, $version, $ctx);
-            $options = [
-                'model' => $settings->resolvedModel(),
-                'temperature' => $settings->temperature,
-                'max_tokens' => $settings->max_output_tokens,
-            ];
+            $system = $this->prompts->parts($settings, $version, $ctx);
+            $messages = self::withClock($messages);
+            $options = $this->options($settings);
             $tools = AiToolbox::definitions();
 
             for ($round = 1; $round <= self::MAX_ROUNDS; $round++) {
-                // En la última vuelta se quitan las herramientas para obligar a responder.
-                $response = $driver->chat($system, $messages, $round === self::MAX_ROUNDS ? [] : $tools, $options);
+                // Última vuelta: mismas herramientas (no rompe la caché), pero debe contestar con texto.
+                $response = $driver->chat($system, $messages, $tools, $options + ['final' => $round === self::MAX_ROUNDS]);
                 $inTokens += $response->inputTokens;
                 $outTokens += $response->outputTokens;
+                $cacheRead += $response->cacheReadTokens;
+                $cacheWrite += $response->cacheWriteTokens;
 
                 if (! $response->wantsTools()) {
                     $reply = trim((string) $response->text);
                     break;
                 }
 
-                $messages[] = ['role' => 'assistant', 'content' => $response->text, 'tool_calls' => $response->toolCalls];
+                $messages[] = ['role' => 'assistant', 'content' => $response->text, 'tool_calls' => $response->toolCalls, 'raw' => $response->raw];
 
                 foreach ($response->toolCalls as $call) {
                     $result = $this->toolbox->execute($call['name'], $call['arguments'], $ctx);
@@ -109,9 +110,12 @@ class AiEngine
             $turn->fill([
                 'input_tokens' => $inTokens,
                 'output_tokens' => $outTokens,
-                'cost' => $settings->costFor($inTokens, $outTokens),
+                'cache_read_tokens' => $cacheRead,
+                'cache_write_tokens' => $cacheWrite,
+                'cost' => $settings->costFor($inTokens, $outTokens, $cacheRead, $cacheWrite),
                 'duration_ms' => (int) ((microtime(true) - $started) * 1000),
             ])->save();
+            AiBudget::afterTurn($turn);
         }
 
         return $turn;
@@ -131,17 +135,15 @@ class AiEngine
         ]);
 
         try {
-            $response = $this->driverFor($settings)->chat($system, [['role' => 'user', 'content' => $prompt]], [], [
-                'model' => $settings->resolvedModel(),
-                'temperature' => $settings->temperature,
-                'max_tokens' => $settings->max_output_tokens,
-            ]);
+            $response = $this->driverFor($settings)->chat($system, [['role' => 'user', 'content' => $prompt]], [], $this->options($settings));
             $turn->fill([
                 'status' => 'ok',
                 'reply' => $response->text,
                 'input_tokens' => $response->inputTokens,
                 'output_tokens' => $response->outputTokens,
-                'cost' => $settings->costFor($response->inputTokens, $response->outputTokens),
+                'cache_read_tokens' => $response->cacheReadTokens,
+                'cache_write_tokens' => $response->cacheWriteTokens,
+                'cost' => $settings->costFor($response->inputTokens, $response->outputTokens, $response->cacheReadTokens, $response->cacheWriteTokens),
             ]);
 
             return trim((string) $response->text);
@@ -151,7 +153,35 @@ class AiEngine
             throw $e;
         } finally {
             $turn->fill(['duration_ms' => (int) ((microtime(true) - $started) * 1000)])->save();
+            AiBudget::afterTurn($turn);
         }
+    }
+
+    private function options(AiSetting $settings): array
+    {
+        return [
+            'model' => $settings->resolvedModel(),
+            'temperature' => $settings->temperature,
+            'max_tokens' => $settings->max_output_tokens,
+            'effort' => $settings->ai_effort ?: 'low',
+        ];
+    }
+
+    /**
+     * La hora va al final del último mensaje del cliente y no en el prompt de sistema:
+     * así el prompt queda idéntico entre mensajes y se lee de la caché.
+     */
+    private static function withClock(array $messages): array
+    {
+        for ($i = count($messages) - 1; $i >= 0; $i--) {
+            if (($messages[$i]['role'] ?? '') === 'user') {
+                $content = trim((string) ($messages[$i]['content'] ?? ''));
+                $messages[$i]['content'] = ($content !== '' ? $content."\n\n" : '').PromptBuilder::clockNote();
+                break;
+            }
+        }
+
+        return $messages;
     }
 
     private static function redactImages(array $messages): array

@@ -9,6 +9,11 @@ import { money } from '@/lib/format';
 const props = defineProps({
     settings: Object,
     providers: Object,
+    modelOptions: Object,
+    modelPrices: Object,
+    efforts: Object,
+    budgetActions: Object,
+    spend: Object,
     defaultSystemMessages: Object,
     defaultKeywords: Array,
     stats: Object,
@@ -34,13 +39,19 @@ const systemMessageLabels = {
     payment_link: 'Envío del link de pago ({monto}, {horas}, {link})',
 };
 const providerOptions = [
-    { value: 'openai', label: 'OpenAI' },
     { value: 'anthropic', label: 'Anthropic (Claude)' },
+    { value: 'openai', label: 'OpenAI' },
 ];
 
 const engineForm = useForm({
-    provider: props.settings?.provider || 'openai',
+    provider: props.settings?.provider || 'anthropic',
     model: props.settings?.model || '',
+    ai_effort: props.settings?.ai_effort || 'low',
+    price_cache_read_per_million: props.settings?.price_cache_read_per_million ?? null,
+    price_cache_write_per_million: props.settings?.price_cache_write_per_million ?? null,
+    monthly_budget: props.settings?.monthly_budget ?? null,
+    budget_alert_percent: props.settings?.budget_alert_percent ?? 80,
+    budget_action: props.settings?.budget_action || 'alert',
     api_key: '',
     transcription_api_key: '',
     temperature: props.settings?.temperature ?? 0.4,
@@ -52,6 +63,29 @@ const engineForm = useForm({
     price_output_per_million: props.settings?.price_output_per_million ?? 0,
     system_messages: { ...(props.settings?.system_messages || {}) },
 });
+
+const CUSTOM = '__custom';
+const knownModels = computed(() => (props.modelOptions?.[engineForm.provider] || []).map((o) => o.value));
+const modelChoice = ref(!engineForm.model || knownModels.value.includes(engineForm.model) ? engineForm.model : CUSTOM);
+const modelSelectOptions = computed(() => [
+    { value: '', label: `Recomendado (${props.providers[engineForm.provider]})` },
+    ...(props.modelOptions?.[engineForm.provider] || []),
+    { value: CUSTOM, label: 'Otro modelo…' },
+]);
+function pickModel(value) {
+    modelChoice.value = value;
+    if (value !== CUSTOM) engineForm.model = value;
+}
+function pickProvider(value) {
+    engineForm.provider = value;
+    engineForm.model = '';
+    modelChoice.value = '';
+}
+const isClaude5 = computed(() => engineForm.provider === 'anthropic' && /^claude-(opus|sonnet|haiku|fable|mythos)-[5-9]/.test(engineForm.model || props.providers.anthropic));
+const listPrice = computed(() => props.modelPrices?.[engineForm.model || props.providers[engineForm.provider]] || null);
+const effortOptions = computed(() => Object.entries(props.efforts || {}).map(([value, label]) => ({ value, label })));
+const budgetActionOptions = computed(() => Object.entries(props.budgetActions || {}).map(([value, label]) => ({ value, label })));
+const usd = (n, d = 2) => 'US$ ' + Number(n || 0).toFixed(d);
 
 function saveEngine() {
     engineForm.put(route('ai-settings.engine.update'), {
@@ -243,10 +277,13 @@ const noKey = computed(() => !props.settings?.has_api_key && !props.settings?.en
             </Link>
             <div class="flex items-start gap-3 rounded-xl border border-line bg-surface p-4 shadow-card">
                 <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success"><DollarSign class="h-4 w-4" /></span>
-                <div>
-                    <p class="text-xs font-medium text-fg-subtle">Costo estimado del mes</p>
-                    <p class="text-lg font-semibold tabular-nums text-fg">US$ {{ Number(stats.cost_month).toFixed(4) }}</p>
-                    <p class="text-2xs text-fg-subtle">Según los precios por millón de tokens configurados.</p>
+                <div class="min-w-0 flex-1">
+                    <p class="text-xs font-medium text-fg-subtle">Gasto de la IA este mes</p>
+                    <p class="text-lg font-semibold tabular-nums text-fg">{{ usd(spend.month) }}<span v-if="spend.budget" class="text-sm font-normal text-fg-subtle"> de {{ usd(spend.budget) }}</span></p>
+                    <div v-if="spend.budget" class="mt-1 h-1.5 overflow-hidden rounded-full bg-subtle">
+                        <div class="h-full rounded-full" :class="spend.percent >= 100 ? 'bg-danger' : spend.percent >= spend.alert_percent ? 'bg-warning' : 'bg-success'" :style="{ width: Math.min(100, spend.percent) + '%' }" />
+                    </div>
+                    <p class="mt-1 text-2xs text-fg-subtle">Hoy {{ usd(spend.today, 4) }}<span v-if="spend.cache_hit !== null"> · {{ spend.cache_hit }}% leído de caché</span></p>
                 </div>
             </div>
         </div>
@@ -257,9 +294,11 @@ const noKey = computed(() => !props.settings?.has_api_key && !props.settings?.en
         <UiCard v-if="activeTab === 'engine'">
             <form id="engine-form" class="space-y-6" @submit.prevent="saveEngine">
                 <div class="grid gap-4 sm:grid-cols-3">
-                    <UiField label="Proveedor"><UiSelect v-model="engineForm.provider" :options="providerOptions" /></UiField>
-                    <UiField label="Modelo" :hint="`Vacío = ${providers[engineForm.provider]}`" :error="engineForm.errors.model">
-                        <UiInput v-model="engineForm.model" class="font-mono" :placeholder="providers[engineForm.provider]" />
+                    <UiField label="Proveedor"><UiSelect :model-value="engineForm.provider" :options="providerOptions" @update:model-value="pickProvider" /></UiField>
+                    <UiField label="Modelo" :error="engineForm.errors.model"
+                        :hint="listPrice ? `Lista: US$ ${listPrice[0]} entrada · US$ ${listPrice[1]} salida por millón` : ''">
+                        <UiSelect :model-value="modelChoice" :options="modelSelectOptions" @update:model-value="pickModel" />
+                        <UiInput v-if="modelChoice === CUSTOM" v-model="engineForm.model" class="mt-2 font-mono" placeholder="nombre-del-modelo" />
                     </UiField>
                     <UiField label="Llave secreta (API key)" :error="engineForm.errors.api_key">
                         <UiInput v-model="engineForm.api_key" type="password" autocomplete="new-password" class="font-mono" :error="noKey"
@@ -268,18 +307,47 @@ const noKey = computed(() => !props.settings?.has_api_key && !props.settings?.en
                 </div>
 
                 <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                    <UiField label="Creatividad (0 a 1.5)"><UiInput v-model.number="engineForm.temperature" type="number" step="0.05" min="0" max="1.5" /></UiField>
+                    <UiField v-if="isClaude5" label="Esfuerzo de razonamiento" hint="Bajo basta para atender chats.">
+                        <UiSelect v-model="engineForm.ai_effort" :options="effortOptions" />
+                    </UiField>
+                    <UiField v-else label="Creatividad (0 a 1.5)"><UiInput v-model.number="engineForm.temperature" type="number" step="0.05" min="0" max="1.5" /></UiField>
                     <UiField label="Espera para agrupar (s)"><UiInput v-model.number="engineForm.debounce_seconds" type="number" min="0" max="60" /></UiField>
                     <UiField label="Límite de mensajes de la IA"><UiInput v-model.number="engineForm.max_ai_replies" type="number" min="1" max="200" placeholder="Sin límite" /></UiField>
                     <UiField label="Mensajes de historial"><UiInput v-model.number="engineForm.history_messages" type="number" min="4" max="60" /></UiField>
                     <UiField label="Largo máximo (tokens)"><UiInput v-model.number="engineForm.max_output_tokens" type="number" min="100" max="4000" /></UiField>
-                    <UiField label="US$ por millón (entrada)"><UiInput v-model.number="engineForm.price_input_per_million" type="number" step="0.0001" min="0" /></UiField>
-                    <UiField label="US$ por millón (salida)"><UiInput v-model.number="engineForm.price_output_per_million" type="number" step="0.0001" min="0" /></UiField>
                     <UiField label="Llave OpenAI para audios">
                         <UiInput v-model="engineForm.transcription_api_key" type="password" autocomplete="new-password" class="font-mono" :placeholder="settings.has_transcription_api_key ? '•••••••• guardada' : 'Opcional'" />
                     </UiField>
                 </div>
                 <p class="-mt-3 text-xs text-fg-subtle">La espera para agrupar junta los mensajes seguidos del cliente (“hola”, “quiero”, “precio”) y responde una sola vez. El límite cuenta solo los mensajes de la IA desde la última intervención de un asesor.</p>
+
+                <div id="motor" class="space-y-3 border-t border-line pt-5">
+                    <div>
+                        <h3 class="text-sm font-semibold text-fg">Tope de gasto mensual</h3>
+                        <p class="text-xs text-fg-subtle">Se avisa al equipo al pasar el porcentaje elegido y otra vez al llegar al tope. El mes se cuenta en hora de Lima.</p>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-3">
+                        <UiField label="Tope del mes (US$)" :error="engineForm.errors.monthly_budget">
+                            <UiInput v-model.number="engineForm.monthly_budget" type="number" step="1" min="0" placeholder="Sin tope" />
+                        </UiField>
+                        <UiField label="Avisar al llegar al (%)" :error="engineForm.errors.budget_alert_percent">
+                            <UiInput v-model.number="engineForm.budget_alert_percent" type="number" min="10" max="99" />
+                        </UiField>
+                        <UiField label="Al llegar al tope"><UiSelect v-model="engineForm.budget_action" :options="budgetActionOptions" /></UiField>
+                    </div>
+                    <p v-if="spend.budget" class="text-xs text-fg-subtle">Al ritmo actual el mes cerraría en unos {{ usd(spend.projected) }}.</p>
+                </div>
+
+                <details class="rounded-lg border border-line p-4">
+                    <summary class="cursor-pointer text-sm font-semibold text-fg">Precios para calcular el gasto</summary>
+                    <p class="mt-2 text-xs text-fg-subtle">En 0 o vacío se usan los precios de lista del modelo<span v-if="settings.effective_prices"> (hoy: entrada {{ settings.effective_prices.input }}, salida {{ settings.effective_prices.output }}, caché leída {{ settings.effective_prices.cache_read }}, caché escrita {{ settings.effective_prices.cache_write }} US$ por millón)</span>. Cámbialos solo si tu proveedor te cobra otro precio.</p>
+                    <div class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                        <UiField label="Entrada"><UiInput v-model.number="engineForm.price_input_per_million" type="number" step="0.0001" min="0" /></UiField>
+                        <UiField label="Salida"><UiInput v-model.number="engineForm.price_output_per_million" type="number" step="0.0001" min="0" /></UiField>
+                        <UiField label="Caché leída"><UiInput v-model.number="engineForm.price_cache_read_per_million" type="number" step="0.0001" min="0" placeholder="Lista" /></UiField>
+                        <UiField label="Caché escrita"><UiInput v-model.number="engineForm.price_cache_write_per_million" type="number" step="0.0001" min="0" placeholder="Lista" /></UiField>
+                    </div>
+                </details>
 
                 <div class="space-y-3 border-t border-line pt-5">
                     <h3 class="text-sm font-semibold text-fg">Mensajes automáticos del sistema</h3>

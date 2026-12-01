@@ -19,19 +19,26 @@ class AiSettingController extends Controller
                 'business_name', 'bot_name', 'bot_role', 'tone', 'is_global_active', 'read_audio_enabled',
                 'read_images_enabled', 'handoff_keywords', 'provider', 'model', 'temperature', 'max_output_tokens',
                 'history_messages', 'debounce_seconds', 'max_ai_replies', 'price_input_per_million',
-                'price_output_per_million', 'system_messages',
+                'price_output_per_million', 'system_messages', 'ai_effort', 'price_cache_read_per_million',
+                'price_cache_write_per_million', 'monthly_budget', 'budget_alert_percent', 'budget_action',
             ]) + [
+                'effective_prices'          => $settings->prices(),
                 'has_api_key'               => filled($settings->api_key),
                 'has_transcription_api_key' => filled($settings->transcription_api_key),
                 'env_key_available'         => filled($settings->provider === 'anthropic' ? config('services.anthropic.api_key') : config('services.openai.api_key')),
             ],
             'providers'             => AiSetting::DEFAULT_MODELS,
+            'modelOptions'          => AiSetting::MODEL_OPTIONS,
+            'modelPrices'           => AiSetting::MODEL_PRICES,
+            'efforts'               => AiSetting::EFFORTS,
+            'budgetActions'         => AiSetting::BUDGET_ACTIONS,
+            'spend'                 => \App\Services\Ai\AiBudget::summary(),
             'defaultSystemMessages' => AiSetting::DEFAULT_SYSTEM_MESSAGES,
             'defaultKeywords'       => (new AiSetting)->handoffKeywords(),
             'stats'                 => [
                 'turns_today' => \App\Models\AiTurn::where('is_simulation', false)->whereDate('created_at', today())->count(),
                 'errors_today' => \App\Models\AiTurn::where('is_simulation', false)->where('status', 'error')->whereDate('created_at', today())->count(),
-                'cost_month'  => round((float) \App\Models\AiTurn::where('created_at', '>=', now()->startOfMonth())->sum('cost'), 4),
+                'cost_month'  => round(\App\Services\Ai\AiBudget::monthSpend(), 4),
             ],
             'paymentMethods' => PaymentMethod::orderBy('sort_order')->orderBy('id')->get(),
             'deliveryZones'  => DeliveryZone::all(),
@@ -75,6 +82,12 @@ class AiSettingController extends Controller
             'max_ai_replies'           => ['nullable', 'integer', 'min:1', 'max:200'],
             'price_input_per_million'  => ['required', 'numeric', 'min:0', 'max:1000'],
             'price_output_per_million' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'price_cache_read_per_million'  => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'price_cache_write_per_million' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'ai_effort'                => ['sometimes', 'in:'.implode(',', array_keys(AiSetting::EFFORTS))],
+            'monthly_budget'           => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'budget_alert_percent'     => ['sometimes', 'integer', 'min:10', 'max:99'],
+            'budget_action'            => ['sometimes', 'in:'.implode(',', array_keys(AiSetting::BUDGET_ACTIONS))],
             'system_messages'          => ['nullable', 'array'],
             'system_messages.*'        => ['nullable', 'string', 'max:1000'],
         ]);
@@ -96,6 +109,15 @@ class AiSettingController extends Controller
             $validated['system_messages'] ?? [],
             AiSetting::DEFAULT_SYSTEM_MESSAGES
         );
+
+        // Si cambia el tope o el porcentaje de aviso, las alertas del mes vuelven a avisar.
+        if (array_key_exists('monthly_budget', $validated) && (float) $validated['monthly_budget'] !== (float) $settings->monthly_budget
+            || (isset($validated['budget_alert_percent']) && (int) $validated['budget_alert_percent'] !== (int) $settings->budget_alert_percent)) {
+            $validated['budget_alerts'] = null;
+        }
+        if (array_key_exists('monthly_budget', $validated) && ! ($validated['monthly_budget'] > 0)) {
+            $validated['monthly_budget'] = null;
+        }
 
         $settings->update($validated);
 

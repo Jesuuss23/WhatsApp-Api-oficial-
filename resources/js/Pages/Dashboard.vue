@@ -5,6 +5,7 @@ import { Bot, CircleDollarSign, Clock, Hourglass, MessageCircle, PackageCheck, S
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAvatar, UiBadge, UiButton, UiCard, UiEmpty, UiStat } from '@/Components/ui';
 import WeekSalesChart from '@/Components/Dashboard/WeekSalesChart.vue';
+import AiSpendCard from '@/Components/Dashboard/AiSpendCard.vue';
 import { money, relative, statusOf } from '@/lib/format';
 
 const props = defineProps({
@@ -14,6 +15,7 @@ const props = defineProps({
     delivery: { type: Object, default: null },
     waiting: { type: Array, default: () => [] },
     recentOrders: { type: Array, default: () => [] },
+    aiSpend: { type: Object, default: null },
 });
 
 const page = usePage();
@@ -67,6 +69,8 @@ const responseLabel = computed(() => {
         </div>
 
         <div class="mt-6 grid gap-6 lg:grid-cols-5">
+            <AiSpendCard v-if="aiSpend" :initial="aiSpend" class="lg:col-span-5" />
+
             <UiCard v-if="sales" class="lg:col-span-3" title="Ventas de los últimos 7 días" :description="`${money(weekTotal, 0)} en la semana`">
                 <WeekSalesChart :days="sales.week" />
             </UiCard>

@@ -256,6 +256,7 @@ class ChatController extends Controller
                 'conversations' => $contact->conversations()->count(),
                 'first_seen' => $contact->created_at?->toIso8601String(),
             ],
+            'stage' => \App\Services\Ai\AiInsights::stageFor($conversation),
             'orders' => $orders->map(fn ($o) => [
                 'id' => $o->id,
                 'total' => (float) $o->total,

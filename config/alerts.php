@@ -118,6 +118,12 @@ return [
             'roles' => ['Supervisor', 'Asesor'],
             'channels' => ['panel', 'push'],
         ],
+        'ai_budget' => [
+            'label' => 'Gasto de la IA cerca o encima del tope mensual',
+            'severity' => 'alta',
+            'roles' => [],
+            'channels' => ['panel', 'push', 'email'],
+        ],
         'system_error' => [
             'label' => 'Error del sistema',
             'severity' => 'alta',

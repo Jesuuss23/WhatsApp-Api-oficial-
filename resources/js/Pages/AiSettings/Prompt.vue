@@ -3,8 +3,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 import axios from 'axios';
-import { Cog, History, Image as ImageIcon, Paperclip, RotateCcw, ScrollText, SendHorizontal, Settings2, UserRound } from 'lucide-vue-next';
+import { Cog, FlaskConical, History, Image as ImageIcon, Paperclip, RotateCcw, ScrollText, SendHorizontal, Settings2, UserRound } from 'lucide-vue-next';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiField, UiInput, UiTextarea } from '@/Components/ui';
+import PromptTests from '@/Components/Ai/PromptTests.vue';
 
 const props = defineProps({
     sectionTitles: Object,
@@ -12,6 +13,9 @@ const props = defineProps({
     activeVersionId: Number,
     versions: Array,
     engine: Object,
+    testCases: { type: Array, default: () => [] },
+    latestRun: { type: Object, default: null },
+    tools: { type: Array, default: () => [] },
 });
 
 const hints = {
@@ -25,17 +29,26 @@ const hints = {
 const form = useForm({
     sections: { ...props.sections },
     note: '',
+    confirm_failing: false,
 });
+const testRun = ref(props.latestRun);
 
 const savedSnapshot = ref(JSON.stringify(props.sections));
 const dirty = computed(() => JSON.stringify(form.sections) !== savedSnapshot.value);
 
-function publish() {
+function publish(confirmFailing = false) {
+    form.confirm_failing = confirmFailing;
     form.post(route('ai-prompt.store'), {
         preserveScroll: true,
         onSuccess: () => {
             savedSnapshot.value = JSON.stringify(form.sections);
             form.note = '';
+        },
+        onError: (errors) => {
+            // Las conversaciones de prueba fallan o no se corrieron: se pide confirmación.
+            if (errors.tests && !confirmFailing && confirm(`${errors.tests}\n\n¿Publicar igual? La IA usará este prompt desde el próximo mensaje.`)) {
+                publish(true);
+            }
         },
     });
 }
@@ -142,6 +155,7 @@ const noteIcon = { file: Paperclip, event: Cog, handoff: UserRound };
                             <UiTextarea v-model="form.sections[key]" rows="5" class="text-sm" />
                         </UiField>
 
+                        <UiAlert v-if="form.errors.tests" tone="warning">{{ form.errors.tests }}</UiAlert>
                         <UiAlert tone="info" title="Reglas del sistema">
                             La IA siempre las sigue: precios, delivery y pagos salen solo del catálogo; el total del pedido lo calcula el sistema; nunca confirma pagos; un “ya pagué” sin foto no es comprobante.
                         </UiAlert>
@@ -150,10 +164,12 @@ const noteIcon = { file: Paperclip, event: Cog, handoff: UserRound };
                     <template #footer>
                         <div class="flex w-full flex-col gap-2 sm:flex-row">
                             <UiInput v-model="form.note" maxlength="200" placeholder="Nota de la versión (opcional): qué cambiaste" class="flex-1" />
-                            <UiButton variant="primary" :loading="form.processing" @click="publish">Guardar y usar esta versión</UiButton>
+                            <UiButton variant="primary" :loading="form.processing" @click="publish()">Guardar y usar esta versión</UiButton>
                         </div>
                     </template>
                 </UiCard>
+
+                <PromptTests :cases="testCases" :latest-run="latestRun" :tools="tools" :sections="form.sections" @run-finished="testRun = $event" />
 
                 <UiCard title="Historial de versiones" flush>
                     <template #actions><History class="h-4 w-4 text-fg-subtle" /></template>
@@ -164,6 +180,9 @@ const noteIcon = { file: Paperclip, event: Cog, handoff: UserRound };
                                 <p class="flex items-center gap-2 font-medium text-fg">
                                     Versión {{ v.version }}
                                     <UiBadge v-if="v.id === activeVersionId" tone="success" size="xs">En uso</UiBadge>
+                                    <UiBadge v-if="v.tests" :tone="v.tests.failed ? 'danger' : 'success'" size="xs" :title="'Conversaciones de prueba al publicar'">
+                                        <FlaskConical class="mr-0.5 h-3 w-3" />{{ v.tests.passed }}/{{ v.tests.passed + v.tests.failed }}
+                                    </UiBadge>
                                 </p>
                                 <p class="truncate text-xs text-fg-subtle">{{ v.created_at }} · {{ v.author || 'Sistema' }}<span v-if="v.note"> · {{ v.note }}</span></p>
                             </div>

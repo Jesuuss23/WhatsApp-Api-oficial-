@@ -8,7 +8,9 @@ import { PageHeader, UiBadge, UiCard, UiEmpty, UiPagination } from '@/Components
 const props = defineProps({
     turns: Object,
     filter: String,
+    spend: Object,
 });
+const usd = (n, d = 2) => 'US$ ' + Number(n || 0).toFixed(d);
 
 const filters = {
     all: 'Todos',
@@ -25,6 +27,25 @@ const pretty = (value) => JSON.stringify(value, null, 2);
 <template>
     <AuthenticatedLayout title="Registro de la IA">
         <PageHeader title="Registro de la IA" description="Cada respuesta: qué vio, qué herramientas usó, qué respondió y cuánto costó." />
+
+        <div v-if="spend" class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="rounded-xl border border-line bg-surface p-3 shadow-card">
+                <p class="text-2xs text-fg-subtle">Gasto de hoy</p>
+                <p class="font-semibold tabular-nums text-fg">{{ usd(spend.today, 4) }}</p>
+            </div>
+            <div class="rounded-xl border border-line bg-surface p-3 shadow-card">
+                <p class="text-2xs text-fg-subtle">Gasto del mes</p>
+                <p class="font-semibold tabular-nums text-fg">{{ usd(spend.month) }}<span v-if="spend.budget" class="text-xs font-normal text-fg-subtle"> de {{ usd(spend.budget, 0) }}</span></p>
+            </div>
+            <div class="rounded-xl border border-line bg-surface p-3 shadow-card">
+                <p class="text-2xs text-fg-subtle">Promedio por respuesta (hoy)</p>
+                <p class="font-semibold tabular-nums text-fg">{{ spend.avg_turn !== null ? usd(spend.avg_turn, 4) : '—' }}</p>
+            </div>
+            <div class="rounded-xl border border-line bg-surface p-3 shadow-card">
+                <p class="text-2xs text-fg-subtle">Leído de caché (mes)</p>
+                <p class="font-semibold tabular-nums text-fg">{{ spend.cache_hit !== null ? spend.cache_hit + '%' : '—' }}</p>
+            </div>
+        </div>
 
         <div class="mb-3 flex gap-1 overflow-x-auto scrollbar-none">
             <Link
@@ -67,7 +88,7 @@ const pretty = (value) => JSON.stringify(value, null, 2);
                     <div v-if="open === t.id" class="space-y-3 bg-subtle/40 px-4 pb-4 pt-2">
                         <div class="flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
                             <UiBadge size="xs">{{ t.provider }} · {{ t.model }}</UiBadge>
-                            <span>{{ t.input_tokens }} tokens de entrada · {{ t.output_tokens }} de salida</span>
+                            <span>{{ t.input_tokens }} tokens de entrada · {{ t.output_tokens }} de salida<template v-if="t.cache_read_tokens || t.cache_write_tokens"> · {{ t.cache_read_tokens }} leídos de caché · {{ t.cache_write_tokens }} guardados en caché</template></span>
                             <Link v-if="t.conversation_id" :href="route('chat.show', t.conversation_id)" class="ui-link inline-flex items-center gap-1"><MessageSquare class="h-3 w-3" /> Abrir chat</Link>
                         </div>
 

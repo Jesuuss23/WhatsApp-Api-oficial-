@@ -1,5 +1,5 @@
 import {
-    ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, LayoutDashboard,
+    ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
     LineChart, Megaphone, MessageCircle, MessageSquareHeart, Server, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
     Tags, Target, Truck, Users, Workflow, Zap,
 } from 'lucide-vue-next';
@@ -40,7 +40,8 @@ export const sections = [
             { label: 'Sistema de pedidos', route: 'order-sync.edit', match: 'order-sync.*', icon: ArrowLeftRight, can: 'catalog.manage' },
             { label: 'Campañas', route: 'campaigns.index', match: 'campaigns.*', icon: Megaphone, can: 'campaigns.manage' },
             { label: 'Pagos', route: 'payments.index', match: 'payments.*', icon: Receipt, can: 'payments' },
-            { label: 'Reportes', route: 'reports.index', match: 'reports.*', icon: LineChart, can: 'reports' },
+            { label: 'Reportes', route: 'reports.index', match: 'reports.index', icon: LineChart, can: 'reports' },
+            { label: 'Rendimiento de la IA', route: 'reports.ai', match: 'reports.ai', icon: Gauge, can: 'reports' },
             { label: 'Etiquetas', route: 'tags.index', match: 'tags.*', icon: Tags, can: 'tags.manage' },
             { label: 'Reglas de etiquetas', route: 'admin.tag-rules.index', match: 'admin.tag-rules.*', icon: Target, can: 'tags.manage' },
             { label: 'Archivos', route: 'files.index', match: 'files.*', icon: FolderOpen, can: 'files' },

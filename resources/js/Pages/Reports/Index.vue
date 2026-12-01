@@ -36,7 +36,9 @@ async function open(kind, userId, name) {
 
 <template>
     <AuthenticatedLayout title="Reportes">
-        <PageHeader title="Reportes" description="Ventas entregadas por asesor y por la IA, y efectividad del reparto." />
+        <PageHeader title="Reportes" description="Ventas entregadas por asesor y por la IA, y efectividad del reparto.">
+            <UiButton :href="route('reports.ai')" :icon="Bot">Rendimiento de la IA</UiButton>
+        </PageHeader>
 
         <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <UiStat label="Ventas entregadas" :value="money(metrics.totalSales)" :hint="`${number(metrics.totalOrders)} pedidos completados`" :icon="Wallet" tone="success" />

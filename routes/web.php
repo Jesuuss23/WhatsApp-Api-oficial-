@@ -76,6 +76,7 @@ Route::redirect('/', '/dashboard');
 Route::middleware('auth')->group(function () {
 
     Route::get('/dashboard', \App\Http\Controllers\DashboardController::class)->name('dashboard');
+    Route::get('/dashboard/ai-spend', [\App\Http\Controllers\DashboardController::class, 'aiSpendJson'])->name('dashboard.ai-spend');
 
     // Perfil (todos los usuarios)
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -184,6 +185,7 @@ Route::middleware('auth')->group(function () {
     */
     Route::middleware('can:reports')->group(function () {
         Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/ai', \App\Http\Controllers\AiPerformanceController::class)->name('reports.ai');
         Route::get('/api/reports/orders-by-seller/{user}', [ReportController::class, 'ordersBySeller'])->name('api.reports.ordersBySeller');
         Route::get('/api/reports/orders-by-repartidor/{user}', [ReportController::class, 'ordersByRepartidor'])->name('api.reports.ordersByRepartidor');
     });
@@ -202,6 +204,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/ai-prompt/versions/{version}/activate', [AiPromptController::class, 'activate'])->name('ai-prompt.activate');
         Route::post('/ai-prompt/simulate', [AiPromptController::class, 'simulate'])->middleware('throttle:30,1')->name('ai-prompt.simulate');
         Route::get('/ai-turns', [AiPromptController::class, 'turns'])->name('ai-turns.index');
+        Route::post('/ai-tests', [\App\Http\Controllers\AiTestController::class, 'store'])->name('ai-tests.store');
+        Route::post('/ai-tests/examples', [\App\Http\Controllers\AiTestController::class, 'examples'])->name('ai-tests.examples');
+        Route::post('/ai-tests/finalize', [\App\Http\Controllers\AiTestController::class, 'finalize'])->name('ai-tests.finalize');
+        Route::put('/ai-tests/{case}', [\App\Http\Controllers\AiTestController::class, 'update'])->name('ai-tests.update');
+        Route::delete('/ai-tests/{case}', [\App\Http\Controllers\AiTestController::class, 'destroy'])->name('ai-tests.destroy');
+        Route::post('/ai-tests/{case}/run', [\App\Http\Controllers\AiTestController::class, 'run'])->middleware('throttle:60,1')->name('ai-tests.run');
         Route::post('/ai-settings/payment-methods', [AiSettingController::class, 'storePaymentMethod'])->name('ai-settings.payment-methods.store');
         Route::put('/ai-settings/payment-methods/{id}', [AiSettingController::class, 'updatePaymentMethod'])->name('ai-settings.payment-methods.update');
         Route::delete('/ai-settings/payment-methods/{id}', [AiSettingController::class, 'destroyPaymentMethod'])->name('ai-settings.payment-methods.destroy');
