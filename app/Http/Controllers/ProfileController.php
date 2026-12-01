@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\Auth\Devices;
+use App\Services\Auth\IpGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -14,9 +16,27 @@ class ProfileController extends Controller
     /**
      * Display the user's profile form.
      */
-    public function edit(Request $request): Response
+    public function edit(Request $request, Devices $devices, IpGuard $ips): Response
     {
-        return Inertia::render('Profile/Edit');
+        $user = $request->user();
+        $current = $devices->sessionDeviceId($request, $user);
+
+        return Inertia::render('Profile/Edit', [
+            'devices' => $user->trustedDevices()->orderByDesc('last_used_at')->get()->map(fn ($d) => [
+                'id' => $d->id,
+                'name' => $d->name,
+                'ip' => $d->ip_address,
+                'last_used_at' => $d->last_used_at?->toIso8601String(),
+                'created_at' => $d->created_at->toIso8601String(),
+                'trusted_until' => $d->isTrusted() ? $d->trusted_until->toIso8601String() : null,
+                'current' => $d->id === $current,
+            ]),
+            'trustDays' => (int) config('security.trusted_device_days'),
+            'allowedIps' => $user->isSuperAdmin() ? [
+                'list' => $ips->allowed(),
+                'current' => $request->ip(),
+            ] : null,
+        ]);
     }
 
     /**

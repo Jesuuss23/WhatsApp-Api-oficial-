@@ -4,10 +4,14 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Services\Auth\Devices;
+use App\Services\Auth\IpGuard;
+use App\Support\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,13 +31,23 @@ class AuthenticatedSessionController extends Controller
     /**
      * Handle an incoming authentication request.
      */
-    public function store(LoginRequest $request): RedirectResponse
+    public function store(LoginRequest $request, Devices $devices, IpGuard $ips): RedirectResponse
     {
         $request->authenticate();
-
-        // Con segundo factor: la sesión no queda abierta hasta ingresar el código.
         $user = Auth::user();
-        if ($user->hasTwoFactor()) {
+
+        // El Superadministrador solo entra desde sus redes permitidas.
+        if ($ips->blocks($user, $request)) {
+            Auth::guard('web')->logout();
+            Audit::log('security.ip_blocked', $user, ['ip' => $request->ip()]);
+
+            throw ValidationException::withMessages(['email' => 'Tu cuenta solo puede entrar desde las redes autorizadas (oficina o VPN).']);
+        }
+
+        // Con segundo factor: la sesión no queda abierta hasta ingresar el código,
+        // salvo en un dispositivo de confianza.
+        $device = $devices->current($request, $user);
+        if ($user->hasTwoFactor() && ! $device?->isTrusted()) {
             Auth::guard('web')->logout();
             $request->session()->regenerate();
             $request->session()->put([
@@ -46,6 +60,7 @@ class AuthenticatedSessionController extends Controller
         }
 
         $request->session()->regenerate();
+        $devices->signIn($request, $user, $device);
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

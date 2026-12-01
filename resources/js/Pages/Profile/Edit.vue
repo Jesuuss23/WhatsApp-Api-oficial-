@@ -1,10 +1,16 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { useForm, usePage } from '@inertiajs/vue3';
-import { Copy, KeyRound, Monitor, Moon, ShieldCheck, ShieldOff, Sun } from 'lucide-vue-next';
+import { router, useForm, usePage } from '@inertiajs/vue3';
+import { Copy, Globe, KeyRound, LogOut, Monitor, Moon, ShieldCheck, ShieldOff, Sun } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiField, UiInput } from '@/Components/ui';
+import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiField, UiInput, UiTextarea } from '@/Components/ui';
 import { useTheme } from '@/composables/useTheme';
+
+const props = defineProps({
+    devices: { type: Array, default: () => [] },
+    trustDays: { type: Number, default: 0 },
+    allowedIps: { type: Object, default: null },
+});
 
 const page = usePage();
 const user = page.props.auth.user;
@@ -22,6 +28,26 @@ function copyCodes() {
     copiedCodes.value = true;
 }
 const { theme, setTheme } = useTheme();
+
+// ----- Mis dispositivos
+const fmt = (v) => (v ? new Date(v).toLocaleString('es-PE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const others = computed(() => props.devices.filter((d) => !d.current).length);
+function revoke(device) {
+    const msg = device.current ? 'Vas a cerrar la sesión en este dispositivo. ¿Continuar?' : `¿Cerrar la sesión en «${device.name}»?`;
+    if (confirm(msg)) router.delete(route('profile.devices.destroy', device.id), { preserveScroll: true });
+}
+function revokeOthers() {
+    if (confirm('¿Cerrar la sesión en todos los demás dispositivos?')) router.delete(route('profile.devices.destroy-others'), { preserveScroll: true });
+}
+const untrust = (device) => router.delete(route('profile.devices.untrust', device.id), { preserveScroll: true });
+
+// ----- Redes permitidas (Superadministrador)
+const ipsForm = useForm({ ips: (props.allowedIps?.list ?? []).join('\n'), password: '' });
+function addCurrentIp() {
+    const lines = ipsForm.ips.split(/[\s,]+/).filter(Boolean);
+    if (!lines.includes(props.allowedIps.current)) ipsForm.ips = [...lines, props.allowedIps.current].join('\n');
+}
+const saveIps = () => ipsForm.put(route('profile.allowed-ips'), { preserveScroll: true, onSuccess: () => ipsForm.reset('password') });
 
 const profile = useForm({ name: user.name, email: user.email });
 const password = useForm({ current_password: '', password: '', password_confirmation: '' });
@@ -102,7 +128,7 @@ const themes = [
                         <UiButton size="xs" class="mt-3" :icon="Copy" @click="copyCodes">{{ copiedCodes ? 'Copiados' : 'Copiar códigos' }}</UiButton>
                     </UiAlert>
                     <div v-if="!twoFactor" class="flex flex-wrap items-center justify-between gap-3">
-                        <p class="text-sm text-fg-muted">Recomendado para todos. Obligatorio para Administrador y Supervisor.</p>
+                        <p class="text-sm text-fg-muted">Recomendado para todos. Obligatorio para tu rol si así lo definió el administrador.</p>
                         <UiButton variant="primary" :icon="ShieldCheck" :href="route('two-factor.setup')">Activar</UiButton>
                     </div>
                     <template v-else>
@@ -117,6 +143,51 @@ const themes = [
                             <UiButton @click="tfaAction = null">Cancelar</UiButton>
                             <UiButton type="submit" :variant="tfaAction === 'disable' ? 'danger' : 'primary'" :loading="tfa.processing">{{ tfaAction === 'disable' ? 'Desactivar' : 'Generar' }}</UiButton>
                         </form>
+                    </template>
+                </UiCard>
+
+                <UiCard id="dispositivos" title="Mis dispositivos" description="Dónde está abierta tu cuenta. Te avisamos por correo cuando se entra desde uno nuevo.">
+                    <template #actions>
+                        <UiButton v-if="others" size="sm" variant="danger-soft" :icon="LogOut" @click="revokeOthers">Cerrar en los demás</UiButton>
+                    </template>
+                    <ul class="divide-y divide-line">
+                        <li v-for="d in devices" :key="d.id" class="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                            <div class="min-w-0 flex-1">
+                                <p class="flex flex-wrap items-center gap-2 text-sm font-medium text-fg">
+                                    {{ d.name }}
+                                    <UiBadge v-if="d.current" tone="primary">Este dispositivo</UiBadge>
+                                    <UiBadge v-if="d.trusted_until" tone="success" dot>De confianza</UiBadge>
+                                </p>
+                                <p class="text-xs text-fg-subtle">
+                                    IP {{ d.ip || '—' }} · Último uso {{ fmt(d.last_used_at) }}
+                                    <template v-if="d.trusted_until"> · Sin código hasta {{ fmt(d.trusted_until) }}</template>
+                                </p>
+                            </div>
+                            <div class="flex gap-2">
+                                <UiButton v-if="d.trusted_until" size="xs" @click="untrust(d)">Pedir código</UiButton>
+                                <UiButton size="xs" variant="danger-soft" @click="revoke(d)">Cerrar sesión</UiButton>
+                            </div>
+                        </li>
+                    </ul>
+                    <p v-if="twoFactor && trustDays" class="mt-4 text-xs text-fg-subtle">Al ingresar el código del celular puedes marcar el dispositivo como de confianza: no lo volverá a pedir durante {{ trustDays }} días.</p>
+                </UiCard>
+
+                <UiCard v-if="allowedIps" title="Redes permitidas" description="Solo para el Superadministrador: limita desde qué IP o VPN se puede entrar con tu rol.">
+                    <template #actions>
+                        <UiBadge :tone="allowedIps.list.length ? 'success' : 'neutral'" dot>{{ allowedIps.list.length ? 'Restringido' : 'Cualquier red' }}</UiBadge>
+                    </template>
+                    <form id="allowed-ips" class="space-y-4" @submit.prevent="saveIps">
+                        <UiField label="IP o rangos, uno por línea" for="ips" :error="ipsForm.errors.ips" :hint="`Tu IP actual es ${allowedIps.current}. Vacío = sin restricción.`">
+                            <UiTextarea id="ips" v-model="ipsForm.ips" rows="4" class="font-mono" placeholder="190.12.34.56&#10;10.8.0.0/24" />
+                        </UiField>
+                        <UiButton size="xs" :icon="Globe" @click="addCurrentIp">Agregar mi IP actual</UiButton>
+                        <UiField label="Confirma con tu contraseña" for="ips_password" :error="ipsForm.errors.password">
+                            <UiInput id="ips_password" v-model="ipsForm.password" type="password" autocomplete="current-password" />
+                        </UiField>
+                        <UiAlert tone="info">Si quedas fuera (cambió la IP de la oficina), en el servidor corre <code class="font-mono">php artisan security:superadmin-ips --clear</code>.</UiAlert>
+                    </form>
+                    <template #footer>
+                        <UiButton type="submit" form="allowed-ips" variant="primary" :loading="ipsForm.processing">Guardar</UiButton>
                     </template>
                 </UiCard>
 

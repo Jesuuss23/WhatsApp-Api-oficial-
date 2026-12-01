@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Auth\Devices;
 use App\Services\Auth\TwoFactor;
 use App\Support\Audit;
 use Illuminate\Http\Request;
@@ -14,7 +15,7 @@ use Inertia\Inertia;
 
 class TwoFactorController extends Controller
 {
-    public function __construct(private TwoFactor $twoFactor) {}
+    public function __construct(private TwoFactor $twoFactor, private Devices $devices) {}
 
     // ----- Paso de inicio de sesión ------------------------------------
 
@@ -24,7 +25,7 @@ class TwoFactorController extends Controller
             return redirect()->route('login');
         }
 
-        return Inertia::render('Auth/TwoFactorChallenge');
+        return Inertia::render('Auth/TwoFactorChallenge', ['trustDays' => (int) config('security.trusted_device_days')]);
     }
 
     public function verifyChallenge(Request $request)
@@ -32,6 +33,7 @@ class TwoFactorController extends Controller
         $data = $request->validate([
             'code' => ['nullable', 'string', 'max:20'],
             'recovery_code' => ['nullable', 'string', 'max:20'],
+            'trust_device' => ['nullable', 'boolean'],
         ]);
 
         $user = User::find($request->session()->get('login.2fa.id'));
@@ -61,6 +63,7 @@ class TwoFactorController extends Controller
 
         Auth::login($user, $remember);
         $request->session()->regenerate();
+        $this->devices->signIn($request, $user, $this->devices->current($request, $user), trust: (bool) ($data['trust_device'] ?? false));
 
         if (filled($data['recovery_code'] ?? null)) {
             Audit::log('two_factor.recovery_used', $user);
@@ -141,7 +144,7 @@ class TwoFactorController extends Controller
     }
 
     /** El administrador lo restablece cuando alguien pierde el celular. */
-    public function reset(\Illuminate\Http\Request $request, User $user)
+    public function reset(Request $request, User $user)
     {
         // Un Administrador no puede quitarle el segundo factor a un administrador (sería una vía para tomar su cuenta).
         abort_unless($request->user()->canManageUser($user), 403, 'Solo el Superadministrador puede restablecer el segundo factor de un administrador.');
@@ -154,5 +157,6 @@ class TwoFactorController extends Controller
     private function clear(User $user): void
     {
         $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+        $this->devices->untrustAll($user);
     }
 }
