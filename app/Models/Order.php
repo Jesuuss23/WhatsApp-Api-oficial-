@@ -15,6 +15,7 @@ class Order extends Model
     'subtotal', 'delivery_cost', 'total', 'payment_method_id', 'payment_proof_photo',
     'operation_number', 'status', 'context', 'referral_data', 'items', 'delivery_zone_id', 'paid_at',
     'delivery_evidence_photo', 'delivered_at', 'notified', 'survey_due_at', 'survey_sent_at', 'rating', 'rated_at',
+    'external_ref', 'fulfillment_status', 'fulfillment_note', 'fulfillment_at', 'stock_committed_at',
 ];
 
     protected $casts = [
@@ -30,6 +31,8 @@ class Order extends Model
         'survey_sent_at' => 'datetime',
         'rated_at'      => 'datetime',
         'rating'        => 'integer',
+        'fulfillment_at' => 'datetime',
+        'stock_committed_at' => 'datetime',
     ];
 
     public function conversation()
@@ -74,6 +77,16 @@ class Order extends Model
     public function paymentLinks()
     {
         return $this->hasMany(PaymentLink::class);
+    }
+
+    public function syncDeliveries()
+    {
+        return $this->hasMany(OrderSyncDelivery::class);
+    }
+
+    public function stockReservations()
+    {
+        return $this->hasMany(StockReservation::class);
     }
 
     public function aiAlerts()

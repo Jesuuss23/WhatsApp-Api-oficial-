@@ -9,6 +9,7 @@ Schedule::command('flows:tick')->everyMinute()->withoutOverlapping();
 Schedule::command('tags:inactive-contacts')->hourly()->withoutOverlapping();
 Schedule::command('catalog:sync')->everyMinute()->withoutOverlapping();
 Schedule::command('messaging:tick')->everyMinute()->withoutOverlapping(10);
+Schedule::command('orders:tick')->everyMinute()->withoutOverlapping(10);
 Schedule::command('whatsapp:sync-templates')->dailyAt('05:00')->timezone('America/Lima');
 Schedule::command('system:health')->everyFiveMinutes()->withoutOverlapping();
 
@@ -19,8 +20,10 @@ Schedule::command('system:backup --verify')->monthlyOn(1, '04:00')->timezone('Am
 // Conservación de datos según lo configurado en Sistema (0 = no se borra nada).
 Schedule::command('system:prune-data')->dailyAt('03:30')->timezone('America/Lima')->withoutOverlapping();
 
-// La campana guarda 30 días de alertas; el registro de errores, 90.
+// La campana guarda 30 días de alertas; el registro de errores y de envíos de pedidos, 90.
 Schedule::call(fn () => DB::table('notifications')->where('created_at', '<', now()->subDays(30))->delete())
     ->daily()->name('alerts:prune');
+Schedule::call(fn () => DB::table('order_sync_deliveries')->where('created_at', '<', now()->subDays(90))->delete())
+    ->daily()->name('order-sync:prune');
 Schedule::call(fn () => DB::table('error_reports')->where('last_seen_at', '<', now()->subDays(90))->delete())
     ->daily()->name('errors:prune');

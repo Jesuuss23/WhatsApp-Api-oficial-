@@ -7,6 +7,8 @@ use App\Services\Alerts\AlertService;
 use App\Services\Flows\FlowTriggers;
 use App\Services\Messaging\CampaignService;
 use App\Services\Messaging\CustomerNotifier;
+use App\Services\Orders\OrderSync;
+use App\Services\Orders\StockService;
 use Illuminate\Contracts\Events\ShouldHandleEventsAfterCommit;
 
 class OrderObserver implements ShouldHandleEventsAfterCommit
@@ -26,9 +28,10 @@ class OrderObserver implements ShouldHandleEventsAfterCommit
         );
 
         CampaignService::attributeOrder($order);
+        app(OrderSync::class)->orderCreated($order);
     }
 
-    /** Cambio de estado o pago confirmado: puede iniciar flujos y avisar al cliente. */
+    /** Cambio de estado o pago confirmado: flujos, stock, envío al otro sistema y aviso al cliente. */
     public function updated(Order $order): void
     {
         $statusChanged = $order->wasChanged('status');
@@ -38,6 +41,8 @@ class OrderObserver implements ShouldHandleEventsAfterCommit
         }
 
         if ($statusChanged) {
+            app(StockService::class)->statusChanged($order);
+            app(OrderSync::class)->orderStatusChanged($order);
             app(CustomerNotifier::class)->orderStatusChanged($order);
         }
     }

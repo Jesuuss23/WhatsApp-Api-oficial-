@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { Copy, Megaphone, Pencil, Plus, ShieldOff, ShoppingBag, Star, StickyNote, Trash2, X } from 'lucide-vue-next';
+import { ArrowLeftRight, Copy, Megaphone, Pencil, Plus, ShieldOff, ShoppingBag, Star, StickyNote, Trash2, X } from 'lucide-vue-next';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -149,8 +149,13 @@ async function copyPhone() {
                             <UiBadge size="xs" :tone="statusOf(o.status).tone">{{ o.status_label }}</UiBadge>
                         </div>
                         <p class="mt-1 line-clamp-2 text-2xs text-fg-subtle">{{ o.details }}</p>
+                        <p v-if="o.fulfillment" :class="['mt-1 flex items-center gap-1 text-2xs', o.fulfillment_cancelled ? 'text-danger' : 'text-accent']" :title="o.fulfillment_note || ''">
+                            <ArrowLeftRight class="h-3 w-3 shrink-0" />
+                            <span class="truncate">{{ o.fulfillment }}<template v-if="o.fulfillment_note"> · {{ o.fulfillment_note }}</template></span>
+                        </p>
                         <p class="mt-1 flex items-center gap-2 text-2xs text-fg-subtle">
                             <span>{{ relative(o.created_at) }}</span>
+                            <span v-if="o.external_ref" class="font-mono" title="Número en tu otro sistema">{{ o.external_ref }}</span>
                             <span v-if="o.rating" :class="['ml-auto inline-flex items-center gap-0.5 font-medium', o.rating <= 2 ? 'text-danger' : 'text-warning']"><Star class="h-3 w-3 fill-current" />{{ o.rating }}/5</span>
                         </p>
                     </li>

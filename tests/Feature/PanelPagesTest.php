@@ -20,7 +20,7 @@ class PanelPagesTest extends TestCase
             ['/admin/products'], ['/ai-settings'], ['/ia-sections'], ['/flows'], ['/flows/runs'],
             ['/tags'], ['/admin/tag-rules'], ['/admin/quick-replies'], ['/admin/export'],
             ['/admin/users'], ['/internal-chat'], ['/profile'], ['/notifications'], ['/settings/alerts'],
-            ['/settings/catalog'], ['/settings/system'],
+            ['/settings/catalog'], ['/settings/system'], ['/settings/order-sync'], ['/settings/customer-messages'],
         ];
     }
 
