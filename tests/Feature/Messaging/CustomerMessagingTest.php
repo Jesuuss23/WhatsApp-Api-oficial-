@@ -400,7 +400,7 @@ class CustomerMessagingTest extends TestCase
 
         $first = Message::where('origin', 'campaign')->orderBy('id')->first();
         $this->assertSame('template', $first->tipo);
-        $this->assertSame(['type' => 'image', 'link' => 'https://granja.pe/promo.jpg'], $first->outbound_payload['template']['header']);
+        $this->assertEquals(['type' => 'image', 'link' => 'https://granja.pe/promo.jpg'], $first->outbound_payload['template']['header']); // MySQL reordena claves JSON
         $payload = collect($this->sent)->firstWhere('type', 'template');
         $this->assertSame('header', $payload['template']['components'][0]['type']);
         $this->assertSame('es_PE', $payload['template']['language']['code']);
