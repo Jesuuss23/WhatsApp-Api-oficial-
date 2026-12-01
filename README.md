@@ -88,6 +88,12 @@ Aparte de la API oficial se pueden vincular números personales escaneando un QR
 
 Los archivos se guardan por su contenido: el mismo archivo subido o recibido varias veces queda una sola vez en disco. Los nuevos de la API oficial van en `storage/app/public/official/` y los de WhatsApp personal en `evolution/` (los archivos antiguos se quedan donde estaban). Reenviar un mensaje, por la API oficial o por un número personal, usa el archivo que ya existe y no hace una copia; la galería muestra cada archivo una sola vez. Convertir un audio o video para WhatsApp ya no borra el original.
 
+### Almacenamiento en S3 o Cloudflare R2
+
+En «Configuración → Almacenamiento» el administrador agrega conexiones compatibles con S3 (Amazon S3, Cloudflare R2 u otro compatible). Las llaves se guardan cifradas y cada conexión se prueba de verdad: sube, lee y borra un archivo pequeño. Solo una conexión está activa; sin ninguna, se usa el disco del servidor. Cada archivo queda anotado en `media_files` con la conexión donde se guardó y su huella sha256, y se lee siempre desde esa conexión aunque después se active otra, así los chats anteriores no se rompen. Si el bucket no es público, los enlaces son firmados y vencen en 1 hora. No se puede eliminar una conexión que todavía tiene archivos.
+
+Estado: la conexión activa ya se puede configurar y probar; los archivos del chat empiezan a guardarse en ella en la siguiente etapa (lectura por `media_files`), y luego llega la migración de archivos existentes en segundo plano.
+
 ## Roles y permisos
 
 Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Administrador**

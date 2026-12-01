@@ -49,6 +49,7 @@ return [
         'payments.manage'      => [],
         'privacy.manage'       => [],
         'system.manage'        => [],
+        'storage.manage'       => [], // conexiones S3 / R2
         'users.manage'         => [],
         'whatsapp.manage'      => [],
         'personal_whatsapp.manage' => [], // servidor Evolution (URL y API key)
