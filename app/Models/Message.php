@@ -29,6 +29,7 @@ class Message extends Model
         'delivered_at',
         'read_at',
         'failed_at',
+        'interactive_reply_id',
     ];
 
     protected $touches = ['conversation'];

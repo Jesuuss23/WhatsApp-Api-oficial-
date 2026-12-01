@@ -35,10 +35,12 @@ class OutboundMessageService
             : null;
 
         $type = $data['type'];
-        $body = $type === 'text' ? ($data['text'] ?? '') : ($data['caption'] ?? null);
+        // Plantillas y mensajes interactivos guardan su texto visible en 'text'.
+        $hasText = in_array($type, ['text', 'template', 'interactive'], true);
+        $body = $hasText ? ($data['text'] ?? '') : ($data['caption'] ?? null);
 
         try {
-            $message = DB::transaction(function () use ($conversation, $data, $user, $clientId, $replyTo, $type, $body) {
+            $message = DB::transaction(function () use ($conversation, $data, $user, $clientId, $replyTo, $type, $body, $hasText) {
                 $message = Message::create([
                     'conversation_id' => $conversation->id,
                     'contact_id' => $conversation->contact_id,
@@ -53,8 +55,10 @@ class OutboundMessageService
                     'quick_reply_id' => $data['quick_reply_id'] ?? null,
                     'outbound_payload' => array_filter([
                         'type' => $type,
-                        'text' => $type === 'text' ? $body : null,
-                        'caption' => $type !== 'text' ? $body : null,
+                        'text' => $hasText ? $body : null,
+                        'caption' => ! $hasText ? $body : null,
+                        'template' => $data['template'] ?? null,
+                        'interactive' => $data['interactive'] ?? null,
                         'media_path' => $data['media_path'] ?? null,
                         'media_url' => $data['media_url'] ?? null,
                         'mime_type' => $data['mime_type'] ?? null,

@@ -28,6 +28,6 @@ class Contact extends Model
     }
     public function tags()
     {
-        return $this->belongsToMany(Tag::class, 'contact_tag');
+        return $this->belongsToMany(Tag::class, 'contact_tag')->using(ContactTag::class);
     }
 }

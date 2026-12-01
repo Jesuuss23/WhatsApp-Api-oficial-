@@ -52,6 +52,12 @@ return [
             'roles' => ['Supervisor', 'Asesor'],
             'channels' => ['panel'],
         ],
+        'flow_alert' => [
+            'label' => 'Alerta de un flujo',
+            'severity' => 'media',
+            'roles' => ['Supervisor', 'Asesor'],
+            'channels' => ['panel', 'push'],
+        ],
         'message_failed' => [
             'label' => 'Mensaje que no se envió',
             'severity' => 'media',

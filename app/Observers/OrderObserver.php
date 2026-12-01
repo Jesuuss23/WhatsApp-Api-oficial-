@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\Order;
 use App\Services\Alerts\AlertService;
+use App\Services\Flows\FlowTriggers;
 use Illuminate\Contracts\Events\ShouldHandleEventsAfterCommit;
 
 class OrderObserver implements ShouldHandleEventsAfterCommit
@@ -21,5 +22,13 @@ class OrderObserver implements ShouldHandleEventsAfterCommit
                 'data' => ['order_id' => $order->id, 'conversation_id' => $order->conversation_id],
             ],
         );
+    }
+
+    /** Cambio de estado o pago confirmado: puede iniciar flujos. */
+    public function updated(Order $order): void
+    {
+        if ($order->wasChanged(['status', 'paid_at'])) {
+            app(FlowTriggers::class)->orderChanged($order);
+        }
     }
 }

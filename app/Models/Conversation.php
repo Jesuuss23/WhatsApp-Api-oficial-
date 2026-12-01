@@ -25,6 +25,11 @@ class Conversation extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function flowRuns()
+    {
+        return $this->hasMany(FlowRun::class);
+    }
+
     public function messages()
     {
         return $this->hasMany(Message::class);

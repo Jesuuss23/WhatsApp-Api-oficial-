@@ -23,10 +23,10 @@ const modules = [
         ability: 'alerts',
     },
     {
-        title: 'Automatizaciones & Secuencias',
-        desc: 'Configura flujos automáticos de mensajes, seguimiento continuo y detonadores por etiquetas.',
+        title: 'Flujos automáticos',
+        desc: 'Diseña en un lienzo qué pasa cuando un cliente escribe, se etiqueta, paga o deja de responder.',
         icon: '⚡',
-        route: 'automations.index',
+        route: 'flows.index',
         ability: 'automations.manage',
     },
     {

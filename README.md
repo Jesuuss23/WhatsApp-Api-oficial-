@@ -1,7 +1,7 @@
 # WhatsApp CRM
 
 Sistema privado de gestión y atención al cliente por WhatsApp Business (Cloud API de Meta):
-bandeja de chats en tiempo real, IA que atiende y registra pedidos, alertas, automatizaciones,
+bandeja de chats en tiempo real, IA que atiende y registra pedidos, alertas, flujos visuales,
 etiquetas, respuestas rápidas, delivery y chat interno del equipo.
 
 **Stack:** Laravel 13 · PHP 8.3 · Inertia + Vue 3 · Tailwind · MySQL 8 · colas en base de datos ·
@@ -37,7 +37,7 @@ No existe registro público: los usuarios se crean desde **Herramientas → Usua
 |---|---|---|
 | Web | Nginx/Apache + PHP-FPM apuntando a `public/` | Panel y webhooks |
 | Colas | `php artisan queue:work --tries=3` (con Supervisor o systemd) | IA, descarga de multimedia, envíos |
-| Programador | `* * * * * php artisan schedule:run` en cron | Automatizaciones, etiquetas por inactividad y monitor de salud |
+| Programador | `* * * * * php artisan schedule:run` en cron | Flujos (esperas, inactividad, programados), etiquetas por inactividad y monitor de salud |
 | Tiempo real | Pusher, Soketi o Reverb | Mensajes y estados en vivo |
 
 En desarrollo: `composer dev` levanta servidor, cola, logs y Vite a la vez.
@@ -58,7 +58,7 @@ y los canales de tiempo real son privados (`routes/channels.php`).
 | Rol | Acceso |
 |---|---|
 | Administrador | Todo, incluidos usuarios y exportación |
-| Supervisor | Chats, pedidos, alertas, reportes, IA, automatizaciones, etiquetas, comandos, productos |
+| Supervisor | Chats, pedidos, alertas, reportes, IA, flujos, etiquetas, comandos, productos |
 | Asesor | Chats, pedidos, alertas, archivos |
 | Repartidor | Panel de delivery |
 | Almacén | Productos |
@@ -121,6 +121,27 @@ Necesita un worker de colas activo (`php artisan queue:work`).
 - **Monitor de salud** (`php artisan system:health`, cada 5 minutos): token de WhatsApp, eventos del
   webhook, cola de trabajos y llaves de Culqi. Una falla crítica avisa sin depender de la cola.
 - Para el canal de correo configura `MAIL_*` en `.env`.
+
+## Flujos visuales
+
+- **Flujos** (menú superior): lienzo para arrastrar y conectar pasos, con zoom, minimapa,
+  deshacer/rehacer (Ctrl+Z / Ctrl+Y), copiar y pegar (Ctrl+C / Ctrl+V) y conexiones validadas.
+- **Disparadores**: mensaje entrante, palabra clave, nueva conversación, etiqueta agregada, cliente
+  inactivo, cambio de estado de pedido, pago recibido, programado y llegada desde un anuncio.
+- **Pasos**: texto, plantilla, imagen o documento, botones y listas de WhatsApp, respuesta con IA,
+  esperas (tiempo o hasta que responda), etiquetas, asignar asesor, cambiar estado, alerta, link de
+  pago y llamada HTTP (bloquea direcciones internas). Lógica: condición si/no, varias rutas,
+  variables (`{{nombre}}`, `{{pedido.total}}`, `{{var.x}}`…) y horario de atención. Varias
+  conexiones pueden llegar al mismo paso para unir ramas.
+- **Motor**: cada ejecución guarda en qué paso va, así las esperas de días sobreviven a reinicios
+  (`flows:tick` cada minuto las reanuda). Límites en `config/flows.php`: bucles, mensajes por
+  ejecución y por conversación, profundidad entre flujos y tamaño de los envíos programados.
+- **Borrador, publicación y versiones**: se edita un borrador; publicar crea una versión nueva y se
+  puede restaurar cualquiera. "Probar con un contacto" corre el borrador con una conversación real.
+- **Historial**: cada ejecución muestra la ruta exacta, las variables y dónde falló; "Ver ruta en
+  el lienzo" la marca sobre el diagrama.
+- **Migración**: `php artisan flows:import-automations` (o el botón en Flujos) convierte las
+  automatizaciones por pasos en flujos y conserva en qué paso iba cada conversación.
 
 ## Pruebas
 

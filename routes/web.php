@@ -11,7 +11,8 @@ use App\Http\Controllers\Alerts\PushSubscriptionController;
 use App\Http\Controllers\AiPromptController;
 use App\Http\Controllers\AiSettingController;
 use App\Http\Controllers\AudioController;
-use App\Http\Controllers\AutomationController;
+use App\Http\Controllers\Flows\FlowController;
+use App\Http\Controllers\Flows\FlowRunController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DeliveryController;
@@ -210,13 +211,23 @@ Route::middleware('auth')->group(function () {
     /*
     | Automatizaciones
     */
-    Route::middleware('can:automations.manage')->prefix('automations')->name('automations.')->group(function () {
-        Route::get('/', [AutomationController::class, 'index'])->name('index');
-        Route::post('/', [AutomationController::class, 'store'])->name('store');
-        Route::put('/{automation}', [AutomationController::class, 'update'])->name('update');
-        Route::delete('/{automation}', [AutomationController::class, 'destroy'])->name('destroy');
-        Route::post('/{automation}/run', [AutomationController::class, 'run'])->name('run');
-        Route::post('/{automation}/reset', [AutomationController::class, 'resetProgress'])->name('reset');
+    Route::middleware('can:automations.manage')->prefix('flows')->name('flows.')->group(function () {
+        Route::get('/', [FlowController::class, 'index'])->name('index');
+        Route::post('/', [FlowController::class, 'store'])->name('store');
+        Route::get('/runs', [FlowRunController::class, 'index'])->name('runs.index');
+        Route::get('/runs/{run}', [FlowRunController::class, 'show'])->name('runs.show');
+        Route::post('/runs/{run}/cancel', [FlowRunController::class, 'cancel'])->name('runs.cancel');
+        Route::get('/conversations', [FlowController::class, 'conversations'])->name('conversations');
+        Route::post('/upload', [FlowController::class, 'upload'])->middleware('throttle:30,1')->name('upload');
+        Route::post('/import-automations', [FlowController::class, 'importAutomations'])->name('import-automations');
+        Route::get('/{flow}/edit', [FlowController::class, 'edit'])->name('edit');
+        Route::put('/{flow}', [FlowController::class, 'update'])->name('update');
+        Route::delete('/{flow}', [FlowController::class, 'destroy'])->name('destroy');
+        Route::post('/{flow}/publish', [FlowController::class, 'publish'])->name('publish');
+        Route::post('/{flow}/toggle', [FlowController::class, 'toggle'])->name('toggle');
+        Route::post('/{flow}/duplicate', [FlowController::class, 'duplicate'])->name('duplicate');
+        Route::post('/{flow}/test', [FlowController::class, 'test'])->middleware('throttle:20,1')->name('test');
+        Route::post('/{flow}/versions/{version}/restore', [FlowController::class, 'restore'])->name('restore');
     });
 
     /*

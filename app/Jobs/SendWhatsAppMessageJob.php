@@ -49,7 +49,16 @@ class SendWhatsAppMessageJob implements ShouldQueue
         Message::withoutTouching(fn () => $message->increment('send_attempts'));
 
         try {
-            $result = (new WhatsAppService)->send($this->buildPayload($message, $converter));
+            $whatsapp = new WhatsAppService;
+            $data = $message->outbound_payload ?? [];
+            $result = ($data['type'] ?? null) === 'template'
+                ? $whatsapp->sendTemplate(
+                    $message->contact->whatsapp_id,
+                    (string) ($data['template']['name'] ?? ''),
+                    (string) ($data['template']['language'] ?? 'es'),
+                    (array) ($data['template']['params'] ?? []),
+                )
+                : $whatsapp->send($this->buildPayload($message, $converter));
         } catch (WhatsAppApiException $e) {
             if ($e->transient && $this->attempts() < $this->tries) {
                 $this->release($this->backoff()[$this->attempts() - 1] ?? 60);
@@ -91,6 +100,10 @@ class SendWhatsAppMessageJob implements ShouldQueue
         $to = $message->contact->whatsapp_id;
         $type = $data['type'] ?? 'text';
         $replyTo = $data['reply_to_meta_id'] ?? null;
+
+        if ($type === 'interactive') {
+            return ['to' => $to, 'type' => 'interactive', 'interactive' => $data['interactive'] ?? []];
+        }
 
         if ($type === 'text') {
             return WhatsAppService::textPayload($to, (string) ($data['text'] ?? ''), $replyTo, (bool) ($data['preview_url'] ?? false));
