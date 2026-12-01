@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import { Keyboard, MessageCircle } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -13,6 +13,7 @@ import OrderCardModal from '@/Components/OrderCardModal.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiEmpty from '@/Components/ui/UiEmpty.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import { cachePage } from '@/lib/offlinePages';
 
 /**
  * Bandeja de tres paneles: lista de conversaciones, chat y ficha del cliente.
@@ -57,9 +58,12 @@ watch(panelOpen, (v) => {
         /* nada */
     }
 });
+const inertiaPage = usePage();
 // En pantallas medianas la ficha se abre encima del chat: empieza cerrada.
 onMounted(() => {
     if (window.innerWidth < 1280) panelOpen.value = false;
+    // Copia de la bandeja para abrir la app sin señal.
+    cachePage('/chat', inertiaPage.version);
 });
 
 function open(conv) {

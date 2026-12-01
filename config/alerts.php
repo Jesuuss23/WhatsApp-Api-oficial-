@@ -136,6 +136,19 @@ return [
             'roles' => [],
             'channels' => ['panel', 'push'],
         ],
+        'customer_message' => [
+            'label' => 'Mensaje nuevo en un chat asignado a ti',
+            'severity' => 'media',
+            'roles' => [],
+            // Solo push (al celular o a la pestaña cerrada): en la campana serían demasiados.
+            'channels' => ['push'],
+        ],
+        'delivery_assigned' => [
+            'label' => 'Te asignaron un reparto',
+            'severity' => 'media',
+            'roles' => [],
+            'channels' => ['panel', 'push'],
+        ],
         'chat_waiting' => [
             'label' => 'Chats esperando sin asesor de turno',
             'severity' => 'alta',

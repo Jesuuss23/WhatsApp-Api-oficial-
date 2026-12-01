@@ -9,6 +9,7 @@
  */
 import axios from 'axios';
 import { reactive } from 'vue';
+import { cachePage } from '@/lib/offlinePages';
 
 const DB_NAME = 'reparto';
 const STORE = 'pendientes';
@@ -162,17 +163,6 @@ export function startSync(onSent) {
 }
 
 /** Guarda la pantalla del repartidor para abrirla sin señal (service worker). */
-export async function enableOfflinePage() {
-    if (!('serviceWorker' in navigator)) return;
-    try {
-        await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-        const reg = await navigator.serviceWorker.ready;
-        const assets = [
-            ...performance.getEntriesByType('resource').map((e) => e.name),
-            ...[...document.querySelectorAll('script[src], link[rel="stylesheet"], link[rel="modulepreload"]')].map((el) => el.src || el.href),
-        ].filter((u) => u && new URL(u, location.origin).origin === location.origin && /\/(build|icons)\//.test(u));
-        reg.active?.postMessage({ type: 'cache-delivery', assets: [...new Set(assets)] });
-    } catch {
-        // Sin service worker la pantalla funciona igual, solo que no abre sin señal.
-    }
+export function enableOfflinePage(version = null) {
+    return cachePage('/delivery', version);
 }

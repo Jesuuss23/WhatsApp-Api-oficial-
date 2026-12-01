@@ -37,6 +37,10 @@ class OrderObserver implements ShouldHandleEventsAfterCommit
     {
         $statusChanged = $order->wasChanged('status');
 
+        if ($order->wasChanged('repartidor_id') && $order->repartidor_id) {
+            \App\Support\PushEvents::deliveryAssigned($order);
+        }
+
         if ($order->wasChanged(['status', 'paid_at'])) {
             app(FlowTriggers::class)->orderChanged($order);
         }

@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronsLeft, ChevronsRight, LogOut, Menu, Monitor, Moon, Search, Sun, User, X, Keyboard } from 'lucide-vue-next';
+import { ChevronsLeft, ChevronsRight, Download, LogOut, Menu, Monitor, Moon, Search, Sun, User, WifiOff, X, Keyboard } from 'lucide-vue-next';
 import { useAbilities } from '@/composables/useAbilities';
+import { usePwa } from '@/composables/usePwa';
 import { useTheme } from '@/composables/useTheme';
 import { mobileTabs, visibleSections } from '@/Layouts/navigation';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
@@ -12,6 +13,7 @@ import CommandPalette from '@/Layouts/partials/CommandPalette.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiMenu from '@/Components/ui/UiMenu.vue';
 import UiMenuItem from '@/Components/ui/UiMenuItem.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
 
 /**
  * Estructura del panel: menú lateral (colapsable en escritorio, cajón en el celular),
@@ -28,6 +30,12 @@ const page = usePage();
 const { can } = useAbilities();
 const { theme, setTheme } = useTheme();
 const palette = ref(null);
+const { pwa, promptInstall, canInstall } = usePwa();
+const iosHelp = ref(false);
+
+async function install() {
+    if (!(await promptInstall())) iosHelp.value = true;
+}
 
 const user = computed(() => page.props.auth.user);
 const role = computed(() => page.props.auth.rol);
@@ -190,10 +198,15 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
                     </div>
                     <div class="my-1 border-t border-line" />
                     <UiMenuItem :href="route('profile.edit')" :icon="User">Mi perfil</UiMenuItem>
+                    <UiMenuItem v-if="canInstall()" :icon="Download" @click="install">Instalar app</UiMenuItem>
                     <UiMenuItem :icon="Keyboard" @click="palette?.show()">Búsqueda rápida <template #trailing><kbd class="ui-kbd">Ctrl K</kbd></template></UiMenuItem>
                     <UiMenuItem :href="route('logout')" method="post" :icon="LogOut" danger>Cerrar sesión</UiMenuItem>
                 </UiMenu>
             </header>
+
+            <div v-if="!pwa.online" class="flex items-center justify-center gap-2 bg-warning-soft px-4 py-1.5 text-xs font-medium text-fg" role="status">
+                <WifiOff class="h-3.5 w-3.5" /> Sin conexión: lo que ves puede no estar al día.
+            </div>
 
             <main :class="['min-h-0 flex-1', fullBleed ? 'flex flex-col overflow-hidden' : 'overflow-y-auto', !hideMobileTabs && 'pb-16 lg:pb-0']">
                 <div v-if="!fullBleed" class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -226,6 +239,14 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
         </nav>
 
         <CommandPalette ref="palette" />
+        <UiModal :show="iosHelp" title="Instalar en iPhone o iPad" size="sm" @close="iosHelp = false">
+            <ol class="list-decimal space-y-2 pl-5 text-sm text-fg-muted">
+                <li>Abre el panel en <strong class="text-fg">Safari</strong>.</li>
+                <li>Toca <strong class="text-fg">Compartir</strong> (el cuadrado con la flecha hacia arriba).</li>
+                <li>Elige <strong class="text-fg">Agregar a inicio</strong> y confirma.</li>
+            </ol>
+            <p class="mt-3 text-xs text-fg-subtle">Para recibir avisos en el iPhone, abre la app desde ese ícono y activa las notificaciones en Mi perfil.</p>
+        </UiModal>
         <FlashBanner />
     </div>
 </template>
