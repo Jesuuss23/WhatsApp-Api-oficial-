@@ -19,3 +19,11 @@ export function useLines() {
     };
     return { lines, multi, lineName, lineLabel };
 }
+
+export const CHANNELS = { whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram' };
+
+/** «+51987…» en WhatsApp; el nombre del canal en Messenger e Instagram (no hay teléfono). */
+export function contactHandle(conv) {
+    const channel = conv?.channel ?? 'whatsapp';
+    return channel === 'whatsapp' ? `+${conv?.whatsapp_id ?? ''}` : CHANNELS[channel];
+}

@@ -6,6 +6,7 @@ use App\Jobs\DownloadMetaMediaJob;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\MetaPage;
 use App\Models\WhatsAppAccount;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +18,12 @@ class WebhookService
 
     public function process(array $payload): void
     {
+        if (in_array($payload['object'] ?? null, ['page', 'instagram'], true)) {
+            $this->processMessenger($payload);
+
+            return;
+        }
+
         foreach ($payload['entry'] ?? [] as $entry) {
             foreach ($entry['changes'] ?? [] as $change) {
                 $value = $change['value'] ?? [];
@@ -42,7 +49,107 @@ class WebhookService
         }
     }
 
-    protected function processMessage(array $message, ?string $profileName = null, ?WhatsAppAccount $line = null): void
+    /**
+     * Messenger e Instagram: cada evento se convierte al formato de WhatsApp y
+     * sigue el mismo camino (contacto, chat, IA, flujos, etiquetas, avisos).
+     */
+    protected function processMessenger(array $payload): void
+    {
+        $object = $payload['object'];
+        $channel = $object === 'instagram' ? 'instagram' : 'messenger';
+
+        foreach ($payload['entry'] ?? [] as $entry) {
+            $page = MetaPage::forEvent($object, isset($entry['id']) ? (string) $entry['id'] : null);
+            if (! $page) {
+                Log::info('Evento de Meta para una página o cuenta no conectada', ['object' => $object, 'id' => $entry['id'] ?? null]);
+
+                continue;
+            }
+            $page->forceFill(['last_webhook_at' => now()])->saveQuietly();
+
+            foreach ($entry['messaging'] ?? [] as $event) {
+                $normalized = self::normalizeMessengerEvent($event, $channel);
+                if (! $normalized) {
+                    continue;
+                }
+                try {
+                    $this->processMessage($normalized, null, null, $channel, $page);
+                } catch (UniqueConstraintViolationException) {
+                    // Entrega duplicada simultánea.
+                }
+            }
+        }
+    }
+
+    /**
+     * Evento de Messenger o Instagram con la forma de un mensaje de WhatsApp.
+     * Devuelve null para ecos de nuestros propios envíos, lecturas y entregas.
+     */
+    public static function normalizeMessengerEvent(array $event, string $channel): ?array
+    {
+        $sender = (string) ($event['sender']['id'] ?? '');
+        if ($sender === '') {
+            return null;
+        }
+        $from = ($channel === 'instagram' ? 'ig:' : 'fb:').$sender;
+        $base = ['from' => $from];
+
+        if (isset($event['postback'])) {
+            $title = (string) ($event['postback']['title'] ?? $event['postback']['payload'] ?? '');
+
+            return $base + [
+                'id' => (string) ($event['postback']['mid'] ?? 'pb.'.$sender.'.'.($event['timestamp'] ?? microtime(true))),
+                'type' => 'interactive',
+                'interactive' => ['button_reply' => ['title' => $title, 'id' => (string) ($event['postback']['payload'] ?? '')]],
+            ];
+        }
+
+        $message = $event['message'] ?? null;
+        if (! is_array($message) || ! empty($message['is_echo']) || ! empty($message['is_deleted']) || empty($message['mid'])) {
+            return null;
+        }
+        $base['id'] = (string) $message['mid'];
+        if (isset($message['reply_to']['mid'])) {
+            $base['context'] = ['id' => (string) $message['reply_to']['mid']];
+        }
+
+        if (isset($message['quick_reply']['payload'])) {
+            return $base + ['type' => 'interactive', 'interactive' => ['button_reply' => [
+                'title' => (string) ($message['text'] ?? $message['quick_reply']['payload']), 'id' => (string) $message['quick_reply']['payload'],
+            ]]];
+        }
+
+        $attachment = $message['attachments'][0] ?? null;
+        if ($attachment) {
+            $url = $attachment['payload']['url'] ?? null;
+            $type = match ($attachment['type'] ?? '') {
+                'image' => ! empty($attachment['payload']['sticker_id']) ? 'sticker' : 'image',
+                'video', 'ig_reel', 'reel' => 'video',
+                'audio' => 'audio',
+                'file' => 'document',
+                'location' => 'location',
+                default => null,
+            };
+            if ($type === 'location' && isset($attachment['payload']['coordinates'])) {
+                return $base + ['type' => 'location', 'location' => [
+                    'latitude' => $attachment['payload']['coordinates']['lat'] ?? null,
+                    'longitude' => $attachment['payload']['coordinates']['long'] ?? null,
+                    'name' => $attachment['title'] ?? 'Ubicación',
+                ]];
+            }
+            if ($type && $url) {
+                // El «id» del archivo es su URL: DownloadMetaMediaJob lo descarga directo.
+                return $base + ['type' => $type, $type => ['id' => $url, 'caption' => $message['text'] ?? null]];
+            }
+            if (! isset($message['text'])) {
+                return $base + ['type' => 'unsupported_'.($attachment['type'] ?? 'adjunto')];
+            }
+        }
+
+        return $base + ['type' => 'text', 'text' => ['body' => (string) ($message['text'] ?? '')]];
+    }
+
+    protected function processMessage(array $message, ?string $profileName = null, ?WhatsAppAccount $line = null, string $channel = 'whatsapp', ?MetaPage $page = null): void
     {
         $from      = $message['from'];
         $messageId = $message['id'];
@@ -56,8 +163,12 @@ class WebhookService
         // Buscar o crear contacto
         $contact = Contact::firstOrCreate(
             ['whatsapp_id' => $from],
-            ['nombre_whatsapp' => $profileName]
+            ['nombre_whatsapp' => $profileName, 'channel' => $channel]
         );
+        if ($page && $contact->wasRecentlyCreated) {
+            // Messenger e Instagram no mandan el nombre en el aviso: se pide aparte.
+            \App\Jobs\FetchChannelProfileJob::dispatch($contact->id, $page->id);
+        }
 
         if ($profileName && empty($contact->nombre_whatsapp)) {
             $contact->update(['nombre_whatsapp' => $profileName]);
@@ -74,11 +185,14 @@ class WebhookService
                 'contact_id'          => $contact->id,
                 'estado'              => 'bot',
                 'whatsapp_account_id' => $line?->id,
+                'meta_page_id'        => $page?->id,
             ]);
             $newConversation = true;
         } elseif ($line && $conversation->whatsapp_account_id !== $line->id) {
             // El cliente escribió a otra línea: se le responde por esa (su ventana de 24 h es la de esa línea).
             $conversation->forceFill(['whatsapp_account_id' => $line->id])->saveQuietly();
+        } elseif ($page && $conversation->meta_page_id !== $page->id) {
+            $conversation->forceFill(['meta_page_id' => $page->id])->saveQuietly();
         }
 
         // Respuesta a mensaje citado

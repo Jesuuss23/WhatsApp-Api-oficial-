@@ -40,17 +40,32 @@ class DownloadMetaMediaJob implements ShouldQueue
         $token   = $config->accessToken;
         $baseUrl = $config->baseUrl();
 
-        // 1. Obtener metadata del media
-        $response = Http::withToken($token)->get($baseUrl . $this->mediaId);
-        if ($response->failed()) {
-            Log::error('Error al obtener metadata del media', ['media_id' => $this->mediaId]);
+        // Messenger e Instagram mandan la URL del archivo en lugar de un id de WhatsApp.
+        $direct = str_starts_with($this->mediaId, 'https://');
+        $fileKey = $direct ? substr(sha1($this->mediaId), 0, 24) : $this->mediaId;
+
+        if ($direct && ! self::isMetaCdn($this->mediaId)) {
+            Log::warning('URL de archivo fuera de los servidores de Meta, no se descarga', ['message_id' => $this->messageId]);
             return;
         }
 
-        $mediaData   = $response->json();
-        $downloadUrl = $mediaData['url'] ?? null;
-        $mimeType    = $mediaData['mime_type'] ?? null;
-        $fileSize    = $mediaData['file_size'] ?? null;
+        if ($direct) {
+            $downloadUrl = $this->mediaId;
+            $mimeType = null;
+            $fileSize = null;
+        } else {
+            // 1. Obtener metadata del media
+            $response = Http::withToken($token)->get($baseUrl . $this->mediaId);
+            if ($response->failed()) {
+                Log::error('Error al obtener metadata del media', ['media_id' => $this->mediaId]);
+                return;
+            }
+
+            $mediaData   = $response->json();
+            $downloadUrl = $mediaData['url'] ?? null;
+            $mimeType    = $mediaData['mime_type'] ?? null;
+            $fileSize    = $mediaData['file_size'] ?? null;
+        }
 
         if (!$downloadUrl) {
             Log::error('URL de descarga no encontrada', ['media_id' => $this->mediaId]);
@@ -58,25 +73,29 @@ class DownloadMetaMediaJob implements ShouldQueue
         }
 
         // 2. Descargar el archivo
-        $fileResponse = Http::withToken($token)->get($downloadUrl);
+        $fileResponse = $direct ? Http::timeout(60)->get($downloadUrl) : Http::withToken($token)->get($downloadUrl);
         if ($fileResponse->failed()) {
-            Log::error('Error al descargar el archivo', ['media_id' => $this->mediaId]);
+            Log::error('Error al descargar el archivo', ['media_id' => $fileKey]);
             return;
+        }
+        if ($direct) {
+            $mimeType = strtok((string) $fileResponse->header('Content-Type'), ';') ?: null;
+            $fileSize = strlen($fileResponse->body());
         }
 
         // 3. Determinar extensión y guardar
         $extension = $this->getExtensionFromMime($mimeType, $this->type);
         $folder    = 'whatsapp/' . $this->type . 's';
-        $filename  = $this->mediaId . '.' . $extension;
+        $filename  = $fileKey . '.' . $extension;
         $path      = $folder . '/' . $filename;
 
         Storage::disk('public')->put($path, $fileResponse->body());
-        $nombreOriginal = $this->type . '_' . $this->mediaId . '.' . $extension;
+        $nombreOriginal = $this->type . '_' . $fileKey . '.' . $extension;
 
         // 4. Guardar registro de attachment
         \App\Models\MessageAttachment::create([
             'message_id'      => $this->messageId,
-            'meta_media_id'   => $this->mediaId,
+            'meta_media_id'   => $direct ? null : $this->mediaId,
             'ruta_archivo'    => $path,
             'nombre_original' => $nombreOriginal,
             'mime_type'       => $mimeType,
@@ -150,5 +169,14 @@ class DownloadMetaMediaJob implements ShouldQueue
         ];
 
         return $defaults[$type] ?? 'bin';
+    }
+
+    /** Solo se descargan archivos de los servidores de Meta (fbcdn, fbsbx, cdninstagram). */
+    public static function isMetaCdn(string $url): bool
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        return collect(['fbcdn.net', 'fbsbx.com', 'cdninstagram.com', 'facebook.com', 'instagram.com'])
+            ->contains(fn ($d) => $host === $d || str_ends_with($host, '.'.$d));
     }
 }

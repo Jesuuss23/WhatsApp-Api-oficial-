@@ -9,6 +9,7 @@ class Conversation extends Model
     protected $fillable = [
         'contact_id',
         'whatsapp_account_id',
+        'meta_page_id',
         'user_id',
         'estado',
         'abierta_at',
@@ -104,5 +105,11 @@ class Conversation extends Model
     public function whatsappAccount()
     {
         return $this->belongsTo(WhatsAppAccount::class, 'whatsapp_account_id');
+    }
+
+    /** Página de Facebook por la que llegó un chat de Messenger o Instagram. */
+    public function metaPage()
+    {
+        return $this->belongsTo(MetaPage::class, 'meta_page_id');
     }
 }

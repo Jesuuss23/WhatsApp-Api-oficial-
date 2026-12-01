@@ -92,7 +92,8 @@ async function copyPhone() {
             <div class="flex flex-col items-center text-center">
                 <UiAvatar :name="active.contact_name" size="lg" />
                 <p class="mt-2 text-base font-semibold text-fg">{{ active.contact_name }}</p>
-                <button type="button" class="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-fg-subtle hover:text-fg" @click="copyPhone">
+                <p v-if="(active.channel ?? 'whatsapp') !== 'whatsapp'" class="mt-0.5 text-xs text-fg-subtle">Cliente de {{ active.channel === 'instagram' ? 'Instagram' : 'Messenger' }}</p>
+                <button v-else type="button" class="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-fg-subtle hover:text-fg" @click="copyPhone">
                     +{{ active.whatsapp_id }} <Copy class="h-3 w-3" />
                     <span v-if="copied" class="font-sans text-success">Copiado</span>
                 </button>
