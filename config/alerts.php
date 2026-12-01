@@ -100,6 +100,12 @@ return [
             'roles' => [],
             'channels' => ['panel', 'push', 'email'],
         ],
+        'survey_low' => [
+            'label' => 'Calificación baja de un cliente',
+            'severity' => 'alta',
+            'roles' => ['Supervisor'],
+            'channels' => ['panel', 'push'],
+        ],
         'system_error' => [
             'label' => 'Error del sistema',
             'severity' => 'alta',

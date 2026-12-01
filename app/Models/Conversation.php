@@ -13,7 +13,10 @@ class Conversation extends Model
         'abierta_at',
         'cerrada_at',
         'ultimo_lector_id',
+        'cart_reminded_at',
     ];
+
+    protected $casts = ['cart_reminded_at' => 'datetime'];
 
     public function contact()
     {

@@ -8,6 +8,8 @@ Schedule::command('system:heartbeat')->everyMinute();
 Schedule::command('flows:tick')->everyMinute()->withoutOverlapping();
 Schedule::command('tags:inactive-contacts')->hourly()->withoutOverlapping();
 Schedule::command('catalog:sync')->everyMinute()->withoutOverlapping();
+Schedule::command('messaging:tick')->everyMinute()->withoutOverlapping(10);
+Schedule::command('whatsapp:sync-templates')->dailyAt('05:00')->timezone('America/Lima');
 Schedule::command('system:health')->everyFiveMinutes()->withoutOverlapping();
 
 // Copia de seguridad diaria y prueba de restauración mensual (hora de Lima).

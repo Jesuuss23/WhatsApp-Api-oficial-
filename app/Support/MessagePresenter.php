@@ -79,6 +79,8 @@ class MessagePresenter
         return match ($message->origin) {
             'automation' => 'Automatización',
             'system' => 'Sistema',
+            'notice' => 'Aviso automático',
+            'campaign' => 'Campaña',
             default => 'IA',
         };
     }

@@ -197,6 +197,23 @@ o automático según el equipo (se elige en el menú del usuario o en Perfil).
 - **Repartidores**: `/delivery` está pensado para celular (foto de la entrega con la cámara,
   confirmación de cobro en efectivo y acceso al mapa).
 
+## Avisos al cliente y campañas
+
+- **Avisos automáticos** (Automatización → Avisos automáticos): pedido confirmado, en camino y
+  entregado, recordatorio de carrito (la IA cotizó y el cliente no cerró en X horas) y encuesta del
+  1 al 5 al entregar, con alerta si la nota es 1 o 2. Con la ventana de 24 h abierta sale el texto
+  libre; cerrada, la plantilla aprobada elegida, y si no hay plantilla no se envía nada.
+- **Plantillas de Meta**: se guardan en `whatsapp_templates` (botón «Actualizar» o
+  `php artisan whatsapp:sync-templates`, cada día a las 5:00). Se admiten variables numéricas en el
+  cuerpo y la cabecera, y cabeceras con imagen, video o documento por enlace https.
+- **Campañas** (Negocio → Campañas): plantilla aprobada + segmento (etiquetas a incluir o excluir,
+  compró recientemente, no compra hace N días, nunca compró, escribió hace poco), vista previa de
+  cuántos la recibirán, envío ahora o programado, N mensajes por minuto, pausa y cancelación.
+  Resultados: enviados, entregados, leídos, respondieron (72 h), compraron (7 días) y ventas.
+- **Bajas**: quien escribe BAJA (o STOP) deja de recibir campañas y recordatorios; ALTA lo revierte.
+  También se cambia en la ficha del cliente. Los avisos de sus pedidos siguen llegando.
+- `php artisan messaging:tick` corre cada minuto desde el programador.
+
 ## Producción: copias, errores y datos personales
 
 Todo se ve en **Configuración → Sistema** (solo Administrador) y en consola con
@@ -231,5 +248,6 @@ El plan de renovación está dividido en fases: 1) cimientos y seguridad, 2) con
 configurable y mensajería fiable, 3) motor de IA propio sin n8n, 4) pagos con Culqi,
 5) alertas instantáneas, 6) editor visual de flujos, 7) rediseño visual, 8) catálogo externo y
 fuentes de información (ver `docs/contrato-catalogo.md`), 9) listo para producción (copias,
-errores, Redis, 2FA, conservación de datos; ver `docs/despliegue.md`).
+errores, Redis, 2FA, conservación de datos; ver `docs/despliegue.md`), 10) avisos al cliente y
+campañas.
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.

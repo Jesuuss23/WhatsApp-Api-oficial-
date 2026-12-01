@@ -36,6 +36,7 @@ return [
         'automations.manage'   => ['Supervisor'],
         'tags.manage'          => ['Supervisor'],
         'quick-replies.manage' => ['Supervisor'],
+        'campaigns.manage'     => ['Supervisor'],
 
         // Solo administrador
         'alerts.manage'        => [],

@@ -146,11 +146,23 @@ class WhatsAppService
     /**
      * Envía una plantilla aprobada. Si el idioma no existe prueba variantes del español.
      */
-    public function sendTemplate(string $to, string $templateName, string $languageCode = 'es', array $parameters = []): array
+    /**
+     * @param  array{type: string, link?: string, text?: string}|null  $header  cabecera con imagen/video/documento (link) o texto variable
+     */
+    public function sendTemplate(string $to, string $templateName, string $languageCode = 'es', array $parameters = [], ?array $header = null): array
     {
         $languagesToTry = array_unique([$languageCode, 'es', 'es_LA', 'es_PE', 'es_ES']);
 
         $components = [];
+        if (! empty($header['type'])) {
+            $type = strtolower($header['type']);
+            $components[] = [
+                'type' => 'header',
+                'parameters' => [$type === 'text'
+                    ? ['type' => 'text', 'text' => (string) ($header['text'] ?? '')]
+                    : ['type' => $type, $type => ['link' => (string) ($header['link'] ?? '')]]],
+            ];
+        }
         if (! empty($parameters)) {
             $components[] = [
                 'type' => 'body',

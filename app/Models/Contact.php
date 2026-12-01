@@ -15,7 +15,11 @@ class Contact extends Model
         'nombre_personalizado',
         'contador_sin_leer',
         'esta_intervenido',
+        'marketing_opt_out_at',
+        'opt_out_source',
     ];
+
+    protected $casts = ['marketing_opt_out_at' => 'datetime'];
 
     public function conversations()
     {

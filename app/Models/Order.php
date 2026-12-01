@@ -14,7 +14,7 @@ class Order extends Model
     'client_name', 'phone', 'address', 'district', 'reference', 'order_details',
     'subtotal', 'delivery_cost', 'total', 'payment_method_id', 'payment_proof_photo',
     'operation_number', 'status', 'context', 'referral_data', 'items', 'delivery_zone_id', 'paid_at',
-    'delivery_evidence_photo', 'delivered_at',
+    'delivery_evidence_photo', 'delivered_at', 'notified', 'survey_due_at', 'survey_sent_at', 'rating', 'rated_at',
 ];
 
     protected $casts = [
@@ -25,6 +25,11 @@ class Order extends Model
         'total'         => 'float',
         'delivered_at'  => 'datetime',
         'paid_at'       => 'datetime',
+        'notified'      => 'array',
+        'survey_due_at' => 'datetime',
+        'survey_sent_at' => 'datetime',
+        'rated_at'      => 'datetime',
+        'rating'        => 'integer',
     ];
 
     public function conversation()
