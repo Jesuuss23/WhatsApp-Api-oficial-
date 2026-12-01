@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\MediaFile;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -19,11 +20,13 @@ class MediaStore
 
     public static function putContents(string $contents, string $origin, string $folder, string $extension): string
     {
-        $path = self::pathFor(hash('sha256', $contents), $origin, $folder, $extension);
+        $hash = hash('sha256', $contents);
+        $path = self::pathFor($hash, $origin, $folder, $extension);
         $disk = Storage::disk('public');
         if (! $disk->exists($path)) {
             $disk->put($path, $contents);
         }
+        self::record($path, $hash, null, strlen($contents));
 
         return $path;
     }
@@ -31,13 +34,38 @@ class MediaStore
     public static function putUpload(UploadedFile $file, string $origin, string $folder): string
     {
         $extension = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin');
-        $path = self::pathFor(hash_file('sha256', $file->getRealPath()), $origin, $folder, $extension);
+        $hash = hash_file('sha256', $file->getRealPath());
+        $path = self::pathFor($hash, $origin, $folder, $extension);
         $disk = Storage::disk('public');
         if (! $disk->exists($path)) {
             $disk->putFileAs(dirname($path), $file, basename($path));
         }
+        self::record($path, $hash, $file->getMimeType(), $file->getSize());
 
         return $path;
+    }
+
+    /**
+     * Anota el archivo en el registro central «media_files» (una fila por ruta).
+     * Por ahora todo se guarda en el disco local; la conexión activa de
+     * almacenamiento se empieza a usar cuando el chat lea por este registro.
+     */
+    public static function record(string $path, string $hash, ?string $mime = null, ?int $size = null): MediaFile
+    {
+        return MediaFile::firstOrCreate(
+            ['storage_config_id' => null, 'file_path' => $path],
+            ['sha256_hash' => $hash, 'mime_type' => $mime ?: self::mimeFor($path), 'size' => $size],
+        );
+    }
+
+    protected static function mimeFor(string $path): ?string
+    {
+        return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif',
+            'mp4' => 'video/mp4', '3gp' => 'video/3gpp', 'ogg', 'opus' => 'audio/ogg', 'mp3' => 'audio/mpeg', 'm4a' => 'audio/mp4', 'aac' => 'audio/aac', 'amr' => 'audio/amr',
+            'pdf' => 'application/pdf',
+            default => null,
+        };
     }
 
     protected static function pathFor(string $hash, string $origin, string $folder, string $extension): string

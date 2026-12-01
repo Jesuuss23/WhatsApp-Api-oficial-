@@ -381,6 +381,16 @@ Route::middleware('auth')->group(function () {
         Route::resource('campaigns', \App\Http\Controllers\Messaging\CampaignController::class);
     });
 
+    Route::middleware('can:storage.manage')->prefix('settings/storage')->name('settings.storage.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Settings\StorageController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Settings\StorageController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::post('/local', [\App\Http\Controllers\Settings\StorageController::class, 'useLocal'])->name('local');
+        Route::put('/{config}', [\App\Http\Controllers\Settings\StorageController::class, 'update'])->middleware('throttle:10,1')->name('update');
+        Route::post('/{config}/test', [\App\Http\Controllers\Settings\StorageController::class, 'test'])->middleware('throttle:10,1')->name('test');
+        Route::post('/{config}/activate', [\App\Http\Controllers\Settings\StorageController::class, 'activate'])->middleware('throttle:10,1')->name('activate');
+        Route::delete('/{config}', [\App\Http\Controllers\Settings\StorageController::class, 'destroy'])->name('destroy');
+    });
+
     Route::middleware('can:system.manage')->prefix('settings/system')->name('system.')->group(function () {
         Route::get('/', [\App\Http\Controllers\System\SystemController::class, 'index'])->name('index');
         Route::post('/backups', [\App\Http\Controllers\System\SystemController::class, 'backup'])->middleware('throttle:3,10')->name('backups.run');

@@ -20,7 +20,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Una instancia por petición o trabajo de la cola: los discos se arman una vez y se renuevan entre trabajos.
+        $this->app->scoped(\App\Services\Storage\MediaDisks::class);
     }
 
     public function boot(): void
