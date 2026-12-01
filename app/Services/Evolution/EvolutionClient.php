@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Http;
 class EvolutionClient
 {
     /** Avisos que el panel necesita en la fase 1. */
-    public const WEBHOOK_EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'LOGOUT_INSTANCE', 'REMOVE_INSTANCE'];
+    public const WEBHOOK_EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'LOGOUT_INSTANCE', 'REMOVE_INSTANCE', 'MESSAGES_UPDATE'];
 
     public function __construct(protected ?EvolutionSetting $settings = null)
     {
@@ -39,14 +39,7 @@ class EvolutionClient
             'readStatus' => false,
             'alwaysOnline' => false,
             'syncFullHistory' => false,
-            'webhook' => [
-                'enabled' => true,
-                'url' => $webhookUrl,
-                'byEvents' => false,
-                'base64' => false,
-                'headers' => ['x-crm-token' => $account->webhook_token],
-                'events' => self::WEBHOOK_EVENTS,
-            ],
+            'webhook' => self::webhookConfig($account, $webhookUrl),
         ], $this->globalKey());
 
         return [
@@ -85,6 +78,66 @@ class EvolutionClient
         $this->request('delete', 'instance/delete/'.rawurlencode($account->instance_name), [], $this->globalKey());
     }
 
+    /** Actualiza el webhook de una instancia (por ejemplo, al sumar eventos nuevos). */
+    public function setWebhook(PersonalAccount $account, string $webhookUrl): void
+    {
+        $this->request('post', 'webhook/set/'.rawurlencode($account->instance_name), ['webhook' => self::webhookConfig($account, $webhookUrl)], $this->keyFor($account));
+    }
+
+    /**
+     * Envía un texto. Con $typingMs, Evolution muestra «escribiendo…» ese tiempo antes de enviarlo.
+     *
+     * @param  string  $to  número con código de país o jid («…@g.us» para grupos)
+     * @return ?string id del mensaje en WhatsApp
+     */
+    public function sendText(PersonalAccount $account, string $to, string $text, int $typingMs = 0): ?string
+    {
+        $data = $this->request('post', 'message/sendText/'.rawurlencode($account->instance_name), array_filter([
+            'number' => $to,
+            'text' => $text,
+            'delay' => $typingMs ?: null,
+            'linkPreview' => true,
+        ], fn ($v) => $v !== null), $this->keyFor($account), 30 + intdiv($typingMs, 1000));
+
+        return $data['key']['id'] ?? null;
+    }
+
+    /**
+     * Envía un archivo en base64 (no hace falta que Evolution pueda descargarlo del panel).
+     *
+     * @param  'image'|'video'|'audio'|'document'  $mediatype
+     */
+    public function sendMedia(PersonalAccount $account, string $to, string $mediatype, string $base64, ?string $mime, ?string $filename, ?string $caption, int $typingMs = 0): ?string
+    {
+        $data = $this->request('post', 'message/sendMedia/'.rawurlencode($account->instance_name), array_filter([
+            'number' => $to,
+            'mediatype' => $mediatype,
+            'mimetype' => $mime,
+            'media' => $base64,
+            'fileName' => $filename,
+            'caption' => $caption,
+            'delay' => $typingMs ?: null,
+        ], fn ($v) => $v !== null && $v !== ''), $this->keyFor($account), 90 + intdiv($typingMs, 1000));
+
+        return $data['key']['id'] ?? null;
+    }
+
+    /** @return list<array{id: string, subject: ?string, size: ?int}> grupos en los que está el número */
+    public function groups(PersonalAccount $account): array
+    {
+        return array_values(array_filter($this->request('get', 'group/fetchAllGroups/'.rawurlencode($account->instance_name).'?getParticipants=false', [], $this->keyFor($account), 60), 'is_array'));
+    }
+
+    /**
+     * Chats recientes que Evolution tiene guardados (depende de que el servidor guarde mensajes).
+     *
+     * @return list<array{remoteJid: string, pushName: ?string, updatedAt: ?string}>
+     */
+    public function chats(PersonalAccount $account): array
+    {
+        return array_values(array_filter($this->request('post', 'chat/findChats/'.rawurlencode($account->instance_name), ['where' => (object) []], $this->keyFor($account), 60), 'is_array'));
+    }
+
     /** Comprueba URL y API key (lista las instancias con la key global). */
     public function ping(): int
     {
@@ -105,7 +158,7 @@ class EvolutionClient
         return (string) $this->settings->api_key;
     }
 
-    protected function request(string $method, string $path, array $body, string $key): array
+    protected function request(string $method, string $path, array $body, string $key, int $timeout = 20): array
     {
         if (! $this->settings->isConfigured()) {
             throw EvolutionException::notConfigured();
@@ -113,7 +166,7 @@ class EvolutionClient
         $url = rtrim((string) $this->settings->base_url, '/').'/'.$path;
 
         try {
-            $http = Http::withHeaders(['apikey' => $key])->acceptJson()->timeout(20);
+            $http = Http::withHeaders(['apikey' => $key])->acceptJson()->timeout($timeout);
             $response = $method === 'get' ? $http->get($url) : $http->send(strtoupper($method), $url, $body ? ['json' => $body] : []);
         } catch (ConnectionException $e) {
             throw EvolutionException::connection($e);
@@ -123,6 +176,18 @@ class EvolutionClient
         }
 
         return (array) ($response->json() ?? []);
+    }
+
+    public static function webhookConfig(PersonalAccount $account, string $url): array
+    {
+        return [
+            'enabled' => true,
+            'url' => $url,
+            'byEvents' => false,
+            'base64' => false,
+            'headers' => ['x-crm-token' => $account->webhook_token],
+            'events' => self::WEBHOOK_EVENTS,
+        ];
     }
 
     /** @return array{base64: ?string, code: ?string, pairingCode: ?string}|null */

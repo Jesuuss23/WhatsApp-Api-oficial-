@@ -21,6 +21,7 @@ class EvolutionException extends RuntimeException
         $detail = is_array($detail) ? implode(' ', array_map(fn ($m) => is_scalar($m) ? (string) $m : json_encode($m), \Illuminate\Support\Arr::flatten($detail))) : (string) $detail;
 
         $message = match (true) {
+            $response->json('response.message.0.exists') === false => 'Ese número no tiene WhatsApp.',
             $response->status() === 401 => 'Evolution rechazó la API key. Revísala en la configuración del servidor.',
             $response->status() === 403 && str_contains(strtolower($detail), 'already in use') => 'Ya existe una instancia con ese nombre en Evolution.',
             $response->status() === 404 => 'Esa instancia no existe en Evolution (quizá se borró desde el servidor).',

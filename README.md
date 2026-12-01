@@ -79,7 +79,9 @@ Aparte de la API oficial se pueden vincular números personales escaneando un QR
 - El administrador guarda la URL del servidor y la API key global (`AUTHENTICATION_API_KEY`) en «Configuración → WhatsApp personal (QR)». La key queda cifrada.
 - Cada número crea una instancia en Evolution con su propio webhook (`/webhook/evolution/{token}`), separado del de Meta. Por ahí llegan el QR nuevo y los cambios de conexión; si el número se desconecta o lo bloquean, avisa a su dueño y al administrador.
 - Cada número lo ven y usan solo su dueño, los usuarios que él asigne y el administrador. Supervisores y asesores pueden vincular números propios (permiso `personal_whatsapp`).
-- Cada número guarda su espera mínima y máxima entre envíos y su límite diario, que usa la cola de envíos con aspecto humano.
+- Envíos con aspecto humano: cada número tiene su propia cola y envía de a un mensaje. Entre envío y envío espera un tiempo al azar entre su espera mínima y máxima, y antes de cada mensaje muestra «escribiendo…» un tiempo proporcional al texto. Al llegar al límite diario, lo que queda en cola falla con el motivo. Necesita el worker de colas (`php artisan queue:work`); sin worker (`QUEUE_CONNECTION=sync`) las pausas se hacen en el mismo proceso.
+- Los archivos se envían en base64 leyendo el archivo que ya existe (no se copia), así que el servidor Evolution no necesita descargarlos del panel.
+- «Sincronizar chats» trae los grupos del número y sus chats recientes (estos últimos solo si el servidor Evolution guarda mensajes). Los estados de entrega (enviado, entregado, leído) llegan por el mismo webhook.
 
 ## Roles y permisos
 

@@ -26,7 +26,11 @@ class PersonalWhatsAppController extends Controller
         $settings = EvolutionSetting::current();
 
         return Inertia::render('PersonalWhatsApp/Index', [
-            'accounts' => PersonalAccount::visibleTo($user)->with(['owner:id,nombre', 'users:id,nombre'])->orderBy('id')->get()
+            'accounts' => PersonalAccount::visibleTo($user)->with(['owner:id,nombre', 'users:id,nombre'])->withCount([
+                'chats',
+                'messages as queued_count' => fn ($q) => $q->whereIn('status', ['queued', 'sending']),
+                'messages as failed_today' => fn ($q) => $q->where('status', 'failed')->where('failed_at', '>=', now()->startOfDay()),
+            ])->orderBy('id')->get()
                 ->map(fn (PersonalAccount $a) => [
                     'id' => $a->id,
                     'name' => $a->name,
@@ -45,6 +49,19 @@ class PersonalWhatsAppController extends Controller
                     'disconnect_reason' => $a->disconnect_reason,
                     'last_error' => $a->last_error,
                     'can_manage' => $a->canManage($user),
+                    'chats_count' => $a->chats_count,
+                    'queued_count' => $a->queued_count,
+                    'failed_today' => $a->failed_today,
+                    'sent_today' => $a->sentToday(),
+                    'recent' => $a->messages()->with('chat:id,name,remote_jid,is_group')->latest('id')->limit(5)->get()->map(fn ($m) => [
+                        'id' => $m->id,
+                        'to' => $m->chat?->label() ?? '+'.preg_replace('/@.*$/', '', $m->remote_jid),
+                        'type' => $m->type,
+                        'body' => \Illuminate\Support\Str::limit((string) $m->body, 80),
+                        'status' => $m->status,
+                        'error' => $m->error,
+                        'at' => $m->created_at?->format('d/m H:i'),
+                    ])->values(),
                 ])->values(),
             'server' => $user->can('personal_whatsapp.manage') ? [
                 'base_url' => $settings->base_url,
@@ -161,6 +178,9 @@ class PersonalWhatsAppController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
+        // Mantiene al día los avisos que escucha la instancia (por ejemplo, estados de entrega).
+        rescue(fn () => (new EvolutionClient)->setWebhook($account, route('webhooks.evolution', $account->webhook_token)), null, false);
+
         $status = match ($state) {
             'open' => 'connected',
             'connecting' => 'connecting',
@@ -169,6 +189,52 @@ class PersonalWhatsAppController extends Controller
         $account->update(['status' => $status, 'last_error' => null] + ($status === 'connected' && ! $account->last_connected_at ? ['last_connected_at' => now()] : []));
 
         return back()->with('success', "«{$account->name}»: ".PersonalAccount::STATUSES[$status].'.');
+    }
+
+    public function syncChats(Request $request, PersonalAccount $account, \App\Services\Evolution\PersonalChatSync $sync)
+    {
+        abort_unless($account->canUse($request->user()), 403);
+        if (! $account->isConnected()) {
+            return back()->with('error', 'Conecta el número antes de sincronizar.');
+        }
+
+        try {
+            $result = $sync->sync($account);
+        } catch (EvolutionException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Sincronizado: {$result['groups']} grupos y {$result['chats']} chats.");
+    }
+
+    /** Chats y grupos del número para elegir destino (búsqueda). */
+    public function chats(Request $request, PersonalAccount $account)
+    {
+        abort_unless($account->canUse($request->user()), 403);
+        $q = trim((string) $request->query('q', ''));
+
+        return response()->json($account->chats()
+            ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('remote_jid', 'like', "%{$q}%")))
+            ->orderByDesc('is_group')->orderByDesc('last_activity_at')->orderBy('name')->limit(50)->get()
+            ->map(fn ($c) => ['id' => $c->id, 'name' => $c->label(), 'is_group' => $c->is_group, 'jid' => $c->remote_jid]));
+    }
+
+    /** Mensaje de prueba: sale por la cola con pausa y «escribiendo…». */
+    public function sendTest(Request $request, PersonalAccount $account, \App\Services\Evolution\PersonalSender $sender)
+    {
+        abort_unless($account->canUse($request->user()), 403);
+        $data = $request->validate(['to' => ['required', 'string', 'max:128'], 'text' => ['required', 'string', 'max:4000']]);
+        if (! $account->isConnected()) {
+            return back()->with('error', 'El número no está conectado.');
+        }
+
+        try {
+            $sender->queue($account, $data['to'], ['type' => 'text', 'text' => $data['text']], $request->user());
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['to' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'En cola: sale en unos segundos, con pausa y «escribiendo…».');
     }
 
     public function update(Request $request, PersonalAccount $account)
