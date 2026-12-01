@@ -1,3 +1,217 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Sistema de diseño · tokens
+ * Cada color es un canal RGB para que Tailwind pueda aplicar opacidad (bg-primary/10).
+ * Modo claro en :root, modo oscuro en .dark (lo pone useTheme o el script del <head>).
+ */
+@layer base {
+    :root {
+        color-scheme: light;
+        --c-canvas: 245 246 248;
+        --c-surface: 255 255 255;
+        --c-subtle: 241 243 246;
+        --c-line: 226 229 234;
+        --c-line-strong: 203 208 216;
+        --c-fg: 15 23 42;
+        --c-fg-muted: 71 85 105;
+        --c-fg-subtle: 100 116 139;
+
+        --c-primary: 4 120 87;
+        --c-primary-hover: 6 95 70;
+        --c-primary-soft: 220 245 234;
+        --c-primary-fg: 255 255 255;
+        --c-success: 21 128 61;
+        --c-success-soft: 220 252 231;
+        --c-success-fg: 255 255 255;
+        --c-warning: 180 83 9;
+        --c-warning-soft: 254 243 199;
+        --c-warning-fg: 255 255 255;
+        --c-danger: 200 30 30;
+        --c-danger-soft: 254 226 226;
+        --c-danger-fg: 255 255 255;
+        --c-info: 29 78 216;
+        --c-info-soft: 219 234 254;
+        --c-info-fg: 255 255 255;
+        --c-accent: 109 40 217;
+        --c-accent-soft: 237 233 254;
+        --c-accent-fg: 255 255 255;
+
+        --c-sidebar: 13 20 28;
+        --c-sidebar-fg: 226 232 240;
+        --c-sidebar-muted: 140 153 172;
+        --c-sidebar-active: 30 41 56;
+
+        --c-bubble-in: 255 255 255;
+        --c-bubble-out: 214 245 226;
+        --c-chat-bg: 238 235 229;
+        --c-overlay: 15 23 42;
+    }
+
+    .dark {
+        color-scheme: dark;
+        --c-canvas: 10 13 18;
+        --c-surface: 19 24 31;
+        --c-subtle: 27 33 42;
+        --c-line: 37 44 55;
+        --c-line-strong: 55 65 80;
+        --c-fg: 230 234 240;
+        --c-fg-muted: 165 175 190;
+        --c-fg-subtle: 128 139 156;
+
+        --c-primary: 52 211 153;
+        --c-primary-hover: 110 231 183;
+        --c-primary-soft: 12 52 42;
+        --c-primary-fg: 3 30 22;
+        --c-success: 74 222 128;
+        --c-success-soft: 14 50 30;
+        --c-success-fg: 5 30 15;
+        --c-warning: 251 191 36;
+        --c-warning-soft: 58 40 8;
+        --c-warning-fg: 40 25 0;
+        --c-danger: 248 113 113;
+        --c-danger-soft: 68 20 22;
+        --c-danger-fg: 40 5 5;
+        --c-info: 96 165 250;
+        --c-info-soft: 20 37 70;
+        --c-info-fg: 5 15 40;
+        --c-accent: 167 139 250;
+        --c-accent-soft: 40 30 75;
+        --c-accent-fg: 20 10 45;
+
+        --c-sidebar: 8 11 15;
+        --c-sidebar-fg: 226 232 240;
+        --c-sidebar-muted: 128 139 156;
+        --c-sidebar-active: 27 33 42;
+
+        --c-bubble-in: 27 33 42;
+        --c-bubble-out: 9 66 50;
+        --c-chat-bg: 13 17 23;
+        --c-overlay: 0 0 0;
+    }
+
+    html {
+        @apply bg-canvas text-fg antialiased;
+        font-feature-settings: 'cv11', 'ss01';
+    }
+
+    body {
+        @apply bg-canvas text-fg;
+    }
+
+    :focus-visible {
+        @apply outline-none ring-2 ring-primary/60 ring-offset-1 ring-offset-surface;
+    }
+
+    ::selection {
+        @apply bg-primary/20;
+    }
+
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: rgb(var(--c-line-strong)) transparent;
+    }
+}
+
+/* Piezas básicas reutilizadas por los componentes Ui* (no usar clases sueltas en páginas). */
+@layer components {
+    .ui-input {
+        @apply block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg shadow-sm
+               placeholder:text-fg-subtle transition-colors
+               focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none
+               disabled:cursor-not-allowed disabled:bg-subtle disabled:text-fg-subtle;
+    }
+
+    .ui-input-error {
+        @apply border-danger focus:border-danger focus:ring-danger/25;
+    }
+
+    .ui-label {
+        @apply block text-sm font-medium text-fg;
+    }
+
+    .ui-checkbox {
+        @apply h-4 w-4 rounded border-line-strong bg-surface text-primary focus:ring-primary/40 focus:ring-offset-surface;
+    }
+
+    .ui-table {
+        @apply w-full text-left text-sm;
+    }
+    .ui-table thead th {
+        @apply whitespace-nowrap border-b border-line bg-subtle/60 px-4 py-2.5 text-2xs font-semibold uppercase tracking-wide text-fg-subtle;
+    }
+    .ui-table tbody td {
+        @apply border-b border-line px-4 py-3 align-middle text-fg;
+    }
+    .ui-table tbody tr:last-child td {
+        @apply border-b-0;
+    }
+    .ui-table tbody tr {
+        @apply transition-colors hover:bg-subtle/50;
+    }
+
+    .ui-kbd {
+        @apply inline-flex min-w-[1.25rem] items-center justify-center rounded border border-line bg-subtle px-1 font-mono text-2xs text-fg-muted;
+    }
+
+    .ui-link {
+        @apply font-medium text-primary underline-offset-2 hover:underline;
+    }
+
+    .ui-prose {
+        @apply text-sm leading-relaxed text-fg-muted;
+    }
+}
+
+@layer utilities {
+    .scrollbar-none {
+        scrollbar-width: none;
+    }
+    .scrollbar-none::-webkit-scrollbar {
+        display: none;
+    }
+    /* El navegador no pinta filas fuera de pantalla: chats largos se desplazan con fluidez. */
+    .lazy-row {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 72px;
+    }
+    .safe-bottom {
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+}
+
+/* Lienzo de flujos (Vue Flow) con los colores del sistema en claro y oscuro. */
+.vue-flow .vue-flow__edge-path {
+    stroke: rgb(var(--c-fg-subtle));
+}
+.vue-flow .vue-flow__edge.selected .vue-flow__edge-path {
+    stroke: rgb(var(--c-primary));
+}
+.vue-flow .vue-flow__arrowhead polyline {
+    stroke: rgb(var(--c-fg-subtle));
+    fill: rgb(var(--c-fg-subtle));
+}
+.vue-flow .vue-flow__controls {
+    @apply overflow-hidden rounded-lg border border-line shadow-sm;
+}
+.vue-flow .vue-flow__controls-button {
+    @apply border-line bg-surface text-fg-muted hover:bg-subtle;
+}
+.vue-flow .vue-flow__controls-button svg {
+    fill: currentColor;
+}
+.vue-flow .vue-flow__minimap {
+    @apply overflow-hidden rounded-xl border border-line;
+    background: rgb(var(--c-surface));
+}
+.vue-flow .vue-flow__minimap-mask {
+    fill: rgb(var(--c-canvas) / 0.7);
+}
+.vue-flow .vue-flow__minimap-node {
+    fill: rgb(var(--c-line-strong));
+}
+.vue-flow .vue-flow__connection-path {
+    stroke: rgb(var(--c-primary));
+}

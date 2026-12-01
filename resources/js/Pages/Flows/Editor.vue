@@ -5,6 +5,8 @@ import NodeConfig from '@/Components/Flows/NodeConfig.vue';
 import RunDetail from '@/Components/Flows/RunDetail.vue';
 import { META, defaults, outputs, uid } from '@/Components/Flows/nodeMeta';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { AlertTriangle, CheckCircle2, ChevronLeft, History, Pause, Play, Redo2, Settings2, Undo2, X, GitCommitVertical, FlaskConical, Search } from 'lucide-vue-next';
+import { UiBadge, UiButton, UiCheckbox, UiField, UiInput, UiModal, UiSelect, UiTextarea } from '@/Components/ui';
 import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
 import { VueFlow, MarkerType, useVueFlow } from '@vue-flow/core';
@@ -359,63 +361,77 @@ function centerNode(id) {
 
 const saveLabel = computed(() => ({ saved: 'Guardado', pending: 'Cambios sin guardar', saving: 'Guardando…', error: 'No se pudo guardar' }[saveState.value]));
 const reentryLabels = { always: 'Cada vez que se cumpla el disparador', once: 'Solo una vez por conversación', cooldown: 'Con un tiempo mínimo entre entradas' };
-const input = 'w-full border border-gray-200 rounded-xl px-2.5 py-2 text-xs bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500';
+const input = 'ui-input py-1.5 text-xs';
 </script>
 
 <template>
     <Head :title="`Flujo · ${settings.name}`" />
-    <AuthenticatedLayout>
-        <div class="flex flex-col h-[calc(100vh-4rem)] text-xs">
-            <!-- Barra superior -->
-            <div class="bg-white border-b border-gray-200 px-4 py-2.5 flex flex-wrap items-center gap-2">
-                <Link :href="route('flows.index')" class="text-gray-500 hover:text-gray-800 font-bold">← Flujos</Link>
-                <input v-model="settings.name" :disabled="readonly" class="font-bold text-sm text-gray-900 border-0 border-b border-transparent hover:border-gray-200 focus:border-blue-500 focus:ring-0 px-1 py-0.5 min-w-0 w-56" />
-                <span :class="['px-2 py-0.5 rounded-md font-bold', flow.status === 'active' ? 'bg-emerald-100 text-emerald-800' : flow.status === 'paused' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800']">
+    <AuthenticatedLayout full-bleed hide-mobile-tabs>
+        <template #topbar>
+            <div class="flex min-w-0 items-center gap-2">
+                <Link :href="route('flows.index')" class="inline-flex items-center gap-1 text-xs font-medium text-fg-subtle hover:text-fg"><ChevronLeft class="h-4 w-4" />Flujos</Link>
+                <span class="text-fg-subtle">/</span>
+                <input v-model="settings.name" :disabled="readonly" aria-label="Nombre del flujo" class="w-56 min-w-0 rounded-md border-0 bg-transparent px-1 py-0.5 text-sm font-semibold text-fg hover:bg-subtle focus:bg-subtle focus:ring-0" />
+                <UiBadge :tone="flow.status === 'active' ? 'success' : flow.status === 'paused' ? 'neutral' : 'warning'" dot>
                     {{ flow.status === 'active' ? 'Activo' : flow.status === 'paused' ? 'Pausado' : 'Borrador' }}<span v-if="flow.version"> · v{{ flow.version }}</span>
-                </span>
-                <span v-if="!readonly" :class="['font-semibold', saveState === 'error' ? 'text-red-600' : 'text-gray-400']">{{ saveLabel }}</span>
-                <span v-if="!readonly && unpublished && flow.version" class="text-amber-700 font-semibold">· hay cambios sin publicar</span>
+                </UiBadge>
+                <span v-if="!readonly" :class="['hidden text-xs sm:inline', saveState === 'error' ? 'text-danger' : 'text-fg-subtle']">{{ saveLabel }}</span>
+                <span v-if="!readonly && unpublished && flow.version" class="hidden text-xs text-warning md:inline">· cambios sin publicar</span>
+            </div>
+        </template>
 
-                <div class="ml-auto flex flex-wrap items-center gap-1.5">
-                    <template v-if="!readonly">
-                        <button @click="undo" title="Deshacer (Ctrl+Z)" class="px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50">↶</button>
-                        <button @click="redo" title="Rehacer (Ctrl+Y)" class="px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50">↷</button>
-                        <button @click="showProblems = !showProblems" :class="['px-2.5 py-1.5 rounded-lg border font-bold', errors.length ? 'border-red-200 bg-red-50 text-red-700' : 'border-gray-200 text-emerald-700']">
-                            {{ errors.length ? `${errors.length} por corregir` : '✓ Sin errores' }}<span v-if="warnings.length" class="text-amber-600"> · {{ warnings.length }} aviso(s)</span>
-                        </button>
-                        <button @click="showSettings = !showSettings" class="px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 font-bold">⚙️ Ajustes</button>
-                        <button @click="showVersions = !showVersions" class="px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 font-bold">Versiones</button>
-                        <Link :href="route('flows.runs.index', { flow: flow.id })" class="px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 font-bold">Historial</Link>
-                        <button @click="openTest" class="px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 font-bold">▶ Probar con un contacto</button>
-                        <button v-if="flow.version" @click="toggleActive" class="px-2.5 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 font-bold">{{ flow.status === 'active' ? 'Pausar' : 'Activar' }}</button>
-                        <button @click="publish" :disabled="publishing" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold disabled:opacity-50">{{ publishing ? 'Publicando…' : 'Publicar' }}</button>
-                    </template>
-                    <template v-else>
-                        <span class="text-emerald-800 font-bold">Viendo la ruta de la ejecución #{{ highlight.run }}<span v-if="highlight.version"> (versión {{ highlight.version }})</span></span>
-                        <button @click="runId = highlight.run" class="px-2.5 py-1.5 rounded-lg border border-gray-200 font-bold">Detalle</button>
-                        <Link :href="route('flows.edit', flow.id)" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold">Volver al editor</Link>
-                    </template>
-                </div>
+        <div class="flex min-h-0 flex-1 flex-col text-xs">
+            <!-- Barra de herramientas -->
+            <div class="flex flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-2">
+                <template v-if="!readonly">
+                    <UiButton size="sm" variant="ghost" icon-only :icon="Undo2" aria-label="Deshacer" title="Deshacer (Ctrl+Z)" @click="undo" />
+                    <UiButton size="sm" variant="ghost" icon-only :icon="Redo2" aria-label="Rehacer" title="Rehacer (Ctrl+Y)" @click="redo" />
+                    <span class="mx-1 h-5 w-px bg-line" />
+                    <UiButton size="sm" :variant="errors.length ? 'danger-soft' : 'ghost'" :icon="errors.length ? AlertTriangle : CheckCircle2" @click="showProblems = !showProblems">
+                        {{ errors.length ? `${errors.length} por corregir` : 'Sin errores' }}<span v-if="warnings.length" class="text-warning"> · {{ warnings.length }} aviso(s)</span>
+                    </UiButton>
+                    <div class="ml-auto flex flex-wrap items-center gap-1.5">
+                        <UiButton size="sm" variant="ghost" :icon="Settings2" :class="showSettings && 'bg-subtle'" @click="showSettings = !showSettings">Ajustes</UiButton>
+                        <UiButton size="sm" variant="ghost" :icon="GitCommitVertical" :class="showVersions && 'bg-subtle'" @click="showVersions = !showVersions">Versiones</UiButton>
+                        <UiButton size="sm" variant="ghost" :icon="History" :href="route('flows.runs.index', { flow: flow.id })">Historial</UiButton>
+                        <UiButton size="sm" :icon="FlaskConical" @click="openTest">Probar</UiButton>
+                        <UiButton v-if="flow.version" size="sm" :icon="flow.status === 'active' ? Pause : Play" @click="toggleActive">{{ flow.status === 'active' ? 'Pausar' : 'Activar' }}</UiButton>
+                        <UiButton size="sm" variant="primary" :loading="publishing" @click="publish">Publicar</UiButton>
+                    </div>
+                </template>
+                <template v-else>
+                    <span class="font-medium text-success">Viendo la ruta de la ejecución #{{ highlight.run }}<span v-if="highlight.version"> (versión {{ highlight.version }})</span></span>
+                    <div class="ml-auto flex gap-1.5">
+                        <UiButton size="sm" @click="runId = highlight.run">Detalle</UiButton>
+                        <UiButton size="sm" variant="primary" :href="route('flows.edit', flow.id)">Volver al editor</UiButton>
+                    </div>
+                </template>
             </div>
 
-            <div class="flex flex-1 min-h-0">
+            <div class="flex min-h-0 flex-1">
                 <!-- Paleta -->
-                <aside v-if="!readonly" class="w-52 shrink-0 bg-white border-r border-gray-200 overflow-y-auto p-3 space-y-4">
+                <aside v-if="!readonly" class="hidden w-56 shrink-0 space-y-4 overflow-y-auto border-r border-line bg-surface p-3 md:block">
                     <div v-for="(items, group) in palette" :key="group">
-                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 mb-1.5">{{ group === 'action' ? 'Acciones' : 'Lógica' }}</p>
+                        <p class="mb-1.5 text-2xs font-semibold uppercase tracking-wider text-fg-subtle">{{ group === 'action' ? 'Acciones' : 'Lógica' }}</p>
                         <div class="space-y-1">
-                            <div v-for="item in items" :key="item.type" draggable="true" @dragstart="onDragStart($event, item.type)" @click="addAtCenter(item.type)"
-                                 class="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-gray-100 hover:border-blue-300 hover:bg-blue-50/50 cursor-grab select-none">
-                                <span :class="['h-6 w-6 rounded-md flex items-center justify-center text-white text-[12px]', META[item.type]?.color]">{{ META[item.type]?.icon }}</span>
-                                <span class="font-semibold text-gray-700">{{ item.label }}</span>
+                            <div
+                                v-for="item in items"
+                                :key="item.type"
+                                draggable="true"
+                                class="flex cursor-grab select-none items-center gap-2 rounded-lg border border-line px-2 py-1.5 hover:border-primary/50 hover:bg-primary-soft/40"
+                                @dragstart="onDragStart($event, item.type)"
+                                @click="addAtCenter(item.type)"
+                            >
+                                <span :class="['flex h-6 w-6 items-center justify-center rounded-md', META[item.type]?.color]"><component :is="META[item.type]?.icon" class="h-3.5 w-3.5" /></span>
+                                <span class="font-medium text-fg">{{ item.label }}</span>
                             </div>
                         </div>
                     </div>
-                    <p class="text-[11px] text-gray-400 leading-snug">Arrastra o haz clic para agregar. Conecta los puntos azules con el siguiente paso. Ctrl+C / Ctrl+V copia, Supr elimina.</p>
+                    <p class="text-2xs leading-snug text-fg-subtle">Arrastra o haz clic para agregar. Conecta los puntos con el siguiente paso. Ctrl+C / Ctrl+V copia, Supr elimina.</p>
                 </aside>
 
                 <!-- Lienzo -->
-                <div ref="canvas" class="flex-1 relative bg-slate-50" @drop.prevent="onDrop" @dragover.prevent>
+                <div ref="canvas" class="relative flex-1 bg-canvas" @drop.prevent="onDrop" @dragover.prevent>
                     <VueFlow
                         v-model:nodes="nodes"
                         v-model:edges="edges"
@@ -433,70 +449,61 @@ const input = 'w-full border border-gray-200 rounded-xl px-2.5 py-2 text-xs bg-g
                         @node-click="({ node }) => (selectedId = node.id)"
                         @pane-click="selectedId = null"
                     >
-                        <Background pattern-color="#cbd5e1" :gap="20" />
+                        <Background pattern-color="rgb(var(--c-line-strong))" :gap="20" />
                         <Controls position="bottom-left" />
-                        <MiniMap pannable zoomable position="bottom-right" class="!bg-white !rounded-xl !border !border-gray-200" />
+                        <MiniMap pannable zoomable position="bottom-right" />
                     </VueFlow>
 
                     <!-- Problemas -->
-                    <div v-if="showProblems && (errors.length || warnings.length)" class="absolute top-3 left-3 w-80 max-h-[60%] overflow-y-auto bg-white rounded-2xl shadow-lg border border-gray-100 p-3 space-y-1.5 z-10">
-                        <div class="flex justify-between items-center mb-1">
-                            <p class="font-bold text-gray-900">Revisión del flujo</p>
-                            <button @click="showProblems = false" class="text-gray-400">✕</button>
+                    <div v-if="showProblems && (errors.length || warnings.length)" class="absolute left-3 top-3 z-10 max-h-[60%] w-80 space-y-1.5 overflow-y-auto rounded-xl border border-line bg-surface p-3 shadow-pop">
+                        <div class="mb-1 flex items-center justify-between">
+                            <p class="font-semibold text-fg">Revisión del flujo</p>
+                            <UiButton size="xs" variant="ghost" icon-only :icon="X" aria-label="Cerrar" @click="showProblems = false" />
                         </div>
-                        <button v-for="(e, i) in errors" :key="'e' + i" @click="e.node && centerNode(e.node)" class="block w-full text-left p-2 rounded-lg bg-red-50 text-red-800">{{ e.message }}</button>
-                        <button v-for="(w, i) in warnings" :key="'w' + i" @click="w.node && centerNode(w.node)" class="block w-full text-left p-2 rounded-lg bg-amber-50 text-amber-900">{{ w.message }}</button>
+                        <button v-for="(e, i) in errors" :key="'e' + i" type="button" class="block w-full rounded-lg bg-danger-soft p-2 text-left text-danger" @click="e.node && centerNode(e.node)">{{ e.message }}</button>
+                        <button v-for="(w, i) in warnings" :key="'w' + i" type="button" class="block w-full rounded-lg bg-warning-soft p-2 text-left text-fg-muted" @click="w.node && centerNode(w.node)">{{ w.message }}</button>
                     </div>
                 </div>
 
                 <!-- Panel derecho -->
-                <aside v-if="selected || showSettings || showVersions" class="w-80 shrink-0 bg-white border-l border-gray-200 overflow-y-auto p-4">
+                <aside v-if="selected || showSettings || showVersions" class="absolute inset-y-0 right-0 z-20 w-80 shrink-0 overflow-y-auto border-l border-line bg-surface p-4 shadow-pop lg:static lg:shadow-none">
                     <template v-if="showVersions">
-                        <div class="flex justify-between items-center mb-3">
-                            <p class="font-bold text-gray-900 text-sm">Versiones publicadas</p>
-                            <button @click="showVersions = false" class="text-gray-400">✕</button>
+                        <div class="mb-3 flex items-center justify-between">
+                            <p class="text-sm font-semibold text-fg">Versiones publicadas</p>
+                            <UiButton size="xs" variant="ghost" icon-only :icon="X" aria-label="Cerrar" @click="showVersions = false" />
                         </div>
-                        <div class="mb-3">
-                            <label class="block font-bold text-gray-700 mb-1">Nota para la próxima publicación</label>
+                        <UiField label="Nota para la próxima publicación" class="mb-3">
                             <input v-model="publishNote" :class="input" placeholder="Qué cambió" />
-                        </div>
-                        <p v-if="!versions.length" class="text-gray-500">Aún no se publica ninguna versión.</p>
-                        <div v-for="v in versions" :key="v.id" class="py-2 border-t border-gray-100 flex justify-between gap-2">
+                        </UiField>
+                        <p v-if="!versions.length" class="text-fg-subtle">Aún no se publica ninguna versión.</p>
+                        <div v-for="v in versions" :key="v.id" class="flex justify-between gap-2 border-t border-line py-2">
                             <div>
-                                <p class="font-bold text-gray-900">v{{ v.version }} <span v-if="v.current" class="text-emerald-600">· en uso</span></p>
-                                <p class="text-gray-500">{{ v.at }}<span v-if="v.by"> · {{ v.by }}</span></p>
-                                <p v-if="v.note" class="text-gray-600">{{ v.note }}</p>
+                                <p class="font-medium text-fg">v{{ v.version }} <span v-if="v.current" class="text-success">· en uso</span></p>
+                                <p class="text-fg-subtle">{{ v.at }}<span v-if="v.by"> · {{ v.by }}</span></p>
+                                <p v-if="v.note" class="text-fg-muted">{{ v.note }}</p>
                             </div>
-                            <button v-if="!v.current" @click="restoreVersion(v)" class="text-blue-600 font-bold shrink-0">Restaurar</button>
+                            <UiButton v-if="!v.current" size="xs" variant="ghost" @click="restoreVersion(v)">Restaurar</UiButton>
                         </div>
                     </template>
 
                     <template v-else-if="showSettings && !selected">
-                        <div class="flex justify-between items-center mb-3">
-                            <p class="font-bold text-gray-900 text-sm">Ajustes del flujo</p>
-                            <button @click="showSettings = false" class="text-gray-400">✕</button>
+                        <div class="mb-3 flex items-center justify-between">
+                            <p class="text-sm font-semibold text-fg">Ajustes del flujo</p>
+                            <UiButton size="xs" variant="ghost" icon-only :icon="X" aria-label="Cerrar" @click="showSettings = false" />
                         </div>
                         <fieldset :disabled="readonly" class="space-y-3">
-                            <div>
-                                <label class="block font-bold text-gray-700 mb-1">Descripción</label>
-                                <textarea v-model="settings.description" rows="2" :class="input"></textarea>
-                            </div>
-                            <div>
-                                <label class="block font-bold text-gray-700 mb-1">Una conversación puede entrar</label>
+                            <UiField label="Descripción"><textarea v-model="settings.description" rows="2" :class="input"></textarea></UiField>
+                            <UiField label="Una conversación puede entrar">
                                 <select v-model="settings.reentry" :class="input">
                                     <option v-for="(l, k) in reentryLabels" :key="k" :value="k">{{ l }}</option>
                                 </select>
-                            </div>
-                            <div v-if="settings.reentry === 'cooldown'">
-                                <label class="block font-bold text-gray-700 mb-1">Minutos mínimos entre entradas</label>
+                            </UiField>
+                            <UiField v-if="settings.reentry === 'cooldown'" label="Minutos mínimos entre entradas">
                                 <input v-model.number="settings.cooldown_minutes" type="number" min="1" :class="input" />
-                            </div>
-                            <label class="flex items-start gap-2">
-                                <input type="checkbox" v-model="settings.pause_ai" class="rounded h-4 w-4 text-blue-600 mt-0.5" />
-                                <span>Si el flujo responde un mensaje del cliente, la IA no responde ese mensaje</span>
-                            </label>
-                            <div class="bg-gray-50 rounded-xl p-3 text-gray-600 space-y-1">
-                                <p class="font-bold text-gray-700">Límites de seguridad</p>
+                            </UiField>
+                            <UiCheckbox v-model="settings.pause_ai" label="Si el flujo responde un mensaje del cliente, la IA no responde ese mensaje" />
+                            <div class="space-y-1 rounded-lg bg-subtle p-3 text-fg-muted">
+                                <p class="font-medium text-fg">Límites de seguridad</p>
                                 <p>Máximo {{ catalog.limits.max_messages_per_run }} mensajes por ejecución y {{ catalog.limits.max_messages_per_conversation_hour }} por conversación en una hora.</p>
                                 <p>Un paso se puede repetir {{ catalog.limits.max_node_visits }} veces seguidas sin una espera.</p>
                             </div>
@@ -504,9 +511,12 @@ const input = 'w-full border border-gray-200 rounded-xl px-2.5 py-2 text-xs bg-g
                     </template>
 
                     <template v-else-if="selected">
-                        <div class="flex justify-between items-center mb-3">
-                            <p class="font-bold text-gray-900 text-sm">{{ META[selected.type]?.icon }} {{ catalog.types[selected.type]?.label }}</p>
-                            <button @click="selectedId = null" class="text-gray-400">✕</button>
+                        <div class="mb-3 flex items-center justify-between">
+                            <p class="flex items-center gap-2 text-sm font-semibold text-fg">
+                                <span :class="['flex h-6 w-6 items-center justify-center rounded-md', META[selected.type]?.color]"><component :is="META[selected.type]?.icon" class="h-3.5 w-3.5" /></span>
+                                {{ catalog.types[selected.type]?.label }}
+                            </p>
+                            <UiButton size="xs" variant="ghost" icon-only :icon="X" aria-label="Cerrar" @click="selectedId = null" />
                         </div>
                         <NodeConfig :key="selected.id" :node="selected" :readonly="readonly" @remove="removeNode(selected.id)" @duplicate="duplicateNode(selected)" />
                     </template>
@@ -515,24 +525,17 @@ const input = 'w-full border border-gray-200 rounded-xl px-2.5 py-2 text-xs bg-g
         </div>
 
         <!-- Probar con un contacto -->
-        <div v-if="testOpen" class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="testOpen = false">
-            <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-5 space-y-3 text-xs">
-                <div class="flex justify-between">
-                    <p class="font-bold text-gray-900 text-sm">Probar con un contacto</p>
-                    <button @click="testOpen = false" class="text-gray-400">✕</button>
-                </div>
-                <p class="text-gray-600">Corre el borrador ahora con la conversación elegida, sin esperar el disparador. Los mensajes se envían de verdad: usa tu propio número.</p>
-                <input v-model="testQuery" :class="input" placeholder="Buscar por nombre o número" autofocus />
-                <p v-if="testError" class="text-red-600">{{ testError }}</p>
-                <div class="max-h-64 overflow-y-auto divide-y divide-gray-100">
-                    <button v-for="c in testResults" :key="c.conversation_id" @click="runTest(c)" class="w-full text-left py-2 px-1 hover:bg-gray-50 flex justify-between">
-                        <span><b>{{ c.name }}</b> <span class="text-gray-500">{{ c.phone }}</span></span>
-                        <span class="text-gray-400">{{ c.estado }}</span>
-                    </button>
-                    <p v-if="!testResults.length" class="py-3 text-gray-500">Sin resultados.</p>
-                </div>
+        <UiModal :show="testOpen" title="Probar con un contacto" description="Corre el borrador ahora con la conversación elegida. Los mensajes se envían de verdad: usa tu propio número." size="sm" @close="testOpen = false">
+            <UiInput v-model="testQuery" :icon="Search" placeholder="Buscar por nombre o número" autofocus />
+            <p v-if="testError" class="mt-2 text-xs text-danger">{{ testError }}</p>
+            <div class="mt-3 max-h-64 divide-y divide-line overflow-y-auto">
+                <button v-for="c in testResults" :key="c.conversation_id" type="button" class="flex w-full justify-between px-1 py-2 text-left text-sm hover:bg-subtle" @click="runTest(c)">
+                    <span><span class="font-medium text-fg">{{ c.name }}</span> <span class="text-fg-subtle">{{ c.phone }}</span></span>
+                    <span class="text-xs text-fg-subtle">{{ c.estado }}</span>
+                </button>
+                <p v-if="!testResults.length" class="py-3 text-sm text-fg-subtle">Sin resultados.</p>
             </div>
-        </div>
+        </UiModal>
 
         <datalist id="flow-templates"><option v-for="tpl in templates" :key="tpl.id" :value="tpl.name">{{ tpl.language }}</option></datalist>
         <RunDetail v-if="runId" :run-id="runId" :show-flow-link="!readonly" @close="runId = null" />

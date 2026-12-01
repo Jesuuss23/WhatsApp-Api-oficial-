@@ -1,0 +1,72 @@
+import {
+    Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CreditCard, FileClock, FolderOpen, LayoutDashboard,
+    LineChart, MessageCircle, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
+    Tags, Target, Truck, Users, Workflow, Zap,
+} from 'lucide-vue-next';
+
+/**
+ * Menú del panel. Cada entrada se muestra solo si el usuario tiene el permiso (`can`).
+ * `match` es el patrón de ruta (Ziggy) que la marca como activa.
+ */
+export const sections = [
+    {
+        label: null,
+        items: [
+            { label: 'Inicio', route: 'dashboard', match: 'dashboard', icon: LayoutDashboard },
+            { label: 'Chats', route: 'chat.index', match: 'chat.*', icon: MessageCircle, can: 'chat', badge: 'unreadChats' },
+            { label: 'Pedidos', route: 'orders.index', match: 'orders.*', icon: ClipboardList, can: 'orders' },
+            { label: 'Delivery', route: 'delivery.index', match: 'delivery.*', icon: Truck, can: 'delivery' },
+            { label: 'Alertas', route: 'ai-alerts.index', match: 'ai-alerts.*', icon: BellRing, can: 'alerts' },
+            { label: 'Equipo', route: 'internal-chat.index', match: 'internal-chat.*', icon: MessagesSquare },
+        ],
+    },
+    {
+        label: 'Automatización',
+        items: [
+            { label: 'Flujos', route: 'flows.index', match: 'flows.*', icon: Workflow, can: 'automations.manage' },
+            { label: 'Motor de IA', route: 'ai-settings.index', match: 'ai-settings.*', icon: Bot, can: 'ai.manage' },
+            { label: 'Prompt y simulador', route: 'ai-prompt.edit', match: 'ai-prompt.*', icon: Brain, can: 'ai.manage' },
+            { label: 'Recursos de la IA', route: 'ia-sections.index', match: 'ia-sections.*', icon: BookOpen, can: 'ai.manage' },
+            { label: 'Registro de la IA', route: 'ai-turns.index', match: 'ai-turns.*', icon: ScrollText, can: 'ai.manage' },
+            { label: 'Respuestas rápidas', route: 'admin.quick-replies.index', match: 'admin.quick-replies.*', icon: Zap, can: 'quick-replies.manage' },
+        ],
+    },
+    {
+        label: 'Negocio',
+        items: [
+            { label: 'Productos', route: 'admin.products.index', match: 'admin.products.*', icon: Boxes, can: 'products.manage' },
+            { label: 'Pagos', route: 'payments.index', match: 'payments.*', icon: Receipt, can: 'payments' },
+            { label: 'Reportes', route: 'reports.index', match: 'reports.*', icon: LineChart, can: 'reports' },
+            { label: 'Etiquetas', route: 'tags.index', match: 'tags.*', icon: Tags, can: 'tags.manage' },
+            { label: 'Reglas de etiquetas', route: 'admin.tag-rules.index', match: 'admin.tag-rules.*', icon: Target, can: 'tags.manage' },
+            { label: 'Archivos', route: 'files.index', match: 'files.*', icon: FolderOpen, can: 'files' },
+            { label: 'Exportar datos', route: 'admin.exports.index', match: 'admin.exports.*', icon: Download, can: 'contacts.export' },
+        ],
+    },
+    {
+        label: 'Configuración',
+        items: [
+            { label: 'Conexión WhatsApp', route: 'settings.whatsapp.edit', match: 'settings.whatsapp.*', icon: Smartphone, can: 'whatsapp.manage' },
+            { label: 'Pasarela Culqi', route: 'settings.culqi.edit', match: 'settings.culqi.*', icon: CreditCard, can: 'payments.manage' },
+            { label: 'Reglas de alertas', route: 'settings.alerts.edit', match: 'settings.alerts.*', icon: Settings2, can: 'alerts.manage' },
+            { label: 'Usuarios', route: 'admin.users.index', match: 'admin.users.*', icon: Users, can: 'users.manage' },
+        ],
+    },
+];
+
+/** Barra inferior en el celular: lo más usado por asesores y repartidores. */
+export const mobileTabs = [
+    { label: 'Inicio', route: 'dashboard', match: 'dashboard', icon: LayoutDashboard },
+    { label: 'Chats', route: 'chat.index', match: 'chat.*', icon: MessageCircle, can: 'chat', badge: 'unreadChats' },
+    { label: 'Delivery', route: 'delivery.index', match: 'delivery.*', icon: Truck, can: 'delivery' },
+    { label: 'Pedidos', route: 'orders.index', match: 'orders.*', icon: ClipboardList, can: 'orders' },
+    { label: 'Alertas', route: 'notifications.index', match: 'notifications.*', icon: Bell },
+];
+
+export const extraIcons = { ShieldCheck, FileClock };
+
+export function visibleSections(can) {
+    return sections
+        .map((s) => ({ ...s, items: s.items.filter((i) => !i.can || can(i.can)) }))
+        .filter((s) => s.items.length);
+}

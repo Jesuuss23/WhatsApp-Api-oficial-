@@ -34,12 +34,11 @@ class ReportController extends Controller
 
         // 4. Rendimiento por Repartidor (con entregas hoy y pendientes)
         $deliveryPerformance = Order::whereNotNull('repartidor_id')
-            ->select(
-                'repartidor_id',
-                DB::raw('COUNT(*) as total_delivered'),
-                DB::raw("SUM(CASE WHEN status = 'entregado' AND DATE(delivered_at) = CURDATE() THEN 1 ELSE 0 END) as delivered_today"),
-                DB::raw("SUM(CASE WHEN status IN ('aprobado_delivery', 'en_ruta') THEN 1 ELSE 0 END) as pending")
-            )
+            ->select('repartidor_id')
+            // Funciona en MySQL y SQLite: la fecha de hoy va como parámetro.
+            ->selectRaw("SUM(CASE WHEN status = 'entregado' THEN 1 ELSE 0 END) as total_delivered")
+            ->selectRaw("SUM(CASE WHEN status = 'entregado' AND DATE(delivered_at) = ? THEN 1 ELSE 0 END) as delivered_today", [today()->toDateString()])
+            ->selectRaw("SUM(CASE WHEN status IN ('aprobado_delivery', 'en_ruta') THEN 1 ELSE 0 END) as pending")
             ->groupBy('repartidor_id')
             ->with('repartidor')
             ->get();

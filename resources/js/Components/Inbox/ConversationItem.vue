@@ -1,0 +1,60 @@
+<script setup>
+import { computed } from 'vue';
+import { Bot, UserRound } from 'lucide-vue-next';
+import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import MessageStatus from '@/Components/Chat/MessageStatus.vue';
+import { chatTime } from '@/lib/format';
+
+const props = defineProps({
+    conv: { type: Object, required: true },
+    active: { type: Boolean, default: false },
+});
+const unread = computed(() => (props.active ? 0 : props.conv.unread_count));
+</script>
+
+<template>
+    <button
+        type="button"
+        :class="[
+            'group flex w-full gap-3 border-l-2 px-3 py-3 text-left transition-colors',
+            active ? 'border-primary bg-primary-soft/60' : 'border-transparent hover:bg-subtle',
+        ]"
+        :aria-current="active ? 'true' : undefined"
+    >
+        <UiAvatar :name="conv.contact_name" :status="conv.estado === 'bot' ? null : 'online'" />
+        <span class="min-w-0 flex-1">
+            <span class="flex items-baseline gap-2">
+                <span :class="['flex-1 truncate text-sm', unread ? 'font-semibold text-fg' : 'font-medium text-fg']">{{ conv.contact_name }}</span>
+                <span :class="['shrink-0 text-2xs tabular-nums', unread ? 'font-semibold text-primary' : 'text-fg-subtle']">{{ chatTime(conv.last_at) }}</span>
+            </span>
+            <span class="mt-0.5 flex items-center gap-1.5">
+                <MessageStatus v-if="conv.last_from === 'agent' && conv.last_status" :status="conv.last_status" class="shrink-0 text-fg-subtle" />
+                <span :class="['flex-1 truncate text-xs', unread ? 'text-fg' : 'text-fg-subtle']">
+                    <span v-if="conv.last_from === 'agent'" class="text-fg-subtle">Tú: </span>{{ conv.last_message || 'Sin mensajes aún' }}
+                </span>
+                <span v-if="unread" class="flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-2xs font-semibold text-primary-fg tabular-nums">
+                    {{ unread > 99 ? '99+' : unread }}
+                </span>
+            </span>
+            <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden">
+                <span
+                    :class="['inline-flex shrink-0 items-center gap-1 rounded px-1.5 text-2xs font-medium', conv.estado === 'bot' ? 'bg-accent-soft text-accent' : 'bg-subtle text-fg-muted']"
+                    :title="conv.estado === 'bot' ? 'Atiende la IA' : 'Atiende un asesor'"
+                >
+                    <component :is="conv.estado === 'bot' ? Bot : UserRound" class="h-3 w-3" />
+                    {{ conv.estado === 'bot' ? 'IA' : conv.asignado_a || 'Sin asignar' }}
+                </span>
+                <span
+                    v-for="tag in conv.tags.slice(0, 2)"
+                    :key="tag.id"
+                    class="inline-flex max-w-[6.5rem] items-center gap-1 truncate rounded px-1.5 text-2xs text-fg-muted"
+                    :style="{ backgroundColor: tag.color_hex + '22' }"
+                >
+                    <span class="h-1.5 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: tag.color_hex }" />
+                    <span class="truncate">{{ tag.nombre }}</span>
+                </span>
+                <span v-if="conv.tags.length > 2" class="text-2xs text-fg-subtle">+{{ conv.tags.length - 2 }}</span>
+            </span>
+        </span>
+    </button>
+</template>

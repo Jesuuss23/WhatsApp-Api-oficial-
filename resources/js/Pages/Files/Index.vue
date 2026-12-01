@@ -1,8 +1,11 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, router } from '@inertiajs/vue3';
+import axios from 'axios';
+import { router } from '@inertiajs/vue3';
 import { ref, reactive } from 'vue';
+import { Download, Eye, FileAudio, FileText, FolderOpen, Search, Send, Sticker, Trash2, Check } from 'lucide-vue-next';
 import ForwardModal from '@/Components/SendFileModal.vue';
+import { PageHeader, UiButton, UiCard, UiEmpty, UiInput, UiModal, UiTabs } from '@/Components/ui';
 
 const props = defineProps({
     files: Array,
@@ -20,7 +23,13 @@ const previewFile = ref(null);
 const showForwardModal = ref(false);
 const forwardFile = ref(null);
 
-const tabs = ['image', 'video', 'audio', 'document', 'sticker'];
+const tabs = [
+    { value: 'image', label: 'Imágenes' },
+    { value: 'video', label: 'Videos' },
+    { value: 'audio', label: 'Audios' },
+    { value: 'document', label: 'Documentos' },
+    { value: 'sticker', label: 'Stickers' },
+];
 
 function setTipo(tipo) {
     filtros.tipo = tipo;
@@ -43,8 +52,7 @@ function doSearch() {
     }, 300);
 }
 
-function setFecha(e) {
-    filtros.fecha = e.target.value;
+function setFecha() {
     router.get(route('files.index'), {
         tipo: filtros.tipo,
         search: filtros.search || null,
@@ -66,14 +74,7 @@ function selectAll() {
 async function deleteSelected() {
     if (!selectedFiles.value.length) return;
     if (!confirm(`¿Eliminar ${selectedFiles.value.length} archivo(s)?`)) return;
-    await fetch(route('files.destroy'), {
-        method: 'POST',
-        headers: {
-            'X-XSRF-TOKEN': window.xsrfToken(),
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ ids: selectedFiles.value }),
-    });
+    await axios.post(route('files.destroy'), { ids: selectedFiles.value });
     selectedFiles.value = [];
     router.reload({ preserveState: true });
 }
@@ -88,88 +89,66 @@ function openForward(file) {
 }
 
 function getFileIcon(tipo) {
-    return { image: '🖼️', video: '🎬', audio: '🎵', document: '📄', sticker: '🌟' }[tipo] || '📁';
+    return { audio: FileAudio, document: FileText, sticker: Sticker }[tipo] || FolderOpen;
 }
 </script>
 
 <template>
-    <Head title="Archivos" />
-    <AuthenticatedLayout>
-        <div class="py-6">
-            <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-                <div class="bg-white shadow-sm rounded-lg">
-                    <!-- Pestañas -->
-                    <div class="p-4 border-b">
-                        <h2 class="text-lg font-semibold mb-3">Archivos del Sistema</h2>
-                        <div class="flex space-x-2 flex-wrap gap-2">
-                            <button v-for="tab in tabs" :key="tab" @click="setTipo(tab)"
-                                :class="filtros.tipo === tab ? 'bg-blue-500 text-white' : 'bg-gray-200'"
-                                class="px-3 py-1 rounded-full text-sm capitalize">
-                                {{ tab === 'image' ? 'Imágenes' : tab === 'video' ? 'Videos' : tab === 'audio' ? 'Audios' : tab === 'document' ? 'Documentos' : 'Stickers' }}
-                            </button>
-                        </div>
-                    </div>
+    <AuthenticatedLayout title="Archivos">
+        <PageHeader title="Archivos" description="Todo lo que se envió y recibió por WhatsApp. Reenvía o limpia lo que ya no necesitas.">
+            <UiButton variant="danger-soft" :icon="Trash2" :disabled="!selectedFiles.length" @click="deleteSelected">Eliminar ({{ selectedFiles.length }})</UiButton>
+        </PageHeader>
 
-                    <!-- Filtros y acciones -->
-                    <div class="p-4 border-b flex flex-wrap gap-3 items-center">
-                        <input v-model="filtros.search" @input="doSearch" placeholder="Buscar..."
-                            class="border rounded px-3 py-2 text-sm flex-1" />
-                        <input type="date" v-model="filtros.fecha" @change="setFecha"
-                            class="border rounded px-3 py-2 text-sm" />
-                        <button @click="selectAll"
-                            class="text-sm bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded">
-                            {{ selectedFiles.length === files.length ? 'Deseleccionar todo' : 'Seleccionar todo' }}
-                        </button>
-                        <button @click="deleteSelected" :disabled="!selectedFiles.length"
-                            class="text-sm bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 disabled:opacity-50">
-                            Eliminar ({{ selectedFiles.length }})
-                        </button>
-                    </div>
-
-                    <!-- Grid -->
-                    <div class="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                        <div v-for="file in files" :key="file.id"
-                            @click="toggleSelect(file.id)"
-                            :class="['relative group cursor-pointer rounded-lg border-2 transition', selectedFiles.includes(file.id) ? 'border-blue-500 bg-blue-50' : 'border-transparent hover:border-gray-300']">
-                            <div class="aspect-square bg-gray-100 flex items-center justify-center rounded-t-lg overflow-hidden">
-                                <img v-if="file.tipo === 'image' || file.tipo === 'sticker'" :src="file.url" class="w-full h-full object-cover" />
-                                <video v-else-if="file.tipo === 'video'" :src="file.url" class="w-full h-full object-cover" controlsList="nodownload" disablePictureInPicture></video>
-                                <div v-else class="text-4xl">{{ getFileIcon(file.tipo) }}</div>
-                            </div>
-                            <div class="p-2">
-                                <p class="text-xs font-medium text-gray-700 truncate">{{ file.nombre_original }}</p>
-                                <p class="text-xs text-gray-500">{{ file.fecha }}</p>
-                            </div>
-                            <div class="absolute top-2 right-2 hidden group-hover:flex gap-1">
-                                <button @click.stop="openPreview(file)" class="bg-white rounded-full p-1 shadow text-xs">🔍</button>
-                                <button @click.stop="openForward(file)" class="bg-white rounded-full p-1 shadow text-xs">↩️</button>
-                            </div>
-                        </div>
-                    </div>
-                    <div v-if="files.length === 0" class="p-8 text-center text-gray-500">No se encontraron archivos.</div>
+        <UiCard :padded="false">
+            <div class="space-y-3 border-b border-line p-4">
+                <UiTabs :model-value="filtros.tipo" :options="tabs" @update:model-value="setTipo" />
+                <div class="flex flex-wrap items-center gap-2">
+                    <UiInput v-model="filtros.search" :icon="Search" placeholder="Buscar por nombre…" class="min-w-[12rem] flex-1" @input="doSearch" />
+                    <input v-model="filtros.fecha" type="date" class="ui-input w-auto" aria-label="Fecha" @change="setFecha" />
+                    <UiButton v-if="files.length" variant="ghost" @click="selectAll">{{ selectedFiles.length === files.length ? 'Quitar selección' : 'Seleccionar todo' }}</UiButton>
                 </div>
             </div>
-        </div>
 
-        <!-- Modal vista previa -->
-        <div v-if="previewFile" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4" @click.self="previewFile = null">
-            <div class="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-auto">
-                <div class="flex justify-between items-center p-3 border-b">
-                    <span class="text-sm font-medium truncate">{{ previewFile.nombre_original }}</span>
-                    <button @click="previewFile = null" class="text-xl">&times;</button>
-                </div>
-                <div class="p-4 flex justify-center">
-                    <img v-if="previewFile.tipo === 'image' || previewFile.tipo === 'sticker'" :src="previewFile.url" class="max-h-[70vh] max-w-full" />
-                    <video v-else-if="previewFile.tipo === 'video'" :src="previewFile.url" controls class="max-h-[70vh] max-w-full"></video>
-                    <audio v-else-if="previewFile.tipo === 'audio'" :src="previewFile.url" controls class="w-full"></audio>
-                    <div v-else class="text-center">
-                        <span class="text-6xl">📄</span>
-                        <p class="mt-2">Vista previa no disponible</p>
-                        <a :href="previewFile.url" target="_blank" class="text-blue-600 underline text-sm">Descargar</a>
+            <UiEmpty v-if="!files.length" :icon="FolderOpen" title="No se encontraron archivos" description="Prueba con otro tipo o quita los filtros." />
+            <div v-else class="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                <div
+                    v-for="file in files"
+                    :key="file.id"
+                    role="checkbox"
+                    tabindex="0"
+                    :aria-checked="selectedFiles.includes(file.id)"
+                    :class="['group relative cursor-pointer overflow-hidden rounded-lg border bg-surface transition', selectedFiles.includes(file.id) ? 'border-primary ring-2 ring-primary/30' : 'border-line hover:border-line-strong']"
+                    @click="toggleSelect(file.id)"
+                    @keydown.space.prevent="toggleSelect(file.id)"
+                >
+                    <div class="flex aspect-square items-center justify-center overflow-hidden bg-subtle">
+                        <img v-if="file.tipo === 'image' || file.tipo === 'sticker'" :src="file.url" :alt="file.nombre_original" loading="lazy" class="h-full w-full object-cover" />
+                        <video v-else-if="file.tipo === 'video'" :src="file.url" preload="metadata" class="h-full w-full object-cover" controlsList="nodownload" disablePictureInPicture></video>
+                        <component :is="getFileIcon(file.tipo)" v-else class="h-10 w-10 text-fg-subtle" />
+                    </div>
+                    <div class="p-2">
+                        <p class="truncate text-xs font-medium text-fg">{{ file.nombre_original }}</p>
+                        <p class="text-2xs text-fg-subtle">{{ file.fecha }}</p>
+                    </div>
+                    <span v-if="selectedFiles.includes(file.id)" class="absolute left-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-fg"><Check class="h-3 w-3" /></span>
+                    <div class="absolute right-2 top-2 flex gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                        <UiButton size="xs" icon-only :icon="Eye" aria-label="Ver" @click.stop="openPreview(file)" />
+                        <UiButton size="xs" icon-only :icon="Send" aria-label="Enviar a un chat" @click.stop="openForward(file)" />
                     </div>
                 </div>
             </div>
-        </div>
+        </UiCard>
+
+        <UiModal :show="!!previewFile" :title="previewFile?.nombre_original" size="lg" @close="previewFile = null">
+            <div v-if="previewFile" class="flex justify-center">
+                <img v-if="previewFile.tipo === 'image' || previewFile.tipo === 'sticker'" :src="previewFile.url" :alt="previewFile.nombre_original" class="max-h-[70vh] max-w-full rounded-lg" />
+                <video v-else-if="previewFile.tipo === 'video'" :src="previewFile.url" controls class="max-h-[70vh] max-w-full rounded-lg"></video>
+                <audio v-else-if="previewFile.tipo === 'audio'" :src="previewFile.url" controls class="w-full"></audio>
+                <UiEmpty v-else :icon="FileText" title="Vista previa no disponible" compact>
+                    <UiButton :href="previewFile.url" external :icon="Download">Descargar</UiButton>
+                </UiEmpty>
+            </div>
+        </UiModal>
 
         <ForwardModal v-if="showForwardModal" :file="forwardFile" @close="showForwardModal = false" />
     </AuthenticatedLayout>

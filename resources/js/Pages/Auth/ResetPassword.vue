@@ -1,101 +1,27 @@
 <script setup>
-import GuestLayout from '@/Layouts/GuestLayout.vue';
-import InputError from '@/Components/InputError.vue';
-import InputLabel from '@/Components/InputLabel.vue';
-import PrimaryButton from '@/Components/PrimaryButton.vue';
-import TextInput from '@/Components/TextInput.vue';
 import { Head, useForm } from '@inertiajs/vue3';
+import GuestLayout from '@/Layouts/GuestLayout.vue';
+import { UiButton, UiField, UiInput } from '@/Components/ui';
 
-const props = defineProps({
-    email: {
-        type: String,
-        required: true,
-    },
-    token: {
-        type: String,
-        required: true,
-    },
-});
-
-const form = useForm({
-    token: props.token,
-    email: props.email,
-    password: '',
-    password_confirmation: '',
-});
-
-const submit = () => {
-    form.post(route('password.store'), {
-        onFinish: () => form.reset('password', 'password_confirmation'),
-    });
-};
+const props = defineProps({ email: { type: String, required: true }, token: { type: String, required: true } });
+const form = useForm({ token: props.token, email: props.email, password: '', password_confirmation: '' });
+const submit = () => form.post(route('password.store'), { onFinish: () => form.reset('password', 'password_confirmation') });
 </script>
 
 <template>
-    <GuestLayout>
-        <Head title="Reset Password" />
-
-        <form @submit.prevent="submit">
-            <div>
-                <InputLabel for="email" value="Email" />
-
-                <TextInput
-                    id="email"
-                    type="email"
-                    class="mt-1 block w-full"
-                    v-model="form.email"
-                    required
-                    autofocus
-                    autocomplete="username"
-                />
-
-                <InputError class="mt-2" :message="form.errors.email" />
-            </div>
-
-            <div class="mt-4">
-                <InputLabel for="password" value="Password" />
-
-                <TextInput
-                    id="password"
-                    type="password"
-                    class="mt-1 block w-full"
-                    v-model="form.password"
-                    required
-                    autocomplete="new-password"
-                />
-
-                <InputError class="mt-2" :message="form.errors.password" />
-            </div>
-
-            <div class="mt-4">
-                <InputLabel
-                    for="password_confirmation"
-                    value="Confirm Password"
-                />
-
-                <TextInput
-                    id="password_confirmation"
-                    type="password"
-                    class="mt-1 block w-full"
-                    v-model="form.password_confirmation"
-                    required
-                    autocomplete="new-password"
-                />
-
-                <InputError
-                    class="mt-2"
-                    :message="form.errors.password_confirmation"
-                />
-            </div>
-
-            <div class="mt-4 flex items-center justify-end">
-                <PrimaryButton
-                    :class="{ 'opacity-25': form.processing }"
-                    :disabled="form.processing"
-                >
-                    Reset Password
-                </PrimaryButton>
-            </div>
+    <GuestLayout title="Nueva contraseña">
+        <Head title="Nueva contraseña" />
+        <form class="space-y-4" @submit.prevent="submit">
+            <UiField label="Correo" for="email" :error="form.errors.email">
+                <UiInput id="email" v-model="form.email" type="email" required autocomplete="username" />
+            </UiField>
+            <UiField label="Contraseña nueva" for="password" :error="form.errors.password">
+                <UiInput id="password" v-model="form.password" type="password" required autofocus autocomplete="new-password" />
+            </UiField>
+            <UiField label="Repite la contraseña" for="password_confirmation" :error="form.errors.password_confirmation">
+                <UiInput id="password_confirmation" v-model="form.password_confirmation" type="password" required autocomplete="new-password" />
+            </UiField>
+            <UiButton type="submit" variant="primary" block :loading="form.processing">Guardar contraseña</UiButton>
         </form>
     </GuestLayout>
 </template>

@@ -1,6 +1,12 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
+import { ChevronLeft, FileText, Phone } from 'lucide-vue-next';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiField from '@/Components/ui/UiField.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
 
 const emit = defineEmits(['close']);
 
@@ -49,65 +55,38 @@ const sendTemplate = () => {
 </script>
 
 <template>
-    <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative space-y-4">
-            <h3 class="text-lg font-bold">📱 Iniciar Chat con Nuevo Cliente</h3>
-            
-            <!-- Paso 1: Número de teléfono -->
-            <div>
-                <label class="font-semibold text-sm">Número de WhatsApp (con código de país sin +)</label>
-                <input 
-                    v-model="form.phone" 
-                    type="text" 
-                    placeholder="519XXXXXXXX" 
-                    class="w-full border rounded-lg p-2 mt-1 text-sm" 
-                    required 
-                />
-                <span v-if="form.errors.phone" class="text-xs text-red-500">{{ form.errors.phone }}</span>
+    <UiModal title="Nuevo chat" description="WhatsApp exige empezar con una plantilla aprobada." size="md" @close="emit('close')">
+        <div class="space-y-4">
+            <UiField label="Número de WhatsApp" hint="Con código de país y sin +, por ejemplo 51987654321." :error="form.errors.phone">
+                <UiInput v-model="form.phone" :icon="Phone" inputmode="tel" placeholder="51987654321" autofocus />
+            </UiField>
+
+            <UiField v-if="!selectedTemplate" label="Plantilla">
+                <ul class="max-h-56 space-y-1.5 overflow-y-auto">
+                    <li v-for="tpl in templates" :key="tpl.id">
+                        <button type="button" class="flex w-full items-center gap-3 rounded-lg border border-line px-3 py-2 text-left hover:border-primary hover:bg-primary-soft/40" @click="selectTemplate(tpl)">
+                            <FileText class="h-4 w-4 text-fg-subtle" />
+                            <span class="flex-1 truncate text-sm font-medium text-fg">{{ tpl.name }}</span>
+                            <span class="text-2xs uppercase text-fg-subtle">{{ tpl.category }} · {{ tpl.language }}</span>
+                        </button>
+                    </li>
+                    <li v-if="!templates.length" class="py-4 text-center text-xs text-fg-subtle">No hay plantillas aprobadas.</li>
+                </ul>
+            </UiField>
+
+            <div v-else class="space-y-3">
+                <button type="button" class="inline-flex items-center gap-1 text-xs font-medium text-fg-subtle hover:text-fg" @click="selectedTemplate = null"><ChevronLeft class="h-3.5 w-3.5" /> Cambiar plantilla</button>
+                <p class="text-sm font-medium text-fg">{{ selectedTemplate.name }} <span class="text-fg-subtle">({{ form.language }})</span></p>
+                <UiField v-for="(param, i) in form.parameters" :key="i" :label="`Variable {{${i + 1}}}`">
+                    <UiInput v-model="form.parameters[i]" />
+                </UiField>
             </div>
 
-            <!-- Paso 2: Seleccionar plantilla -->
-            <div v-if="!selectedTemplate">
-                <label class="font-semibold text-sm">Seleccionar plantilla</label>
-                <div class="max-h-40 overflow-y-auto border rounded-lg mt-1">
-                    <div 
-                        v-for="tpl in templates" 
-                        :key="tpl.id" 
-                        @click="selectTemplate(tpl)" 
-                        class="p-2 hover:bg-gray-100 cursor-pointer text-sm border-b"
-                    >
-                        <p class="font-medium">{{ tpl.name }}</p>
-                        <p class="text-xs text-gray-500">{{ tpl.category }} - {{ tpl.language }}</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Paso 3: Rellenar variables -->
-            <div v-else>
-                <button @click="selectedTemplate = null" class="text-blue-600 text-sm mb-2">&larr; Cambiar plantilla</button>
-                <p class="font-medium text-sm">{{ selectedTemplate.name }} ({{ form.language }})</p>
-                <div v-for="(param, i) in form.parameters" :key="i" class="mt-2">
-                    <input 
-                        v-model="form.parameters[i]" 
-                        :placeholder="`Parámetro ${i+1}`" 
-                        class="w-full border rounded-lg p-2 text-sm" 
-                    />
-                </div>
-            </div>
-
-            <span v-if="form.errors.error" class="text-xs text-red-500 block">{{ form.errors.error }}</span>
-
-            <!-- Botón enviar -->
-            <div class="flex justify-end gap-2 pt-3">
-                <button @click="$emit('close')" class="bg-gray-200 px-4 py-2 rounded-lg text-sm">Cancelar</button>
-                <button 
-                    @click="sendTemplate" 
-                    :disabled="form.processing || !form.phone || !form.template_name" 
-                    class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50"
-                >
-                    Iniciar Chat
-                </button>
-            </div>
+            <UiAlert v-if="form.errors.error" tone="danger">{{ form.errors.error }}</UiAlert>
         </div>
-    </div>
+        <template #footer>
+            <UiButton @click="emit('close')">Cancelar</UiButton>
+            <UiButton variant="primary" :loading="form.processing" :disabled="!form.phone || !form.template_name" @click="sendTemplate">Iniciar chat</UiButton>
+        </template>
+    </UiModal>
 </template>

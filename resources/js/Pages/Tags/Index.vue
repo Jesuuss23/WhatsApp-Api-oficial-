@@ -1,144 +1,83 @@
 <script setup>
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { Link, router, useForm } from '@inertiajs/vue3';
+import { Pencil, Plus, Tags, Trash2, Users } from 'lucide-vue-next';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { PageHeader, UiButton, UiCard, UiEmpty, UiField, UiInput, UiModal } from '@/Components/ui';
 
-const props = defineProps({
-    tags: Array,
-});
+defineProps({ tags: Array });
 
-const showCreateModal = ref(false);
-const editingTag = ref(null);
+const open = ref(false);
+const editing = ref(null);
+const form = useForm({ nombre: '', color_hex: '#0ea5e9' });
+const colors = ['#0ea5e9', '#22c55e', '#eab308', '#f97316', '#ef4444', '#a855f7', '#14b8a6', '#64748b', '#ec4899', '#84cc16'];
 
-const form = useForm({
-    nombre: '',
-    color_hex: '#CCCCCC',
-});
-
-const colorOptions = ['#FFD700', '#3498DB', '#E74C3C', '#2ECC71', '#9B59B6', '#F39C12', '#1ABC9C', '#E67E22'];
-
-function openCreateModal() {
-    editingTag.value = null;
+function create() {
+    editing.value = null;
     form.reset();
-    showCreateModal.value = true;
+    form.clearErrors();
+    open.value = true;
 }
-function openEditModal(tag) {
-    editingTag.value = tag;
+function edit(tag) {
+    editing.value = tag;
     form.nombre = tag.nombre;
     form.color_hex = tag.color_hex;
-    showCreateModal.value = true;
+    open.value = true;
 }
-
-function closeModal() {
-    showCreateModal.value = false;
-    editingTag.value = null;
-    form.reset();
-}
-
 function submit() {
-    if (editingTag.value) {
-        form.put(route('tags.update', editingTag.value.id), {
-            onSuccess: closeModal,
-        });
-    } else {
-        form.post(route('tags.store'), {
-            onSuccess: closeModal,
-        });
-    }
+    const done = { onSuccess: () => (open.value = false) };
+    editing.value ? form.put(route('tags.update', editing.value.id), done) : form.post(route('tags.store'), done);
 }
-
-function deleteTag(id) {
-    if (confirm('¿Eliminar esta etiqueta?')) {
-        router.delete(route('tags.destroy', id));
-    }
+function remove(tag) {
+    if (confirm(`¿Eliminar la etiqueta “${tag.nombre}”? Se quitará de todos los clientes.`)) router.delete(route('tags.destroy', tag.id));
 }
 </script>
 
 <template>
-    <Head title="Etiquetas" />
+    <AuthenticatedLayout title="Etiquetas">
+        <PageHeader title="Etiquetas" description="Agrupa a tus clientes para filtrarlos en la bandeja y disparar flujos.">
+            <UiButton variant="primary" :icon="Plus" @click="create">Nueva etiqueta</UiButton>
+        </PageHeader>
 
-    <AuthenticatedLayout>
-        <div class="py-6">
-            <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-4 border-b flex justify-between items-center">
-                        <h2 class="text-lg font-semibold">Etiquetas</h2>
-                        <button @click="openCreateModal"
-                                class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 text-sm">
-                            + Nueva etiqueta
-                        </button>
-                    </div>
-
-                    <!-- Lista de etiquetas -->
-                    <div class="p-4">
-                        <div v-if="tags.length === 0" class="text-center text-gray-500 py-8">
-                            No hay etiquetas creadas.
-                        </div>
-                        <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            <Link v-for="tag in tags" :key="tag.id"
-                                  :href="route('tags.show', tag.id)"
-                                  class="block p-4 border rounded-lg hover:shadow-md transition-shadow relative group">
-                                <div class="flex items-center justify-between">
-                                    <div class="flex items-center space-x-3">
-                                        <span class="h-4 w-4 rounded-full" :style="{ backgroundColor: tag.color_hex }"></span>
-                                        <span class="font-medium text-gray-900">{{ tag.nombre }}</span>
-                                    </div>
-                                    <span class="text-sm text-gray-500">{{ tag.contacts_count }} contactos</span>
-                                </div>
-                                <!-- Botones de editar/eliminar -->
-                                <div class="absolute top-2 right-2 hidden group-hover:flex space-x-1">
-                                    <button @click.prevent.stop="openEditModal(tag)"
-                                            class="text-xs bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded">
-                                        ✏️
-                                    </button>
-                                    <button @click.prevent.stop="deleteTag(tag.id)"
-                                            class="text-xs bg-red-100 hover:bg-red-200 px-2 py-1 rounded">
-                                        🗑️
-                                    </button>
-                                </div>
-                            </Link>
-                        </div>
-                    </div>
+        <div v-if="tags.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <UiCard v-for="tag in tags" :key="tag.id" :padded="false" class="group">
+                <div class="flex items-center gap-3 p-4">
+                    <span class="h-9 w-9 shrink-0 rounded-lg" :style="{ backgroundColor: tag.color_hex + '33', boxShadow: `inset 0 0 0 2px ${tag.color_hex}` }" />
+                    <Link :href="route('tags.show', tag.id)" class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-semibold text-fg hover:underline">{{ tag.nombre }}</p>
+                        <p class="flex items-center gap-1 text-xs text-fg-subtle"><Users class="h-3 w-3" /> {{ tag.contacts_count }} clientes</p>
+                    </Link>
+                    <UiButton size="sm" variant="ghost" icon-only :icon="Pencil" aria-label="Editar" @click="edit(tag)" />
+                    <UiButton size="sm" variant="danger-soft" icon-only :icon="Trash2" aria-label="Eliminar" @click="remove(tag)" />
                 </div>
-            </div>
+            </UiCard>
         </div>
+        <UiCard v-else><UiEmpty :icon="Tags" title="Aún no hay etiquetas" description="Crea la primera, por ejemplo “Mayorista” o “Reclamo”." /></UiCard>
 
-        <!-- Modal para crear/editar -->
-        <div v-if="showCreateModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div class="bg-white rounded-lg p-6 w-full max-w-md">
-                <h3 class="text-lg font-semibold mb-4">{{ editingTag ? 'Editar' : 'Nueva' }} etiqueta</h3>
-                <form @submit.prevent="submit" class="space-y-4">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">Nombre</label>
-                        <input v-model="form.nombre" type="text" required
-                               class="mt-1 block w-full border rounded px-3 py-2" />
+        <UiModal :show="open" :title="editing ? 'Editar etiqueta' : 'Nueva etiqueta'" size="sm" @close="open = false">
+            <form id="tag-form" class="space-y-4" @submit.prevent="submit">
+                <UiField label="Nombre" :error="form.errors.nombre">
+                    <UiInput v-model="form.nombre" required maxlength="50" autofocus />
+                </UiField>
+                <UiField label="Color" :error="form.errors.color_hex">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button
+                            v-for="c in colors"
+                            :key="c"
+                            type="button"
+                            :class="['h-7 w-7 rounded-full ring-offset-2 ring-offset-surface', form.color_hex === c && 'ring-2 ring-fg']"
+                            :style="{ backgroundColor: c }"
+                            :aria-label="'Color ' + c"
+                            @click="form.color_hex = c"
+                        />
+                        <input v-model="form.color_hex" type="color" class="h-7 w-10 cursor-pointer rounded border border-line bg-surface" aria-label="Otro color" />
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Color</label>
-                        <div class="flex flex-wrap gap-2">
-                            <button v-for="color in colorOptions" :key="color"
-                                    type="button"
-                                    @click="form.color_hex = color"
-                                    class="h-8 w-8 rounded-full border-2"
-                                    :class="form.color_hex === color ? 'border-gray-900' : 'border-gray-300'"
-                                    :style="{ backgroundColor: color }">
-                            </button>
-                        </div>
-                        <input v-model="form.color_hex" type="color"
-                               class="mt-2 h-8 w-20 border rounded" />
-                    </div>
-                    <div class="flex justify-end space-x-2">
-                        <button type="button" @click="closeModal"
-                                class="px-4 py-2 text-sm bg-gray-200 rounded hover:bg-gray-300">
-                            Cancelar
-                        </button>
-                        <button type="submit"
-                                class="px-4 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600">
-                            {{ editingTag ? 'Actualizar' : 'Crear' }}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                </UiField>
+            </form>
+            <template #footer>
+                <UiButton @click="open = false">Cancelar</UiButton>
+                <UiButton type="submit" form="tag-form" variant="primary" :loading="form.processing">{{ editing ? 'Guardar' : 'Crear' }}</UiButton>
+            </template>
+        </UiModal>
     </AuthenticatedLayout>
 </template>

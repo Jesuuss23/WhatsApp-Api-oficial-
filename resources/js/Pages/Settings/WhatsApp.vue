@@ -1,7 +1,9 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm, router } from '@inertiajs/vue3';
+import { useForm, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { Copy, PlugZap, Webhook } from 'lucide-vue-next';
+import { PageHeader, UiBadge, UiButton, UiCard, UiField, UiInput } from '@/Components/ui';
 
 const props = defineProps({
     account: Object,
@@ -53,163 +55,92 @@ async function copy(value, key) {
 }
 
 const qualityLabel = { GREEN: 'Alta', YELLOW: 'Media', RED: 'Baja' };
+const qualityTone = { GREEN: 'success', YELLOW: 'warning', RED: 'danger' };
 </script>
 
 <template>
-    <Head title="Conexión WhatsApp" />
+    <AuthenticatedLayout title="Conexión WhatsApp">
+        <PageHeader title="Conexión WhatsApp" description="Credenciales de la WhatsApp Cloud API de Meta. Se guardan cifradas y puedes cambiarlas sin reiniciar el sistema." />
 
-    <AuthenticatedLayout>
-        <div class="py-6 sm:py-8 bg-gray-50/50 min-h-screen">
-            <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div class="mx-auto max-w-5xl space-y-4">
+            <div class="grid gap-4 md:grid-cols-3">
+                <UiCard class="md:col-span-2">
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="min-w-0">
+                            <p class="text-xs font-medium text-fg-subtle">Estado</p>
+                            <template v-if="account?.last_verified_at && !account?.last_error">
+                                <UiBadge tone="success" dot class="mt-1">Conectado</UiBadge>
+                                <p class="mt-2 text-sm text-fg">{{ account.verified_name }} · {{ account.display_phone_number }}</p>
+                                <p class="text-xs text-fg-subtle">Verificado {{ account.last_verified_at }}</p>
+                            </template>
+                            <template v-else-if="account?.last_error">
+                                <UiBadge tone="danger" dot class="mt-1">Error de conexión</UiBadge>
+                                <p class="mt-2 text-sm text-danger">{{ account.last_error }}</p>
+                            </template>
+                            <template v-else-if="account">
+                                <UiBadge tone="warning" dot class="mt-1">Sin verificar</UiBadge>
+                                <p class="mt-2 text-sm text-fg-muted">Guarda y pulsa “Probar conexión”.</p>
+                            </template>
+                            <template v-else>
+                                <UiBadge dot class="mt-1">No configurado</UiBadge>
+                                <p v-if="usingEnvFallback" class="mt-2 text-sm text-fg-muted">Por ahora se usan las variables WHATSAPP_* del archivo .env.</p>
+                            </template>
+                        </div>
+                        <UiButton v-if="account" :icon="PlugZap" :loading="testing" @click="test">Probar conexión</UiButton>
+                    </div>
+                    <div v-if="account?.quality_rating || account?.messaging_limit" class="mt-4 flex flex-wrap gap-2">
+                        <UiBadge v-if="account.quality_rating" :tone="qualityTone[account.quality_rating] ?? 'neutral'">Calidad: {{ qualityLabel[account.quality_rating] ?? account.quality_rating }}</UiBadge>
+                        <UiBadge v-if="account.messaging_limit">Límite: {{ account.messaging_limit }}</UiBadge>
+                    </div>
+                </UiCard>
 
-                <div>
-                    <h1 class="text-xl font-bold text-gray-900 tracking-tight">Conexión WhatsApp</h1>
-                    <p class="text-sm text-gray-500 mt-1">
-                        Credenciales de la WhatsApp Cloud API de Meta. Se guardan cifradas y puedes cambiarlas sin reiniciar el sistema.
+                <UiCard>
+                    <p class="flex items-center gap-1.5 text-xs font-medium text-fg-subtle"><Webhook class="h-3.5 w-3.5" /> Webhook</p>
+                    <p class="mt-2 text-sm text-fg">Último evento: <strong>{{ account?.last_webhook_at ?? 'nunca' }}</strong></p>
+                    <p class="mt-2 text-xs text-fg-subtle">
+                        En cola: {{ webhookStats.pending }} · Con error: <span :class="webhookStats.failed ? 'font-semibold text-danger' : ''">{{ webhookStats.failed }}</span>
                     </p>
-                </div>
-
-                <!-- Estado -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div class="bg-white rounded-2xl border border-gray-100 p-5 shadow-2xs md:col-span-2">
-                        <div class="flex items-start justify-between gap-4">
-                            <div>
-                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-400">Estado</p>
-                                <template v-if="account?.last_verified_at && !account?.last_error">
-                                    <p class="mt-1 text-base font-bold text-emerald-700">● Conectado</p>
-                                    <p class="text-sm text-gray-600 mt-1">
-                                        {{ account.verified_name }} · {{ account.display_phone_number }}
-                                    </p>
-                                    <p class="text-xs text-gray-400 mt-1">Verificado {{ account.last_verified_at }}</p>
-                                </template>
-                                <template v-else-if="account?.last_error">
-                                    <p class="mt-1 text-base font-bold text-red-700">● Error de conexión</p>
-                                    <p class="text-sm text-red-600 mt-1">{{ account.last_error }}</p>
-                                </template>
-                                <template v-else-if="account">
-                                    <p class="mt-1 text-base font-bold text-amber-600">● Sin verificar</p>
-                                    <p class="text-sm text-gray-500 mt-1">Guarda y pulsa "Probar conexión".</p>
-                                </template>
-                                <template v-else>
-                                    <p class="mt-1 text-base font-bold text-gray-700">● No configurado</p>
-                                    <p v-if="usingEnvFallback" class="text-sm text-gray-500 mt-1">
-                                        Por ahora se usan las variables WHATSAPP_* del archivo .env.
-                                    </p>
-                                </template>
-                            </div>
-                            <button v-if="account" type="button" @click="test" :disabled="testing"
-                                    class="shrink-0 px-4 py-2 text-sm font-semibold rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-50">
-                                {{ testing ? 'Probando…' : 'Probar conexión' }}
-                            </button>
-                        </div>
-                        <div v-if="account?.quality_rating || account?.messaging_limit" class="mt-4 flex flex-wrap gap-2 text-xs">
-                            <span v-if="account.quality_rating" class="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700">
-                                Calidad: <strong>{{ qualityLabel[account.quality_rating] ?? account.quality_rating }}</strong>
-                            </span>
-                            <span v-if="account.messaging_limit" class="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700">
-                                Límite: <strong>{{ account.messaging_limit }}</strong>
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="bg-white rounded-2xl border border-gray-100 p-5 shadow-2xs">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-400">Webhook</p>
-                        <p class="mt-1 text-sm text-gray-700">
-                            Último evento: <strong>{{ account?.last_webhook_at ?? 'nunca' }}</strong>
-                        </p>
-                        <p class="text-xs text-gray-500 mt-2">
-                            En cola: {{ webhookStats.pending }} · Con error: <span :class="webhookStats.failed ? 'text-red-600 font-semibold' : ''">{{ webhookStats.failed }}</span>
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Datos para Meta -->
-                <div class="bg-white rounded-2xl border border-gray-100 p-5 shadow-2xs space-y-3">
-                    <h2 class="text-sm font-bold text-gray-900">Configura el webhook en Meta</h2>
-                    <p class="text-xs text-gray-500">Meta for Developers → tu app → WhatsApp → Configuración → Webhook. Suscríbete al campo <code>messages</code>.</p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">URL de devolución de llamada</label>
-                            <div class="flex gap-2">
-                                <input :value="webhookUrl" readonly class="flex-1 min-w-0 rounded-xl border-gray-200 bg-gray-50 text-xs font-mono" />
-                                <button type="button" @click="copy(webhookUrl, 'url')" class="px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-semibold">
-                                    {{ copied === 'url' ? '¡Copiado!' : 'Copiar' }}
-                                </button>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">Token de verificación</label>
-                            <div class="flex gap-2">
-                                <input :value="form.verify_token" readonly class="flex-1 min-w-0 rounded-xl border-gray-200 bg-gray-50 text-xs font-mono" />
-                                <button type="button" @click="copy(form.verify_token, 'token')" class="px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-semibold">
-                                    {{ copied === 'token' ? '¡Copiado!' : 'Copiar' }}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Formulario -->
-                <form @submit.prevent="save" class="bg-white rounded-2xl border border-gray-100 p-5 shadow-2xs space-y-5">
-                    <h2 class="text-sm font-bold text-gray-900">Credenciales</h2>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">Nombre de la conexión</label>
-                            <input v-model="form.name" type="text" class="w-full rounded-xl border-gray-200" />
-                            <p v-if="form.errors.name" class="mt-1 text-xs text-red-600">{{ form.errors.name }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">Versión de Graph API</label>
-                            <input v-model="form.graph_version" type="text" placeholder="v21.0" class="w-full rounded-xl border-gray-200 font-mono" />
-                            <p v-if="form.errors.graph_version" class="mt-1 text-xs text-red-600">{{ form.errors.graph_version }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">Phone Number ID</label>
-                            <input v-model="form.phone_number_id" type="text" inputmode="numeric" class="w-full rounded-xl border-gray-200 font-mono" />
-                            <p v-if="form.errors.phone_number_id" class="mt-1 text-xs text-red-600">{{ form.errors.phone_number_id }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">WhatsApp Business Account ID</label>
-                            <input v-model="form.business_account_id" type="text" inputmode="numeric" class="w-full rounded-xl border-gray-200 font-mono" />
-                            <p v-if="form.errors.business_account_id" class="mt-1 text-xs text-red-600">{{ form.errors.business_account_id }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">App ID (opcional)</label>
-                            <input v-model="form.app_id" type="text" inputmode="numeric" class="w-full rounded-xl border-gray-200 font-mono" />
-                            <p v-if="form.errors.app_id" class="mt-1 text-xs text-red-600">{{ form.errors.app_id }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">Token de verificación del webhook</label>
-                            <input v-model="form.verify_token" type="text" autocomplete="off" class="w-full rounded-xl border-gray-200 font-mono" />
-                            <p v-if="form.errors.verify_token" class="mt-1 text-xs text-red-600">{{ form.errors.verify_token }}</p>
-                        </div>
-                        <div class="md:col-span-2">
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">Token de acceso permanente</label>
-                            <input v-model="form.access_token" type="password" autocomplete="new-password"
-                                   :placeholder="account?.access_token_masked ? `Guardado ${account.access_token_masked} · déjalo vacío para conservarlo` : 'Token de usuario del sistema'"
-                                   class="w-full rounded-xl border-gray-200 font-mono" />
-                            <p class="mt-1 text-xs text-gray-400">Créalo con un usuario del sistema en Business Manager para que no venza.</p>
-                            <p v-if="form.errors.access_token" class="mt-1 text-xs text-red-600">{{ form.errors.access_token }}</p>
-                        </div>
-                        <div class="md:col-span-2">
-                            <label class="block text-xs font-semibold text-gray-600 mb-1">App Secret (clave secreta de la app)</label>
-                            <input v-model="form.app_secret" type="password" autocomplete="new-password"
-                                   :placeholder="account?.app_secret_masked ? `Guardado ${account.app_secret_masked} · déjalo vacío para conservarlo` : 'Configuración de la app → Básica → Clave secreta'"
-                                   class="w-full rounded-xl border-gray-200 font-mono" />
-                            <p class="mt-1 text-xs text-gray-400">Se usa para comprobar que cada webhook viene realmente de Meta.</p>
-                            <p v-if="form.errors.app_secret" class="mt-1 text-xs text-red-600">{{ form.errors.app_secret }}</p>
-                        </div>
-                    </div>
-
-                    <div class="flex justify-end pt-2 border-t border-gray-100">
-                        <button type="submit" :disabled="form.processing"
-                                class="px-5 py-2.5 text-sm font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50">
-                            {{ form.processing ? 'Guardando…' : 'Guardar conexión' }}
-                        </button>
-                    </div>
-                </form>
+                </UiCard>
             </div>
+
+            <UiCard title="Configura el webhook en Meta" description="Meta for Developers → tu app → WhatsApp → Configuración → Webhook. Suscríbete al campo messages.">
+                <div class="grid gap-4 md:grid-cols-2">
+                    <UiField label="URL de devolución de llamada">
+                        <div class="flex gap-2">
+                            <UiInput :model-value="webhookUrl" readonly class="min-w-0 flex-1 font-mono" />
+                            <UiButton :icon="Copy" @click="copy(webhookUrl, 'url')">{{ copied === 'url' ? 'Copiado' : 'Copiar' }}</UiButton>
+                        </div>
+                    </UiField>
+                    <UiField label="Token de verificación">
+                        <div class="flex gap-2">
+                            <UiInput :model-value="form.verify_token" readonly class="min-w-0 flex-1 font-mono" />
+                            <UiButton :icon="Copy" @click="copy(form.verify_token, 'token')">{{ copied === 'token' ? 'Copiado' : 'Copiar' }}</UiButton>
+                        </div>
+                    </UiField>
+                </div>
+            </UiCard>
+
+            <UiCard title="Credenciales">
+                <form id="wa-form" class="grid gap-4 md:grid-cols-2" @submit.prevent="save">
+                    <UiField label="Nombre de la conexión" :error="form.errors.name"><UiInput v-model="form.name" :error="form.errors.name" /></UiField>
+                    <UiField label="Versión de Graph API" :error="form.errors.graph_version"><UiInput v-model="form.graph_version" placeholder="v21.0" class="font-mono" /></UiField>
+                    <UiField label="Phone Number ID" :error="form.errors.phone_number_id"><UiInput v-model="form.phone_number_id" inputmode="numeric" class="font-mono" /></UiField>
+                    <UiField label="WhatsApp Business Account ID" :error="form.errors.business_account_id"><UiInput v-model="form.business_account_id" inputmode="numeric" class="font-mono" /></UiField>
+                    <UiField label="App ID (opcional)" :error="form.errors.app_id"><UiInput v-model="form.app_id" inputmode="numeric" class="font-mono" /></UiField>
+                    <UiField label="Token de verificación del webhook" :error="form.errors.verify_token"><UiInput v-model="form.verify_token" autocomplete="off" class="font-mono" /></UiField>
+                    <UiField label="Token de acceso permanente" hint="Créalo con un usuario del sistema en Business Manager para que no venza." :error="form.errors.access_token" class="md:col-span-2">
+                        <UiInput v-model="form.access_token" type="password" autocomplete="new-password" class="font-mono"
+                            :placeholder="account?.access_token_masked ? `Guardado ${account.access_token_masked} · déjalo vacío para conservarlo` : 'Token de usuario del sistema'" />
+                    </UiField>
+                    <UiField label="App Secret (clave secreta de la app)" hint="Se usa para comprobar que cada webhook viene realmente de Meta." :error="form.errors.app_secret" class="md:col-span-2">
+                        <UiInput v-model="form.app_secret" type="password" autocomplete="new-password" class="font-mono"
+                            :placeholder="account?.app_secret_masked ? `Guardado ${account.app_secret_masked} · déjalo vacío para conservarlo` : 'Configuración de la app → Básica → Clave secreta'" />
+                    </UiField>
+                </form>
+                <template #footer>
+                    <UiButton type="submit" form="wa-form" variant="primary" :loading="form.processing">Guardar conexión</UiButton>
+                </template>
+            </UiCard>
         </div>
     </AuthenticatedLayout>
 </template>

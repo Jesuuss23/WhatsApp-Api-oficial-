@@ -16,6 +16,104 @@ use App\Models\InternalMessage;
 use App\Models\PaymentMethod;
 class OrderController extends Controller
 {
+    /** Lista de pedidos con filtros por estado, fecha y búsqueda. */
+    public function index(Request $request)
+    {
+        $statuses = config('flows.order_statuses') + ['rechazado' => 'Rechazado'];
+        $filters = [
+            'status' => $request->query('status'),
+            'search' => trim((string) $request->query('search', '')),
+            'period' => $request->query('period', 'all'),
+            'seller' => $request->query('seller'),
+        ];
+
+        $query = Order::with(['seller:id,nombre', 'repartidor:id,nombre', 'paymentMethod:id,title'])
+            ->when($filters['status'], fn ($q, $s) => $q->where('status', $s))
+            ->when($filters['seller'], fn ($q, $s) => $q->where('seller_type', $s))
+            ->when($filters['search'], function ($q, $search) {
+                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $search).'%';
+                $q->where(fn ($w) => $w->where('client_name', 'like', $like)
+                    ->orWhere('phone', 'like', $like)
+                    ->orWhere('district', 'like', $like)
+                    ->orWhere('id', ltrim($search, '#')));
+            })
+            ->when($filters['period'] === 'today', fn ($q) => $q->whereDate('created_at', today()))
+            ->when($filters['period'] === 'week', fn ($q) => $q->where('created_at', '>=', now()->startOfWeek()))
+            ->when($filters['period'] === 'month', fn ($q) => $q->where('created_at', '>=', now()->startOfMonth()));
+
+        $counts = Order::query()
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $orders = $query->latest()->paginate(25)->withQueryString()->through(fn (Order $o) => [
+            'id' => $o->id,
+            'conversation_id' => $o->conversation_id,
+            'client_name' => $o->client_name,
+            'phone' => $o->phone,
+            'district' => $o->district,
+            'address' => $o->address,
+            'details' => $o->order_details,
+            'total' => (float) $o->total,
+            'status' => $o->status,
+            'status_label' => $statuses[$o->status] ?? $o->status,
+            'seller_type' => $o->seller_type,
+            'seller' => $o->seller?->nombre,
+            'repartidor' => $o->repartidor?->nombre,
+            'payment_method' => $o->paymentMethod?->title,
+            'paid_at' => $o->paid_at?->toIso8601String(),
+            'created_at' => $o->created_at?->toIso8601String(),
+        ]);
+
+        return \Inertia\Inertia::render('Orders/Index', [
+            'orders' => $orders,
+            'filters' => $filters,
+            'statuses' => collect($statuses)->map(fn ($label, $value) => [
+                'value' => $value,
+                'label' => $label,
+                'count' => (int) ($counts[$value] ?? 0),
+            ])->values(),
+        ]);
+    }
+
+    /** Pedido registrado a mano por un asesor desde el chat. */
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'conversation_id' => ['required', 'exists:conversations,id'],
+            'contact_id' => ['required', 'exists:contacts,id'],
+            'client_name' => ['required', 'string', 'max:150'],
+            'phone' => ['required', 'string', 'max:30'],
+            'address' => ['required', 'string', 'max:500'],
+            'district' => ['required', 'string', 'max:120'],
+            'reference' => ['nullable', 'string', 'max:255'],
+            'order_details' => ['required', 'string', 'max:5000'],
+            'subtotal' => ['required', 'numeric', 'min:0', 'max:999999'],
+            'delivery_cost' => ['nullable', 'numeric', 'min:0', 'max:9999'],
+            'payment_method_id' => ['nullable', 'exists:payment_methods,id'],
+            'context' => ['nullable', 'string', 'max:2000'],
+            'payment_proof' => ['nullable', 'image', 'max:4096'],
+        ]);
+
+        $method = isset($data['payment_method_id']) ? PaymentMethod::find($data['payment_method_id']) : null;
+        $proof = $request->hasFile('payment_proof')
+            ? $request->file('payment_proof')->store('payment_proofs', 'public')
+            : null;
+
+        $order = Order::create([
+            ...collect($data)->except('payment_proof')->all(),
+            'delivery_cost' => (float) ($data['delivery_cost'] ?? 0),
+            // El total lo calcula el servidor.
+            'total' => round((float) $data['subtotal'] + (float) ($data['delivery_cost'] ?? 0), 2),
+            'seller_type' => 'humano',
+            'user_id' => $request->user()->id,
+            'payment_proof_photo' => $proof,
+            'status' => ($proof || $method?->type === 'efectivo') ? 'pago_revision' : 'pendiente_pago',
+        ]);
+
+        return back()->with('success', "Pedido #{$order->id} registrado.");
+    }
+
     /**
      * Actualizar solo la información de pago de una orden (desde el centro de alertas)
      */

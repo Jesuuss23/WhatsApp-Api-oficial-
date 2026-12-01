@@ -2,6 +2,10 @@
 import { Head } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import axios from 'axios';
+import { CheckCircle2, Clock, Lock, AlertTriangle, Loader2 } from 'lucide-vue-next';
+import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import { UiAlert, UiBadge, UiButton, UiField, UiInput } from '@/Components/ui';
+import { money } from '@/lib/format';
 
 const props = defineProps({
     state: String,
@@ -22,12 +26,12 @@ const waitingOrder = ref(false);
 let culqi = null;
 let pollTimer = null;
 
-const money = (n) => 'S/ ' + Number(n || 0).toFixed(2);
+
 const qty = (i) => (i.unidad === 'kilo' ? `${i.cantidad} kg` : `${i.cantidad} x`);
 
 const messages = {
-    paid: ['✅ ¡Pago recibido!', 'Tu pedido quedó confirmado. Te escribiremos por WhatsApp con los detalles del envío.'],
-    expired: ['⏰ Este link venció', 'Pídenos uno nuevo por WhatsApp y te lo enviamos al momento.'],
+    paid: ['¡Pago recibido!', 'Tu pedido quedó confirmado. Te escribiremos por WhatsApp con los detalles del envío.'],
+    expired: ['Este link venció', 'Pídenos uno nuevo por WhatsApp y te lo enviamos al momento.'],
     cancelled: ['Este link ya no es válido', 'Se generó un link más reciente para tu pedido. Revisa el último que te enviamos por WhatsApp.'],
     closed: ['Este pedido ya no está pendiente de pago', 'Si tienes dudas, escríbenos por WhatsApp.'],
     unavailable: ['El pago en línea no está disponible', 'Por favor escríbenos por WhatsApp para coordinar otro medio de pago.'],
@@ -134,60 +138,64 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
 
 <template>
     <Head :title="`Pagar pedido #${order.id}`" />
-    <div class="min-h-screen bg-slate-100 flex items-start sm:items-center justify-center px-4 py-8">
-        <div class="w-full max-w-md bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="bg-slate-900 text-white px-6 py-5">
-                <p class="text-xs uppercase tracking-wider text-slate-400">{{ business }}</p>
-                <h1 class="text-lg font-bold mt-0.5">Pedido #{{ order.id }}</h1>
-                <p class="text-sm text-slate-300">{{ order.client_name }}</p>
+    <div class="flex min-h-screen items-start justify-center bg-canvas px-4 py-8 sm:items-center">
+        <div class="w-full max-w-md">
+            <div class="mb-4 flex items-center justify-center gap-2 text-fg">
+                <ApplicationLogo class="h-7 w-7" />
+                <span class="font-semibold">{{ business }}</span>
             </div>
 
-            <div class="px-6 py-5 space-y-2 text-sm">
-                <div v-for="(item, i) in order.items" :key="i" class="flex justify-between gap-3">
-                    <span class="text-slate-700">{{ qty(item) }} {{ item.nombre }}</span>
-                    <span class="font-medium text-slate-900 shrink-0">{{ money(item.total) }}</span>
-                </div>
-                <p v-if="order.details" class="text-slate-700 whitespace-pre-line">{{ order.details }}</p>
-
-                <div class="border-t border-dashed border-slate-200 pt-2 mt-2 space-y-1 text-slate-600">
-                    <div class="flex justify-between"><span>Subtotal</span><span>{{ money(order.subtotal) }}</span></div>
-                    <div class="flex justify-between"><span>Delivery</span><span>{{ order.delivery ? money(order.delivery) : 'Gratis' }}</span></div>
-                </div>
-                <div class="flex justify-between items-baseline pt-1">
-                    <span class="font-bold text-slate-900">Total</span>
-                    <span class="text-2xl font-extrabold text-emerald-600">{{ money(order.total) }}</span>
-                </div>
-            </div>
-
-            <div class="px-6 pb-6">
-                <div v-if="notice" class="rounded-2xl p-4 text-center" :class="status === 'paid' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'">
-                    <p class="font-bold">{{ notice[0] }}</p>
-                    <p class="text-sm mt-1">{{ notice[1] }}</p>
-                    <p v-if="status === 'paid' && paid_at" class="text-xs mt-2 opacity-70">Pagado el {{ paid_at }}</p>
+            <div class="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+                <div class="flex items-start justify-between gap-3 border-b border-line px-6 py-5">
+                    <div>
+                        <h1 class="text-lg font-semibold text-fg">Pedido #{{ order.id }}</h1>
+                        <p class="text-sm text-fg-subtle">{{ order.client_name }}</p>
+                    </div>
+                    <UiBadge v-if="checkout?.test_mode" tone="warning">Modo prueba</UiBadge>
                 </div>
 
-                <template v-else>
-                    <div v-if="waitingOrder" class="rounded-2xl p-4 text-center bg-sky-50 text-sky-900 mb-3">
-                        <p class="font-bold">Estamos esperando la confirmación de tu pago…</p>
-                        <p class="text-sm mt-1">Si pagaste con un código (PagoEfectivo), se confirmará cuando completes el pago. Puedes cerrar esta página.</p>
+                <div class="space-y-2 px-6 py-5 text-sm">
+                    <div v-for="(item, i) in order.items" :key="i" class="flex justify-between gap-3">
+                        <span class="text-fg-muted">{{ qty(item) }} {{ item.nombre }}</span>
+                        <span class="shrink-0 font-medium tabular-nums text-fg">{{ money(item.total) }}</span>
+                    </div>
+                    <p v-if="order.details" class="whitespace-pre-line text-fg-muted">{{ order.details }}</p>
+
+                    <div class="mt-2 space-y-1 border-t border-dashed border-line pt-2 text-fg-muted">
+                        <div class="flex justify-between"><span>Subtotal</span><span class="tabular-nums">{{ money(order.subtotal) }}</span></div>
+                        <div class="flex justify-between"><span>Delivery</span><span class="tabular-nums">{{ order.delivery ? money(order.delivery) : 'Gratis' }}</span></div>
+                    </div>
+                    <div class="flex items-baseline justify-between pt-1">
+                        <span class="font-semibold text-fg">Total</span>
+                        <span class="text-2xl font-semibold tabular-nums text-fg">{{ money(order.total) }}</span>
+                    </div>
+                </div>
+
+                <div class="border-t border-line bg-subtle/40 px-6 py-5">
+                    <div v-if="notice" class="flex flex-col items-center gap-2 py-2 text-center">
+                        <component :is="status === 'paid' ? CheckCircle2 : status === 'expired' ? Clock : AlertTriangle" :class="['h-10 w-10', status === 'paid' ? 'text-success' : 'text-warning']" />
+                        <p class="font-semibold text-fg">{{ notice[0] }}</p>
+                        <p class="text-sm text-fg-muted">{{ notice[1] }}</p>
+                        <p v-if="status === 'paid' && paid_at" class="text-xs text-fg-subtle">Pagado el {{ paid_at }}</p>
                     </div>
 
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Correo para tu constancia</label>
-                    <input v-model="email" type="email" autocomplete="email" inputmode="email" placeholder="tucorreo@ejemplo.com"
-                           class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+                    <div v-else class="space-y-4">
+                        <UiAlert v-if="waitingOrder" tone="info" title="Esperando la confirmación de tu pago…">
+                            <span class="inline-flex items-center gap-1"><Loader2 class="h-3.5 w-3.5 animate-spin" /> Si pagaste con un código (PagoEfectivo), se confirmará cuando completes el pago. Puedes cerrar esta página.</span>
+                        </UiAlert>
 
-                    <p v-if="error" class="text-sm text-red-600 mt-2">{{ error }}</p>
+                        <UiField label="Correo para tu constancia" :error="error">
+                            <UiInput v-model="email" type="email" autocomplete="email" inputmode="email" placeholder="tucorreo@ejemplo.com" :error="!!error" />
+                        </UiField>
 
-                    <button @click="pay" :disabled="busy"
-                            class="mt-4 w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold rounded-xl py-3 text-base transition">
-                        {{ busy ? 'Procesando…' : `Pagar ${money(order.total)}` }}
-                    </button>
+                        <UiButton variant="primary" size="lg" block :loading="busy" @click="pay">Pagar {{ money(order.total) }}</UiButton>
 
-                    <p class="text-[11px] text-slate-500 text-center mt-3">
-                        Pago seguro procesado por Culqi. Vence el {{ expires_at }}.
-                        <span v-if="checkout?.test_mode" class="block text-amber-600 font-bold mt-1">MODO DE PRUEBA: no se cobrará dinero real.</span>
-                    </p>
-                </template>
+                        <p class="flex items-center justify-center gap-1 text-center text-xs text-fg-subtle">
+                            <Lock class="h-3 w-3" /> Pago seguro procesado por Culqi · vence el {{ expires_at }}
+                        </p>
+                        <p v-if="checkout?.test_mode" class="text-center text-xs font-medium text-warning">Modo de prueba: no se cobrará dinero real.</p>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

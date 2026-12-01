@@ -14,211 +14,261 @@ use App\Models\PaymentMethod;
 use App\Models\DeliveryZone;
 use App\Services\WhatsApp\OutboundMessageService;
 use App\Support\MessagePresenter;
+use App\Support\ConversationPresenter;
 
 class ChatController extends Controller
 {
+    private const PAGE_SIZE = 50;
+    private const MESSAGES_PAGE = 40;
+
+    /** Bandeja sin conversación abierta. */
     public function index(Request $request)
     {
-        $query = Conversation::with([
-            'contact.tags',
-            'user',                        
-            'messages' => function ($query) {
-                $query->latest()->limit(1);
-            },
-            'lastAgentMessage' => function ($query) {   
-                $query->where('direccion', 'outgoing')
-                    ->whereNotNull('user_id')
-                    ->latest()
-                    ->limit(1)
-                    ->with('user');
-            },
-        ])
-        ->where('estado', '!=', 'cerrada');
-
-        // Filtro por estado (bot / humano)
-        if ($request->filled('estado')) {
-            if ($request->estado === 'humano') {
-                $query->where(function ($q) {
-                    $q->where('estado', 'humano')
-                    ->orWhere('estado', 'pendiente')
-                    ->orWhere('estado', 'en_atencion')
-                    ->orWhere('estado', '!=', 'bot');
-                });
-            } elseif ($request->estado === 'bot') {
-                $query->where('estado', 'bot');
-            } else {
-                $query->where('estado', $request->estado);
-            }
-        }
-
-        // Filtro por asignación
-        if ($request->filled('asignado_a')) {
-            if ($request->asignado_a === 'mi') {
-                $query->where('user_id', auth()->id());
-            } elseif ($request->asignado_a === 'sin_asignar') {
-                $query->whereNull('user_id');
-            }
-        }
-
-        // Filtrar por etiqueta
-        if ($request->has('tag_id') && $request->tag_id) {
-            $query->whereHas('contact.tags', function ($q) use ($request) {
-                $q->where('tags.id', $request->tag_id);
-            });
-        }
-
-        // Buscar por nombre o número
-        if ($request->has('search') && $request->search) {
-            $search = $request->search;
-            $query->whereHas('contact', function ($q) use ($search) {
-                $q->where('nombre_whatsapp', 'like', "%{$search}%")
-                ->orWhere('whatsapp_id', 'like', "%{$search}%");
-            });
-        }
-
-        $conversations = $query->orderByDesc('updated_at')
-            ->get()
-            ->map(function ($conversation) {
-                $lastMessage = $conversation->messages->first();
-                $lastAgentMessage = $conversation->lastAgentMessage;
-
-                return [
-                    'id'                => $conversation->id,
-                    'contact_name'      => $conversation->contact->nombre_whatsapp
-                                            ?? $conversation->contact->whatsapp_id,
-                    'whatsapp_id'       => $conversation->contact->whatsapp_id,
-                    'estado'            => $conversation->estado,
-                    'asignado_a'        => $conversation->user ? $conversation->user->nombre : null,
-                    'ultimo_agente'     => $lastAgentMessage ? $lastAgentMessage->user->nombre : null,
-                    'ultimo_mensaje_agente_hace' => $lastAgentMessage
-                                                    ? $lastAgentMessage->created_at->diffForHumans()
-                                                    : null,
-                    'last_message'      => $lastMessage
-                                            ? $this->formatearUltimoMensaje($lastMessage)
-                                            : null,
-                    'last_time'         => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
-                    'unread_count'      => $conversation->contact->contador_sin_leer,
-                    'ultimo_lector_id'  => $conversation->ultimo_lector_id,
-                    'tags'              => $conversation->contact->tags->map(fn($tag) => [
-                                            'id'        => $tag->id,
-                                            'nombre'    => $tag->nombre,
-                                            'color_hex' => $tag->color_hex,
-                                        ]),
-                ];
-            });
-
-        // Obtener todos los tags para mostrarlos como filtros
-        $allTags = \App\Models\Tag::orderBy('nombre')->get(['id', 'nombre', 'color_hex']);
-
-        return Inertia::render('Chat/Index', [
-            'conversations' => $conversations,
-            'allTags'       => $allTags,
-            'filters'       => [
-                'tag_id' => $request->tag_id ?? null,
-                'search' => $request->search ?? '',
-                'estado'     => $request->estado ?? null,
-                'asignado_a' => $request->asignado_a ?? null,
-            ],
+        return Inertia::render('Chat/Inbox', $this->inboxProps($request) + [
+            'active' => null,
+            'messages' => [],
+            'hasMoreMessages' => false,
+            'panel' => null,
         ]);
     }
 
-    // Ver los chats con sus respectivos mensajes 
-    public function show($id)
+    /** Bandeja con una conversación abierta (lista, chat y ficha del cliente). */
+    public function show(Request $request, $id)
     {
-        $conversation = Conversation::with([
+        $conversation = Conversation::with(['contact.tags', 'user'])->findOrFail($id);
+        $contact = $conversation->contact;
+
+        // Últimos mensajes; los anteriores se piden al desplazarse hacia arriba.
+        $page = $conversation->messages()
+            ->with(['attachments', 'location', 'replyTo', 'quickReply.archivo', 'user'])
+            ->latest('id')
+            ->limit(self::MESSAGES_PAGE + 1)
+            ->get();
+        $hasMore = $page->count() > self::MESSAGES_PAGE;
+        $messages = $page->take(self::MESSAGES_PAGE)->reverse()->values()
+            ->map(fn ($message) => MessagePresenter::toArray($message));
+
+        // Lectura: este usuario la leyó y el cliente ve el doble check azul.
+        MessageRead::updateOrCreate(
+            ['conversation_id' => $conversation->id, 'user_id' => auth()->id()],
+            ['read_at' => now()]
+        );
+        \App\Jobs\MarkMessagesAsReadJob::dispatch($conversation->id);
+        $contact->update(['contador_sin_leer' => 0]);
+        $conversation->update(['ultimo_lector_id' => auth()->id()]);
+        ConversationPresenter::broadcast($conversation);
+
+        return Inertia::render('Chat/Inbox', $this->inboxProps($request) + [
+            'active' => $this->activeConversation($conversation),
+            'messages' => $messages,
+            'hasMoreMessages' => $hasMore,
+            'panel' => fn () => $this->contactPanel($conversation),
+            'paymentMethods' => fn () => PaymentMethod::where('is_active', true)->get(),
+            'deliveryZones' => fn () => DeliveryZone::where('is_active', true)->get(),
+        ]);
+    }
+
+    /** Siguiente página de la lista de conversaciones (desplazamiento infinito). */
+    public function list(Request $request)
+    {
+        $page = max(1, (int) $request->integer('page', 1));
+        $items = $this->conversationQuery($request)
+            ->skip(($page - 1) * self::PAGE_SIZE)
+            ->take(self::PAGE_SIZE + 1)
+            ->get();
+
+        return response()->json([
+            'items' => $items->take(self::PAGE_SIZE)->map(fn ($c) => ConversationPresenter::listItem($c))->values(),
+            'next_page' => $items->count() > self::PAGE_SIZE ? $page + 1 : null,
+        ]);
+    }
+
+    /** Mensajes anteriores a un id (al subir en el chat). */
+    public function messages(Request $request, $id)
+    {
+        $conversation = Conversation::findOrFail($id);
+        $before = (int) $request->integer('before');
+
+        $page = $conversation->messages()
+            ->with(['attachments', 'location', 'replyTo', 'quickReply.archivo', 'user'])
+            ->when($before, fn ($q) => $q->where('id', '<', $before))
+            ->latest('id')
+            ->limit(self::MESSAGES_PAGE + 1)
+            ->get();
+
+        return response()->json([
+            'messages' => $page->take(self::MESSAGES_PAGE)->reverse()->values()->map(fn ($m) => MessagePresenter::toArray($m)),
+            'has_more' => $page->count() > self::MESSAGES_PAGE,
+        ]);
+    }
+
+    /** Búsqueda rápida de clientes (Ctrl+K). */
+    public function search(Request $request)
+    {
+        $q = trim((string) $request->query('q'));
+        if (mb_strlen($q) < 2) {
+            return response()->json([]);
+        }
+
+        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $q).'%';
+
+        return response()->json(
+            Conversation::with(['contact', 'messages' => fn ($m) => $m->latest('id')->limit(1)])
+                ->whereHas('contact', fn ($c) => $c->where('nombre_whatsapp', 'like', $like)
+                    ->orWhere('nombre_personalizado', 'like', $like)
+                    ->orWhere('whatsapp_id', 'like', $like))
+                ->orderByRaw("case when estado = 'cerrada' then 1 else 0 end")
+                ->latest('updated_at')
+                ->limit(8)
+                ->get()
+                ->map(fn ($c) => [
+                    'id' => $c->id,
+                    'name' => ConversationPresenter::contactName($c->contact),
+                    'phone' => $c->contact->whatsapp_id,
+                    'last' => $c->messages->first() ? ConversationPresenter::preview($c->messages->first()) : null,
+                ])
+        );
+    }
+
+    /** Asignar la conversación a un asesor (o dejarla sin asignar). */
+    public function assign(Request $request, $id)
+    {
+        $data = $request->validate(['user_id' => ['nullable', 'integer', 'exists:users,id']]);
+        $conversation = Conversation::findOrFail($id);
+        $conversation->update(['user_id' => $data['user_id'] ?? null]);
+        ConversationPresenter::broadcast($conversation);
+
+        return response()->json(['asignado_id' => $conversation->user_id, 'asignado_a' => $conversation->user?->nombre]);
+    }
+
+    private function inboxProps(Request $request): array
+    {
+        return [
+            // La lista no se recalcula al cambiar de chat (recarga parcial de Inertia).
+            'conversations' => fn () => $this->firstPage($request),
+            'allTags' => fn () => Tag::orderBy('nombre')->get(['id', 'nombre', 'color_hex']),
+            'agents' => fn () => \App\Models\User::where('activo', true)->orderBy('nombre')->get()
+                ->filter(fn ($u) => in_array('chat', $u->abilities(), true))
+                ->map(fn ($u) => ['id' => $u->id, 'name' => trim($u->nombre.' '.$u->apellido) ?: $u->name])
+                ->values(),
+            'filters' => [
+                'tag_id' => $request->integer('tag_id') ?: null,
+                'search' => (string) $request->query('search', ''),
+                'estado' => $request->query('estado'),
+                'asignado_a' => $request->query('asignado_a'),
+                'no_leidos' => $request->boolean('no_leidos'),
+            ],
+        ];
+    }
+
+    private function firstPage(Request $request): array
+    {
+        $items = $this->conversationQuery($request)->take(self::PAGE_SIZE + 1)->get();
+
+        return [
+            'items' => $items->take(self::PAGE_SIZE)->map(fn ($c) => ConversationPresenter::listItem($c))->values(),
+            'next_page' => $items->count() > self::PAGE_SIZE ? 2 : null,
+        ];
+    }
+
+    private function conversationQuery(Request $request)
+    {
+        $query = Conversation::with([
             'contact.tags',
-            'messages.attachments',
-            'messages.location',
-            'messages.replyTo',
-            'messages.quickReply.archivo',
-            'messages.user',
-        ])->findOrFail($id);
+            'user',
+            'messages' => fn ($q) => $q->latest('id')->limit(1),
+        ])->where('estado', '!=', 'cerrada');
 
-        $messages = $conversation->messages->map(fn ($message) => MessagePresenter::toArray($message));
+        match ($request->query('estado')) {
+            'bot' => $query->where('estado', 'bot'),
+            'humano' => $query->where('estado', '!=', 'bot'),
+            default => null,
+        };
 
+        match ($request->query('asignado_a')) {
+            'mi' => $query->where('user_id', auth()->id()),
+            'sin_asignar' => $query->whereNull('user_id'),
+            default => null,
+        };
+
+        if ($request->boolean('no_leidos')) {
+            $query->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0));
+        }
+
+        if ($tagId = $request->integer('tag_id')) {
+            $query->whereHas('contact.tags', fn ($q) => $q->where('tags.id', $tagId));
+        }
+
+        if ($search = trim((string) $request->query('search'))) {
+            $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
+            $query->where(fn ($q) => $q
+                ->whereHas('contact', fn ($c) => $c->where('nombre_whatsapp', 'like', $like)
+                    ->orWhere('nombre_personalizado', 'like', $like)
+                    ->orWhere('whatsapp_id', 'like', $like))
+                ->orWhereHas('messages', fn ($m) => $m->where('texto_cuerpo', 'like', $like)));
+        }
+
+        return $query->orderByDesc('updated_at')->orderByDesc('id');
+    }
+
+    private function activeConversation(Conversation $conversation): array
+    {
         // Ventana de 24 h de WhatsApp: solo se puede escribir texto libre si el
         // cliente escribió en las últimas 24 horas; si no, hay que usar plantilla.
         $lastIncomingAt = $conversation->messages()->where('direccion', 'incoming')->max('created_at');
         $windowExpiresAt = $lastIncomingAt ? \Illuminate\Support\Carbon::parse($lastIncomingAt)->addDay() : null;
 
-        $contactTags = $conversation->contact->tags->map(function ($tag) {
-            return [
-                'id'        => $tag->id,
-                'nombre'    => $tag->nombre,
-                'color_hex' => $tag->color_hex,
-            ];
-        });
+        return [
+            'id' => $conversation->id,
+            'contact_id' => $conversation->contact->id,
+            'contact_name' => ConversationPresenter::contactName($conversation->contact),
+            'whatsapp_id' => $conversation->contact->whatsapp_id,
+            'estado' => $conversation->estado,
+            'asignado_id' => $conversation->user_id,
+            'asignado_a' => $conversation->user?->nombre,
+            'window_expires_at' => $windowExpiresAt?->toIso8601String(),
+            'window_open' => $windowExpiresAt?->isFuture() ?? false,
+            'tags' => $conversation->contact->tags->map(fn ($t) => ['id' => $t->id, 'nombre' => $t->nombre, 'color_hex' => $t->color_hex])->values(),
+        ];
+    }
 
-        // 1. Registrar que este usuario leyó la conversación
-        MessageRead::updateOrCreate(
-            [
-                'conversation_id' => $conversation->id,
-                'user_id'         => auth()->id(),
-            ],
-            [
-                'read_at' => now(),
-            ]
-        );
-        \App\Jobs\MarkMessagesAsReadJob::dispatch($conversation->id);
+    /** Ficha del cliente: datos, pedidos, notas y actividad. */
+    private function contactPanel(Conversation $conversation): array
+    {
         $contact = $conversation->contact;
-        $contact->update(['contador_sin_leer' => 0]);
-        $conversation->update(['ultimo_lector_id' => auth()->id()]);
+        $statuses = config('flows.order_statuses');
+        $orders = $contact->orders()->latest()->limit(10)->get();
 
-        // 2. Avisar en tiempo real a todos los que estén mirando la lista de conversaciones
-        $lastMessage = $conversation->messages()->latest()->first();
-        $lastAgentMessage = $conversation->lastAgentMessage;
-
-        \App\Events\ConversationUpdated::dispatch([
-            'id'                         => $conversation->id,
-            'contact_name'               => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'whatsapp_id'                => $contact->whatsapp_id,
-            'estado'                     => $conversation->estado,
-            'asignado_a'                 => $conversation->user ? $conversation->user->nombre : null,
-            'ultimo_agente'              => $lastAgentMessage ? $lastAgentMessage->user->nombre : null,
-            'ultimo_mensaje_agente_hace' => $lastAgentMessage ? $lastAgentMessage->created_at->diffForHumans() : null,
-            'last_message'               => $lastMessage ? $this->formatearUltimoMensaje($lastMessage) : null,
-            'last_time'                  => $lastMessage ? $lastMessage->created_at->diffForHumans() : null,
-            'unread_count'               => 0,
-            'ultimo_lector_id'           => auth()->id(),
-            'tags'                       => $contact->tags->map(fn($t) => [
-                'id'        => $t->id,
-                'nombre'    => $t->nombre,
-                'color_hex' => $t->color_hex,
-            ]),
-        ]);
-
-        $paymentMethods = PaymentMethod::where('is_active', true)->get();
-        $deliveryZones = DeliveryZone::where('is_active', true)->get();
-        
-        // Cargar lista liviana para el panel lateral izquierdo estilo WhatsApp Web
-        $conversations = Conversation::with(['contact', 'messages' => fn($q) => $q->latest()->limit(1)])
-            ->orderBy('updated_at', 'desc')
-            ->get()
-            ->map(fn($c) => [
-                'id'           => $c->id,
-                'contact_name' => $c->contact->nombre_whatsapp ?? $c->contact->whatsapp_id ?? 'Cliente',
-                'estado'       => $c->estado,
-                'last_message' => $c->messages->first()?->texto_cuerpo ?? 'Multimedia / Archivo',
-                'unread_count' => $c->contact->contador_sin_leer ?? 0,
-            ]);
-
-        return Inertia::render('Chat/Show', [
-            'conversation' => [
-                'id'            => $conversation->id,
-                'contact_id'    => $conversation->contact->id,
-                'contact_name'  => $conversation->contact->nombre_whatsapp 
-                                    ?? $conversation->contact->whatsapp_id,
-                'estado'        => $conversation->estado,
-                'window_expires_at' => $windowExpiresAt?->toIso8601String(),
-                'window_open'   => $windowExpiresAt?->isFuture() ?? false,
+        return [
+            'contact' => [
+                'id' => $contact->id,
+                'whatsapp_id' => $contact->whatsapp_id,
+                'nombre_whatsapp' => $contact->nombre_whatsapp,
+                'nombre_personalizado' => $contact->nombre_personalizado,
+                'created_at' => $contact->created_at?->toIso8601String(),
             ],
-            'messages'       => $messages,
-            'contactTags'    => $contactTags,
-            'paymentMethods' => $paymentMethods,
-            'deliveryZones'  => $deliveryZones, 
-            'contact'        => $conversation->contact,
-            'conversations'  => $conversations, // <-- Propiedad agregada para el panel lateral
-        ]);
+            'stats' => [
+                'orders' => $contact->orders()->count(),
+                'spent' => (float) $contact->orders()->where('status', 'entregado')->sum('total'),
+                'conversations' => $contact->conversations()->count(),
+                'first_seen' => $contact->created_at?->toIso8601String(),
+            ],
+            'orders' => $orders->map(fn ($o) => [
+                'id' => $o->id,
+                'total' => (float) $o->total,
+                'status' => $o->status,
+                'status_label' => $statuses[$o->status] ?? ucfirst(str_replace('_', ' ', $o->status)),
+                'details' => \Illuminate\Support\Str::limit((string) $o->order_details, 80),
+                'created_at' => $o->created_at?->toIso8601String(),
+            ]),
+            'notes' => $contact->notes()->with('user')->limit(30)->get()->map(fn ($n) => [
+                'id' => $n->id,
+                'body' => $n->body,
+                'author' => $n->user?->nombre ?? 'Sistema',
+                'mine' => $n->user_id === auth()->id(),
+                'created_at' => $n->created_at?->toIso8601String(),
+            ]),
+        ];
     }
 
     /**
@@ -328,38 +378,7 @@ class ChatController extends Controller
         // Quien escribe, por definición, acaba de leer la conversación.
         $conversation->update(['ultimo_lector_id' => auth()->id()]);
 
-        $lastAgentMessage = $conversation->lastAgentMessage()->first();
-
-        \App\Events\ConversationUpdated::dispatch([
-            'id'                         => $conversation->id,
-            'contact_name'               => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'whatsapp_id'                => $contact->whatsapp_id,
-            'estado'                     => $conversation->estado,
-            'asignado_a'                 => $conversation->user?->nombre,
-            'ultimo_agente'              => $lastAgentMessage?->user?->nombre,
-            'ultimo_mensaje_agente_hace' => $lastAgentMessage?->created_at?->diffForHumans(),
-            'last_message'               => $this->formatearUltimoMensaje($message),
-            'last_time'                  => $message->created_at->diffForHumans(),
-            'unread_count'               => $contact->contador_sin_leer,
-            'ultimo_lector_id'           => auth()->id(),
-            'tags'                       => $contact->tags()->get()->map(fn ($t) => [
-                'id'        => $t->id,
-                'nombre'    => $t->nombre,
-                'color_hex' => $t->color_hex,
-            ]),
-        ]);
-    }
-
-    private function formatearUltimoMensaje($message): string
-    {
-        $texto = $message->texto_cuerpo ?? 'Archivo enviado';
-
-        if ($message->direccion === 'outgoing') {
-            $nombre = $message->user->nombre ?? 'Tú';
-            return $nombre . ': ' . $texto;
-        }
-
-        return 'Cliente: ' . $texto;
+        ConversationPresenter::broadcast($conversation, $message);
     }
 
     public function forward(Request $request, $id)
@@ -461,24 +480,7 @@ class ChatController extends Controller
 
                 $targetConversation->touch();
                 $lastMsg = $targetConversation->messages()->latest()->first();
-                \App\Events\ConversationUpdated::dispatch([
-                    'id'                        => $targetConversation->id,
-                    'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-                    'whatsapp_id'               => $contact->whatsapp_id,
-                    'estado'                    => $targetConversation->estado,
-                    'asignado_a'                => $targetConversation->user ? $targetConversation->user->nombre : null,
-                    'ultimo_agente'             => auth()->user()->nombre,
-                    'ultimo_mensaje_agente_hace'=> 'ahora',
-                    'last_message'              => 'Tú: ' . ($newMessage->texto_cuerpo ?? 'Archivo'),
-                    'last_time'                 => now()->diffForHumans(),
-                    'unread_count'              => $contact->contador_sin_leer,
-                    'ultimo_lector_id'          => auth()->id(),
-                    'tags'                      => $contact->tags->map(fn($t) => [
-                        'id'        => $t->id,
-                        'nombre'    => $t->nombre,
-                        'color_hex' => $t->color_hex,
-                    ]),
-                ]);
+                ConversationPresenter::broadcast($targetConversation);
             } catch (\Exception $e) {
                 \Log::error('Error reenviando mensaje', [
                     'contact_id' => $contact->id,
@@ -638,24 +640,7 @@ public function newConversation(Request $request)
         \App\Events\MessageSent::dispatch($messageData);
 
         // Actualizar lista de chats
-        \App\Events\ConversationUpdated::dispatch([
-            'id'                        => $conversation->id,
-            'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'whatsapp_id'               => $contact->whatsapp_id,
-            'estado'                    => $conversation->estado,
-            'asignado_a'                => $conversation->user ? $conversation->user->nombre : null,
-            'ultimo_agente'             => auth()->user()->nombre,
-            'ultimo_mensaje_agente_hace'=> 'ahora',
-            'last_message'              => 'Tú: ' . ($realText ?? 'Template enviado'),
-            'last_time'                 => now()->diffForHumans(),
-            'unread_count'              => 0,
-            'ultimo_lector_id'          => auth()->id(),
-            'tags'                      => $contact->tags->map(fn($t) => [
-                'id'        => $t->id,
-                'nombre'    => $t->nombre,
-                'color_hex' => $t->color_hex,
-            ]),
-        ]);
+        ConversationPresenter::broadcast($conversation, $message);
 
         return redirect()->route('chat.show', $conversation->id)
             ->with('success', 'Plantilla enviada correctamente.');

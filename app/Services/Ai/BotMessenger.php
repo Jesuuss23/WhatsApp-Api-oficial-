@@ -2,7 +2,7 @@
 
 namespace App\Services\Ai;
 
-use App\Events\ConversationUpdated;
+use App\Support\ConversationPresenter;
 use App\Events\MessageSent;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -52,26 +52,6 @@ class BotMessenger
     public function broadcastConversation(Conversation $conversation, ?Message $last = null): void
     {
         $conversation->refresh();
-        $contact = $conversation->contact;
-        $label = $last ? MessagePresenter::senderLabel($last) : null;
-
-        ConversationUpdated::dispatch([
-            'id' => $conversation->id,
-            'contact_name' => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'whatsapp_id' => $contact->whatsapp_id,
-            'estado' => $conversation->estado,
-            'asignado_a' => $conversation->user?->nombre,
-            'ultimo_agente' => $label,
-            'ultimo_mensaje_agente_hace' => $last ? 'ahora' : null,
-            'last_message' => $last ? $label.': '.($last->texto_cuerpo ?: 'Archivo') : null,
-            'last_time' => now()->diffForHumans(),
-            'unread_count' => $contact->contador_sin_leer,
-            'ultimo_lector_id' => $conversation->ultimo_lector_id,
-            'tags' => $contact->tags()->get()->map(fn ($t) => [
-                'id' => $t->id,
-                'nombre' => $t->nombre,
-                'color_hex' => $t->color_hex,
-            ]),
-        ]);
+        ConversationPresenter::broadcast($conversation, $last);
     }
 }

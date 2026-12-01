@@ -70,7 +70,7 @@ Route::redirect('/', '/dashboard');
 
 Route::middleware('auth')->group(function () {
 
-    Route::get('/dashboard', fn () => Inertia::render('Dashboard'))->name('dashboard');
+    Route::get('/dashboard', \App\Http\Controllers\DashboardController::class)->name('dashboard');
 
     // Perfil (todos los usuarios)
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -98,7 +98,13 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:chat')->group(function () {
         Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
         Route::post('/chat/new-conversation', [ChatController::class, 'newConversation'])->name('chat.new-conversation');
+        Route::get('/chat/list', [ChatController::class, 'list'])->name('chat.list');
+        Route::get('/api/inbox/search', [ChatController::class, 'search'])->middleware('throttle:60,1')->name('chat.search');
         Route::get('/chat/{id}', [ChatController::class, 'show'])->name('chat.show');
+        Route::get('/chat/{id}/messages', [ChatController::class, 'messages'])->name('chat.messages');
+        Route::post('/chat/{id}/assign', [ChatController::class, 'assign'])->name('chat.assign');
+        Route::post('/contacts/{contact}/notes', [\App\Http\Controllers\ContactNoteController::class, 'store'])->name('contacts.notes.store');
+        Route::delete('/contact-notes/{note}', [\App\Http\Controllers\ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');
         Route::post('/chat/{id}/send', [ChatController::class, 'send'])->name('chat.send');
         Route::post('/chat/messages/{message}/retry', [ChatController::class, 'retry'])->name('chat.messages.retry');
         Route::post('/chat/{id}/forward', [ChatController::class, 'forward'])->name('chat.forward');
@@ -124,6 +130,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('can:orders')->group(function () {
+        Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
         Route::post('/orders/{order}/payment-link', [PaymentController::class, 'createLink'])->name('orders.payment-link');
         Route::post('/orders/{order}/assign-delivery', [OrderController::class, 'assignDelivery'])->name('orders.assignDelivery');

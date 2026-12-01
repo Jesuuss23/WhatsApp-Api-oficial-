@@ -143,6 +143,32 @@ Necesita un worker de colas activo (`php artisan queue:work`).
 - **Migración**: `php artisan flows:import-automations` (o el botón en Flujos) convierte las
   automatizaciones por pasos en flujos y conserva en qué paso iba cada conversación.
 
+## Diseño de la interfaz
+
+La interfaz usa un sistema de diseño propio (Tailwind + componentes Vue), con modo claro, oscuro
+o automático según el equipo (se elige en el menú del usuario o en Perfil).
+
+- **Colores como tokens**: `resources/css/app.css` define variables CSS (`--c-surface`, `--c-fg`,
+  `--c-primary`, …) para `:root` y `.dark`; `tailwind.config.js` las expone como clases
+  semánticas (`bg-surface`, `text-fg-muted`, `border-line`, `bg-primary`, `text-danger`, …).
+  No se usan colores sueltos como `bg-gray-100` o `text-blue-600`: así el modo oscuro funciona
+  en todas las pantallas sin estilos duplicados.
+- **Componentes** en `resources/js/Components/ui` (se importan desde `@/Components/ui`):
+  `UiButton`, `UiCard`, `UiField`, `UiInput`, `UiSelect`, `UiTextarea`, `UiCheckbox`,
+  `UiSwitch`, `UiBadge`, `UiTag`, `UiAvatar`, `UiModal`, `UiTabs`, `UiTable`, `UiMenu`,
+  `UiPagination`, `UiAlert`, `UiEmpty`, `UiStat` y `PageHeader`. Íconos: `lucide-vue-next`.
+- **Formato** de dinero, fechas y estados de pedido en `resources/js/lib/format.js`.
+- **Navegación**: menú lateral (se contrae en escritorio y es un cajón en celular), barra
+  inferior en celular y buscador rápido con `Ctrl + K`. Las secciones se configuran en
+  `resources/js/Layouts/navigation.js` según los permisos de cada rol.
+- **Bandeja de chats** (`/chat`): lista, conversación y ficha del cliente (pedidos, etiquetas,
+  asesor asignado y notas internas). La lista está virtualizada y los mensajes se cargan por
+  páginas de 40, así que un chat con miles de mensajes abre y se desplaza con fluidez.
+  Atajos: `Alt + ↑/↓` cambia de chat, `Alt + I` muestra la ficha, `Alt + N` chat nuevo,
+  `/` busca, `R` escribe y `?` muestra la ayuda.
+- **Repartidores**: `/delivery` está pensado para celular (foto de la entrega con la cámara,
+  confirmación de cobro en efectivo y acceso al mapa).
+
 ## Pruebas
 
 ```bash

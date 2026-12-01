@@ -62,6 +62,11 @@ class DeliveryController extends Controller
     }
     public function completeOrder(Request $request, Order $order)
     {
+        // Un repartidor solo puede cerrar sus propios pedidos.
+        $user = $request->user();
+        abort_if($user->rol?->nombre === 'Repartidor' && $order->repartidor_id !== $user->id, 403);
+        abort_unless(in_array($order->status, ['aprobado_delivery', 'en_ruta'], true), 422, 'Este pedido no está en reparto.');
+
         $request->validate([
             'evidence' => 'required|image|max:5120',
             'cash_received' => 'sometimes|boolean',

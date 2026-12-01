@@ -1,26 +1,28 @@
+import { BellRing, Bot, Clock, CreditCard, FileText, GitBranch, Globe, Hourglass, Image, ListChecks, MessageSquare, RefreshCw, Split, SquareMousePointer, Tag, UserCheck, Variable, Zap } from 'lucide-vue-next';
+
 // Descripción de cada tipo de nodo para el editor (icono, color, salidas, valores iniciales).
 // Las salidas deben coincidir con App\Services\Flows\NodeCatalog::outputs().
 
 export const META = {
-    trigger: { icon: '⚡', color: 'bg-violet-600', ring: 'border-violet-300' },
-    send_text: { icon: '💬', color: 'bg-emerald-600', ring: 'border-emerald-200' },
-    send_template: { icon: '📝', color: 'bg-emerald-600', ring: 'border-emerald-200' },
-    send_media: { icon: '🖼️', color: 'bg-emerald-600', ring: 'border-emerald-200' },
-    send_buttons: { icon: '🔘', color: 'bg-teal-600', ring: 'border-teal-200' },
-    send_list: { icon: '📋', color: 'bg-teal-600', ring: 'border-teal-200' },
-    ai_reply: { icon: '🤖', color: 'bg-indigo-600', ring: 'border-indigo-200' },
-    wait: { icon: '⏳', color: 'bg-amber-500', ring: 'border-amber-200' },
-    add_tag: { icon: '🏷️', color: 'bg-sky-600', ring: 'border-sky-200' },
-    remove_tag: { icon: '🏷️', color: 'bg-sky-600', ring: 'border-sky-200' },
-    assign_agent: { icon: '🧑‍💼', color: 'bg-sky-600', ring: 'border-sky-200' },
-    set_status: { icon: '🔄', color: 'bg-sky-600', ring: 'border-sky-200' },
-    create_alert: { icon: '🔔', color: 'bg-rose-600', ring: 'border-rose-200' },
-    payment_link: { icon: '💳', color: 'bg-rose-600', ring: 'border-rose-200' },
-    http_request: { icon: '🌐', color: 'bg-slate-700', ring: 'border-slate-300' },
-    condition: { icon: '🔀', color: 'bg-orange-500', ring: 'border-orange-200' },
-    switch: { icon: '🧭', color: 'bg-orange-500', ring: 'border-orange-200' },
-    set_variable: { icon: '📦', color: 'bg-orange-500', ring: 'border-orange-200' },
-    business_hours: { icon: '🕘', color: 'bg-orange-500', ring: 'border-orange-200' },
+    trigger: { icon: Zap, color: 'bg-accent-soft text-accent', ring: 'border-accent/40' },
+    send_text: { icon: MessageSquare, color: 'bg-primary-soft text-primary', ring: 'border-primary/30' },
+    send_template: { icon: FileText, color: 'bg-primary-soft text-primary', ring: 'border-primary/30' },
+    send_media: { icon: Image, color: 'bg-primary-soft text-primary', ring: 'border-primary/30' },
+    send_buttons: { icon: SquareMousePointer, color: 'bg-info-soft text-info', ring: 'border-info/30' },
+    send_list: { icon: ListChecks, color: 'bg-info-soft text-info', ring: 'border-info/30' },
+    ai_reply: { icon: Bot, color: 'bg-accent-soft text-accent', ring: 'border-accent/40' },
+    wait: { icon: Hourglass, color: 'bg-warning-soft text-warning', ring: 'border-warning/40' },
+    add_tag: { icon: Tag, color: 'bg-info-soft text-info', ring: 'border-info/30' },
+    remove_tag: { icon: Tag, color: 'bg-info-soft text-info', ring: 'border-info/30' },
+    assign_agent: { icon: UserCheck, color: 'bg-info-soft text-info', ring: 'border-info/30' },
+    set_status: { icon: RefreshCw, color: 'bg-info-soft text-info', ring: 'border-info/30' },
+    create_alert: { icon: BellRing, color: 'bg-danger-soft text-danger', ring: 'border-danger/30' },
+    payment_link: { icon: CreditCard, color: 'bg-danger-soft text-danger', ring: 'border-danger/30' },
+    http_request: { icon: Globe, color: 'bg-subtle text-fg-muted', ring: 'border-line-strong' },
+    condition: { icon: GitBranch, color: 'bg-warning-soft text-warning', ring: 'border-warning/40' },
+    switch: { icon: Split, color: 'bg-warning-soft text-warning', ring: 'border-warning/40' },
+    set_variable: { icon: Variable, color: 'bg-warning-soft text-warning', ring: 'border-warning/40' },
+    business_hours: { icon: Clock, color: 'bg-warning-soft text-warning', ring: 'border-warning/40' },
 };
 
 export const OUTPUT_LABELS = {
