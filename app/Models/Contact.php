@@ -30,4 +30,14 @@ class Contact extends Model
     {
         return $this->belongsToMany(Tag::class, 'contact_tag')->using(ContactTag::class);
     }
+
+    public function notes()
+    {
+        return $this->hasMany(ContactNote::class)->latest();
+    }
+
+    public function orders()
+    {
+        return $this->hasMany(Order::class);
+    }
 }

@@ -52,6 +52,12 @@ class HandleInertiaRequests extends Middleware
                 'sound' => (bool) ($user->alert_sound ?? true),
                 'vapid' => fn () => Cache::rememberForever('alerts:vapid-public', fn () => AlertSetting::current()->vapid_public_key),
             ] : null,
+            'inbox' => $user && $user->can('chat') ? [
+                // Conversaciones abiertas con mensajes sin leer (contador del menú).
+                'unread' => fn () => \App\Models\Conversation::where('estado', '!=', 'cerrada')
+                    ->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))
+                    ->count(),
+            ] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error'   => fn () => $request->session()->get('error'),

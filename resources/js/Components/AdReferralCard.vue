@@ -1,28 +1,18 @@
 <script setup>
-defineProps({
-    referral: Object,
-});
+import { ExternalLink, Megaphone } from 'lucide-vue-next';
+defineProps({ referral: Object });
 </script>
 
 <template>
-    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-3 mb-2 text-sm">
-        <div class="flex items-center gap-2 mb-1">
-            <span class="text-blue-600 font-semibold text-xs">📢 Anuncio</span>
-            <span class="text-gray-500 text-xs">{{ referral.headline || 'Hizo clic en un anuncio' }}</span>
-        </div>
-        
-        <p v-if="referral.body" class="text-gray-700 text-xs leading-relaxed">
-            {{ referral.body }}
+    <div class="rounded-xl border border-info/25 bg-info-soft p-3 text-sm">
+        <p class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-info">
+            <Megaphone class="h-3.5 w-3.5" /> Llegó desde un anuncio
         </p>
-        
-        <div v-if="referral.media_type === 'image' && referral.image_url" class="mt-2">
-            <img :src="referral.image_url" alt="Anuncio" class="rounded max-h-32 object-cover" />
-        </div>
-        
-        <div v-if="referral.source_url" class="mt-2">
-            <a :href="referral.source_url" target="_blank" class="text-blue-600 text-xs underline">
-                Ver anuncio original ↗
-            </a>
-        </div>
+        <p class="text-xs font-medium text-fg">{{ referral.headline || 'Hizo clic en un anuncio' }}</p>
+        <p v-if="referral.body" class="mt-0.5 text-xs leading-relaxed text-fg-muted">{{ referral.body }}</p>
+        <img v-if="referral.media_type === 'image' && referral.image_url" :src="referral.image_url" alt="Anuncio" class="mt-2 max-h-32 rounded-lg object-cover" loading="lazy" />
+        <a v-if="referral.source_url" :href="referral.source_url" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex items-center gap-1 text-xs font-medium text-info hover:underline">
+            Ver anuncio <ExternalLink class="h-3 w-3" />
+        </a>
     </div>
 </template>

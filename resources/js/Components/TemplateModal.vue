@@ -1,5 +1,12 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { ChevronLeft, FileText, Search } from 'lucide-vue-next';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiField from '@/Components/ui/UiField.vue';
+import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiEmpty from '@/Components/ui/UiEmpty.vue';
 
 const props = defineProps({
     conversationId: Number,
@@ -9,6 +16,12 @@ const emit = defineEmits(['close']);
 const templates = ref([]);
 const selected = ref(null);
 const params = ref([]);
+const query = ref('');
+const sending = ref(false);
+const loaded = ref(false);
+const filtered = computed(() => templates.value.filter((t) => (t.name || '').toLowerCase().includes(query.value.toLowerCase())));
+const bodyText = computed(() => selected.value?.components?.find((c) => c.type === 'BODY')?.text || '');
+const previewText = computed(() => params.value.reduce((txt, v, i) => txt.replace(`{{${i + 1}}}`, v || `{{${i + 1}}}`), bodyText.value));
 
 async function load() {
     try {
@@ -28,6 +41,7 @@ async function load() {
 
         const data = await res.json();
         templates.value = data;
+        loaded.value = true;
     } catch (e) {
         console.error('Error al consultar /api/templates:', e);
         alert(`No se pudieron cargar las plantillas: ${e.message}`);
@@ -47,6 +61,7 @@ async function send() {
         language: selected.value.language,
         parameters: params.value,
     };
+    sending.value = true;
     try {
         const res = await fetch(route('templates.send', props.conversationId), {
             method: 'POST',
@@ -64,6 +79,8 @@ async function send() {
         }
     } catch (e) {
         alert('Error de conexión');
+    } finally {
+        sending.value = false;
     }
 }
 
@@ -71,39 +88,36 @@ onMounted(load);
 </script>
 
 <template>
-    <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-6 w-full max-w-md relative max-h-[90vh] flex flex-col">
-            <button @click="$emit('close')" class="absolute top-3 right-4 text-gray-500 hover:text-gray-700 text-xl">&times;</button>
-            <h3 class="text-lg font-semibold mb-4">📩 Enviar Template</h3>
+    <UiModal :title="selected ? selected.name : 'Enviar plantilla'" :description="selected ? null : 'Plantillas aprobadas por Meta. Sirven para escribir fuera de la ventana de 24 h.'" size="md" @close="emit('close')">
+        <template v-if="!selected">
+            <UiInput v-model="query" :icon="Search" placeholder="Buscar plantilla" class="mb-3" />
+            <ul class="space-y-1.5">
+                <li v-for="tpl in filtered" :key="tpl.id">
+                    <button type="button" class="flex w-full items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left hover:border-primary hover:bg-primary-soft/40" @click="select(tpl)">
+                        <FileText class="h-4 w-4 shrink-0 text-fg-subtle" />
+                        <span class="min-w-0 flex-1 truncate text-sm font-medium text-fg">{{ tpl.name || 'Plantilla sin nombre' }}</span>
+                        <UiBadge size="xs">{{ tpl.category || 'UTILITY' }}</UiBadge>
+                        <span class="text-2xs uppercase text-fg-subtle">{{ tpl.language }}</span>
+                    </button>
+                </li>
+            </ul>
+            <UiEmpty v-if="loaded && !filtered.length" compact title="Sin plantillas" description="Crea y aprueba plantillas en el administrador de WhatsApp de Meta." />
+        </template>
 
-            <!-- Paso 1: elegir template -->
-            <div v-if="!selected" class="flex-1 overflow-y-auto space-y-2">
-                <div v-for="tpl in templates" :key="tpl.id" @click="select(tpl)"
-                     class="p-3 border rounded cursor-pointer hover:bg-gray-50 transition-colors">
-                    <!-- ✅ Nombre real mapeado -->
-                    <p class="font-medium text-sm text-gray-800">{{ tpl.name || tpl.nombre || 'Plantilla sin nombre' }}</p>
-                    <p class="text-xs text-gray-500 uppercase">{{ tpl.category || 'UTILITY' }} • {{ tpl.language }}</p>
-                </div>
+        <template v-else>
+            <button type="button" class="mb-3 inline-flex items-center gap-1 text-xs font-medium text-fg-subtle hover:text-fg" @click="selected = null"><ChevronLeft class="h-3.5 w-3.5" /> Otras plantillas</button>
+            <div v-if="bodyText" class="mb-4 whitespace-pre-wrap rounded-xl bg-bubble-out p-3 text-sm text-fg">{{ previewText }}</div>
+            <p v-if="!params.length" class="text-sm text-fg-subtle">Esta plantilla no tiene variables.</p>
+            <div class="space-y-3">
+                <UiField v-for="(param, i) in params" :key="i" :label="`Variable {{${i + 1}}}`">
+                    <UiInput v-model="params[i]" />
+                </UiField>
             </div>
+        </template>
 
-            <!-- Paso 2: rellenar variables -->
-            <div v-else class="flex-1 overflow-y-auto">
-                <button @click="selected = null" class="text-blue-600 text-sm mb-3 hover:underline">&larr; Volver</button>
-                <p class="font-medium mb-2">{{ selected.name }}</p>
-                
-                <div v-if="params.length === 0" class="text-xs text-gray-500 my-2">
-                    Esta plantilla no requiere parámetros adicionales.
-                </div>
-
-                <div v-for="(param, i) in params" :key="i" class="mb-2">
-                    <input v-model="params[i]" :placeholder="`Parámetro ${i+1}`"
-                           class="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
-                </div>
-                
-                <button @click="send" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded mt-3 text-sm w-full transition-colors">
-                    Enviar Template
-                </button>
-            </div>
-        </div>
-    </div>
+        <template v-if="selected" #footer>
+            <UiButton @click="emit('close')">Cancelar</UiButton>
+            <UiButton variant="primary" :loading="sending" @click="send">Enviar plantilla</UiButton>
+        </template>
+    </UiModal>
 </template>

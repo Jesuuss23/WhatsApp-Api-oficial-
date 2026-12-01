@@ -2,6 +2,14 @@
 import { ref, watch, computed } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import axios from 'axios';
+import { Banknote, Link2, Search, Trash2 } from 'lucide-vue-next';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiField from '@/Components/ui/UiField.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiSelect from '@/Components/ui/UiSelect.vue';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import { money } from '@/lib/format';
 
 const props = defineProps({
     isOpen: Boolean,
@@ -126,6 +134,8 @@ const onDistrictChange = () => {
     }
 };
 
+const districts = computed(() => [...new Set((props.deliveryZones || []).flatMap((z) => z.districts || []))].sort());
+
 const computedTotal = computed(() => {
     const sub = subtotalCalculado.value || 0;
     const del = parseFloat(form.delivery_cost) || 0;
@@ -158,148 +168,91 @@ const updatePaymentOrder = () => {
 </script>
 
 <template>
-    <div v-if="isOpen" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto">
-            <div class="flex justify-between items-center border-b pb-3">
-                <h3 class="text-lg font-bold text-gray-800 flex items-center gap-2">
-                    {{ readOnly ? '📋 Detalle de Orden' : '🛍️ Ficha de Pedido / Venta' }}
-                </h3>
-                <button @click="$emit('close')" class="text-gray-400 hover:text-gray-600 font-bold text-xl">&times;</button>
+    <UiModal :show="isOpen" size="lg" :title="readOnly ? `Pedido #${existingOrder?.id ?? ''}` : 'Nuevo pedido'" :description="readOnly ? null : 'El total se vuelve a calcular en el servidor al guardar.'" @close="emit('close')">
+        <form id="order-form" class="space-y-4" @submit.prevent="readOnly ? updatePaymentOrder() : submitOrder()">
+            <div class="grid gap-3 sm:grid-cols-2">
+                <UiField label="Cliente" required :error="form.errors.client_name">
+                    <UiInput v-model="form.client_name" required :disabled="readOnly" />
+                </UiField>
+                <UiField label="Teléfono" required :error="form.errors.phone">
+                    <UiInput v-model="form.phone" required :disabled="readOnly" />
+                </UiField>
             </div>
 
-            <form @submit.prevent="readOnly ? updatePaymentOrder() : submitOrder()" class="space-y-3 text-xs">
-                <!-- Cliente & Teléfono -->
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="font-semibold text-gray-700">Nombre del Cliente *</label>
-                        <input v-model="form.client_name" type="text" class="w-full border rounded-lg p-2 mt-1 focus:ring-2 focus:ring-green-500" required :disabled="readOnly" />
-                    </div>
-                    <div>
-                        <label class="font-semibold text-gray-700">Teléfono Contacto *</label>
-                        <input v-model="form.phone" type="text" class="w-full border rounded-lg p-2 mt-1 focus:ring-2 focus:ring-green-500" required :disabled="readOnly" />
-                    </div>
+            <UiField v-if="!readOnly" label="Productos" required :error="form.errors.order_details">
+                <div class="relative">
+                    <UiInput v-model="searchQuery" :icon="Search" placeholder="Buscar producto del catálogo" @focus="showDropdown = searchResults.length > 0" />
+                    <ul v-if="showDropdown" class="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-pop">
+                        <li v-for="product in searchResults" :key="product.id">
+                            <button type="button" class="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-subtle" @click="addProduct(product)">
+                                <span class="text-fg">{{ product.nombre }} <span class="text-fg-subtle">· {{ product.unidad }}</span></span>
+                                <span class="tabular-nums text-fg-muted">{{ money(product.precio) }}</span>
+                            </button>
+                        </li>
+                    </ul>
                 </div>
+                <ul v-if="selectedProducts.length" class="mt-2 divide-y divide-line rounded-lg border border-line">
+                    <li v-for="(p, index) in selectedProducts" :key="p.id || index" class="flex items-center gap-3 px-3 py-2 text-sm">
+                        <span class="min-w-0 flex-1 truncate text-fg">{{ p.nombre }}</span>
+                        <input v-model.number="p.cantidad" type="number" min="0.5" step="0.5" class="ui-input w-20 py-1 text-center" :aria-label="'Cantidad de ' + p.nombre" />
+                        <span class="w-28 text-right text-xs tabular-nums text-fg-muted">{{ p.unidad === 'kilo' ? 'kg' : 'u' }} × {{ money(p.precio) }}</span>
+                        <span class="w-20 text-right font-medium tabular-nums text-fg">{{ money(p.precio * p.cantidad) }}</span>
+                        <button type="button" class="text-fg-subtle hover:text-danger" :aria-label="'Quitar ' + p.nombre" @click="removeProduct(index)"><Trash2 class="h-4 w-4" /></button>
+                    </li>
+                </ul>
+                <p v-else class="mt-1 text-xs text-fg-subtle">Agrega al menos un producto.</p>
+            </UiField>
+            <UiField v-else label="Productos">
+                <p class="whitespace-pre-line rounded-lg bg-subtle p-3 text-sm text-fg">{{ form.order_details }}</p>
+            </UiField>
 
-                <!-- Selector de productos con búsqueda -->
-                <div v-if="!readOnly">
-                    <label class="font-semibold text-gray-700">Productos *</label>
-                    <div class="relative">
-                        <input v-model="searchQuery" type="text" placeholder="Buscar producto..." class="w-full border rounded-lg p-2 mt-1" @focus="showDropdown = searchResults.length > 0" />
-                        <div v-if="showDropdown" class="absolute z-10 bg-white border rounded-lg mt-1 w-full max-h-40 overflow-y-auto shadow">
-                            <div v-for="product in searchResults" :key="product.id" @click="addProduct(product)" class="p-2 hover:bg-gray-100 cursor-pointer text-xs">
-                                {{ product.nombre }} ({{ product.unidad }}) - S/ {{ product.precio }}
-                            </div>
-                        </div>
-                    </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <UiField label="Distrito" required :error="form.errors.district">
+                    <UiInput v-model="form.district" list="order-districts" required :disabled="readOnly" @change="onDistrictChange" />
+                    <datalist id="order-districts"><option v-for="d in districts" :key="d" :value="d" /></datalist>
+                </UiField>
+                <UiField label="Método de pago" :error="form.errors.payment_method_id">
+                    <UiSelect v-model="form.payment_method_id" :disabled="readOnly && !canEditPayment" placeholder="Seleccionar">
+                        <option v-for="method in paymentMethods" :key="method.id" :value="method.id">{{ method.title }} ({{ method.type }})</option>
+                    </UiSelect>
+                </UiField>
+            </div>
+            <UiField v-if="form.payment_method_id && !isEfectivo && (!readOnly || canEditPayment)" label="Comprobante de pago (foto)" :error="form.errors.payment_proof">
+                <input type="file" accept="image/*" class="block w-full text-sm text-fg-muted file:mr-3 file:rounded-lg file:border-0 file:bg-subtle file:px-3 file:py-2 file:text-sm file:font-medium file:text-fg hover:file:bg-line" @input="form.payment_proof = $event.target.files[0]" />
+            </UiField>
+            <p v-if="isEfectivo" class="flex items-center gap-2 text-xs font-medium text-success"><Banknote class="h-4 w-4" /> El cliente paga en efectivo al recibir.</p>
 
-                    <div v-if="selectedProducts.length > 0" class="mt-2 space-y-1">
-                        <div v-for="(p, index) in selectedProducts" :key="p.id || index" class="flex items-center gap-2 bg-gray-50 p-2 rounded-lg">
-                            <span class="flex-1 text-xs">{{ p.nombre }}</span>
-                            <input v-model.number="p.cantidad" type="number" min="1" step="0.5" class="w-16 border rounded p-1 text-xs text-center" />
-                            <span class="text-xs text-gray-500">{{ p.unidad === 'kilo' ? 'kg' : 'u' }} x S/ {{ p.precio }} = S/ {{ (p.precio * p.cantidad).toFixed(2) }}</span>
-                            <button type="button" @click="removeProduct(index)" class="text-red-500 text-xs">✕</button>
-                        </div>
-                    </div>
-                    <p v-if="selectedProducts.length === 0" class="text-xs text-gray-400 mt-1">No has seleccionado ningún producto.</p>
-                </div>
-                <div v-else>
-                    <label class="font-semibold text-gray-700">Productos</label>
-                    <p class="text-xs text-gray-700 whitespace-pre-line">{{ form.order_details }}</p>
-                </div>
+            <UiField label="Dirección exacta" required :error="form.errors.address">
+                <UiInput v-model="form.address" required :disabled="readOnly" />
+            </UiField>
+            <UiField label="Referencia">
+                <UiInput v-model="form.reference" :disabled="readOnly" />
+            </UiField>
+            <UiField label="Notas del pedido">
+                <UiTextarea v-model="form.context" rows="2" placeholder="Resumen, horario de entrega, observaciones…" :disabled="readOnly" />
+            </UiField>
 
-                <!-- Dirección, Distrito y Referencia -->
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="font-semibold text-gray-700">Distrito *</label>
-                        <input v-model="form.district" @change="onDistrictChange" type="text" class="w-full border rounded-lg p-2 mt-1 focus:ring-2 focus:ring-green-500" required :disabled="readOnly" />
-                    </div>
-                    <div>
-                        <label class="font-semibold text-gray-700">Método de Pago</label>
-                        <select v-model="form.payment_method_id" class="w-full border rounded-lg p-2 mt-1 focus:ring-2 focus:ring-green-500" :disabled="readOnly && !canEditPayment">
-                            <option :value="null">Seleccionar Pago</option>
-                            <option v-for="method in paymentMethods" :key="method.id" :value="method.id">
-                                {{ method.title }} ({{ method.type.toUpperCase() }})
-                            </option>
-                        </select>
-                        <div v-if="form.payment_method_id && !isEfectivo">
-                            <label class="font-semibold text-gray-700">Comprobante de Pago (foto)</label>
-                            <input type="file" accept="image/*" @input="form.payment_proof = $event.target.files[0]"
-                                class="w-full border rounded p-2 mt-1 text-xs" />
-                        </div>
-                        <div v-if="isEfectivo" class="text-xs text-green-600 font-semibold mt-1">
-                            💵 El cliente pagará en efectivo al recibir el pedido.
-                        </div>
-                    </div>
+            <div class="space-y-2 rounded-xl border border-line bg-subtle/50 p-4 text-sm">
+                <div class="flex items-center justify-between">
+                    <span class="text-fg-muted">Subtotal</span>
+                    <input v-model.number="subtotalCalculado" type="number" step="0.1" min="0" class="ui-input w-32 py-1 text-right font-medium tabular-nums" :disabled="readOnly" aria-label="Subtotal" />
                 </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-fg-muted">Envío</span>
+                    <input v-model.number="form.delivery_cost" type="number" step="0.1" min="0" class="ui-input w-32 py-1 text-right tabular-nums" required :disabled="readOnly" aria-label="Costo de envío" />
+                </div>
+                <div class="flex items-center justify-between border-t border-line pt-2">
+                    <span class="font-medium text-fg">Total a cobrar</span>
+                    <span class="text-lg font-semibold tabular-nums text-primary">{{ money(computedTotal) }}</span>
+                </div>
+            </div>
+        </form>
 
-                <!-- Contexto -->
-                <div>
-                    <label class="font-semibold text-gray-700 flex items-center justify-between">
-                        <span>Contexto / Resumen</span>
-                        <button v-if="!readOnly" type="button" class="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded hover:bg-purple-200">
-                            🤖 Generar con IA
-                        </button>
-                    </label>
-                    <textarea v-model="form.context" rows="2" class="w-full border rounded-lg p-2 mt-1 text-xs" placeholder="Resumen del pedido, notas, etc." :disabled="readOnly"></textarea>
-                </div>
-
-                <div>
-                    <label class="font-semibold text-gray-700">Dirección Exacta *</label>
-                    <input v-model="form.address" type="text" class="w-full border rounded-lg p-2 mt-1 focus:ring-2 focus:ring-green-500" required :disabled="readOnly" />
-                </div>
-
-                <div>
-                    <label class="font-semibold text-gray-700">Referencia de Entrega</label>
-                    <input v-model="form.reference" type="text" class="w-full border rounded-lg p-2 mt-1 focus:ring-2 focus:ring-green-500" :disabled="readOnly" />
-                </div>
-
-                <!-- Montos -->
-                <div class="bg-gray-50 p-3 rounded-lg border space-y-2">
-                    <div class="flex justify-between items-center">
-                        <span class="text-gray-600">Subtotal Productos (S/):</span>
-                        <input 
-                            v-model.number="subtotalCalculado" 
-                            type="number" 
-                            step="0.10" 
-                            class="w-28 text-right border rounded p-1 font-bold text-gray-800 bg-white" 
-                            :disabled="readOnly" 
-                        />
-                    </div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-gray-600">Costo de Envío (S/):</span>
-                        <input v-model.number="form.delivery_cost" type="number" step="0.10" class="w-28 text-right border rounded p-1 bg-white" required :disabled="readOnly" />
-                    </div>
-                    <div class="flex justify-between items-center font-bold text-sm text-gray-800 border-t pt-2">
-                        <span>Total a Cobrar:</span>
-                        <span class="text-green-600 font-extrabold text-base">S/ {{ computedTotal }}</span>
-                    </div>
-                </div>
-
-                <!-- Botones -->
-                <div v-if="!readOnly">
-                    <button 
-                        type="submit" 
-                        :disabled="form.processing || selectedProducts.length === 0"
-                        class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm"
-                    >
-                        <span v-if="form.processing">Procesando...</span>
-                        <span v-else>🚀 Confirmar Venta y Enviar a Revisión</span>
-                    </button>
-                </div>
-                <div v-else>
-                    <button 
-                        type="submit" 
-                        :disabled="form.processing"
-                        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm"
-                    >
-                        💳 Actualizar Información de Pago
-                    </button>
-                    <button v-if="canCreateLink" type="button" @click="copyPaymentLink"
-                            class="mt-2 w-full border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold py-2.5 rounded-xl text-sm">
-                        🔗 {{ linkState || 'Copiar link de pago en línea' }}
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
+        <template #footer>
+            <UiButton v-if="readOnly && canCreateLink" :icon="Link2" class="mr-auto" @click="copyPaymentLink">{{ linkState || 'Copiar link de pago' }}</UiButton>
+            <UiButton @click="emit('close')">Cancelar</UiButton>
+            <UiButton v-if="!readOnly" type="submit" form="order-form" variant="primary" :loading="form.processing" :disabled="!selectedProducts.length">Registrar pedido</UiButton>
+            <UiButton v-else-if="canEditPayment" type="submit" form="order-form" variant="primary" :loading="form.processing">Guardar pago</UiButton>
+        </template>
+    </UiModal>
 </template>

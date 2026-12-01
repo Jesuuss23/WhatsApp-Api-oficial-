@@ -158,7 +158,7 @@ class OutgoingMessagesTest extends TestCase
     public function test_chat_view_reports_24h_window(): void
     {
         $this->actingAs($this->asesor)->get("/chat/{$this->conversation->id}")
-            ->assertInertia(fn ($page) => $page->where('conversation.window_open', false));
+            ->assertInertia(fn ($page) => $page->component('Chat/Inbox')->where('active.window_open', false));
 
         Message::create([
             'conversation_id' => $this->conversation->id,
@@ -171,6 +171,6 @@ class OutgoingMessagesTest extends TestCase
 
         Queue::fake();
         $this->actingAs($this->asesor)->get("/chat/{$this->conversation->id}")
-            ->assertInertia(fn ($page) => $page->where('conversation.window_open', true));
+            ->assertInertia(fn ($page) => $page->component('Chat/Inbox')->where('active.window_open', true));
     }
 }

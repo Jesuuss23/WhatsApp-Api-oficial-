@@ -155,24 +155,7 @@ class FileManagerController extends Controller
                 \App\Events\MessageSent::dispatch($newMessage->toArray());
 
                 $targetConversation->touch();
-                \App\Events\ConversationUpdated::dispatch([
-                    'id'                        => $targetConversation->id,
-                    'contact_name'              => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-                    'whatsapp_id'               => $contact->whatsapp_id,
-                    'estado'                    => $targetConversation->estado,
-                    'asignado_a'                => $targetConversation->user ? $targetConversation->user->nombre : null,
-                    'ultimo_agente'             => auth()->user()->nombre,
-                    'ultimo_mensaje_agente_hace'=> 'ahora',
-                    'last_message'              => 'Tú: ' . ($newMessage->texto_cuerpo ?? 'Archivo'),
-                    'last_time'                 => now()->diffForHumans(),
-                    'unread_count'              => $contact->contador_sin_leer,
-                    'ultimo_lector_id'          => auth()->id(),
-                    'tags'                      => $contact->tags->map(fn($t) => [
-                        'id'        => $t->id,
-                        'nombre'    => $t->nombre,
-                        'color_hex' => $t->color_hex,
-                    ]),
-                ]);
+                \App\Support\ConversationPresenter::broadcast($targetConversation, $newMessage);
             } catch (\Exception $e) {
                 \Log::error('Error enviando archivo a chat', ['contact_id' => $contact->id, 'error' => $e->getMessage()]);
             }

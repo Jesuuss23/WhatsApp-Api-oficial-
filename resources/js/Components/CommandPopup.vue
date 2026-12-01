@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { FileText, Image, Link2, Zap } from 'lucide-vue-next';
 
 const props = defineProps({
     searchText: String,
@@ -111,38 +111,30 @@ watch(() => props.searchText, () => {
 }, { immediate: true });
 
 onMounted(loadCommands);
+
+// El cuadro de texto conserva el foco y le pasa las flechas y Enter.
+defineExpose({ onKeyDown, hasResults: () => filtered.value.length > 0 });
 </script>
 
 <template>
-    <div v-if="filtered.length"
-         class="absolute bottom-full left-0 right-0 mb-2 bg-white border rounded-lg shadow-lg max-h-80 overflow-y-auto z-50"
-         @keydown="onKeyDown">
-        
-        <!-- Encabezado -->
-        <div class="px-3 py-2 bg-gray-100 border-b text-xs text-gray-500 font-medium">
-            ⚡ Respuestas Rápidas – Escribe / + comando
+    <div v-if="filtered.length" class="absolute inset-x-0 bottom-full z-50 mb-2 max-h-80 overflow-y-auto rounded-xl border border-line bg-surface shadow-pop">
+        <div class="sticky top-0 flex items-center gap-1.5 border-b border-line bg-subtle px-3 py-2 text-xs font-medium text-fg-subtle">
+            <Zap class="h-3.5 w-3.5 text-primary" /> Respuestas rápidas
+            <span class="ml-auto"><kbd class="ui-kbd">↑</kbd> <kbd class="ui-kbd">↓</kbd> <kbd class="ui-kbd">Enter</kbd></span>
         </div>
-
-        <!-- Lista agrupada por categoría -->
-        <div v-for="(grupo, categoria) in groupedCommands" :key="categoria" class="border-b last:border-b-0">
-            <!-- Nombre de categoría -->
-            <div class="px-3 py-2 bg-gray-50 font-semibold text-sm text-gray-600 flex items-center gap-1">
-                <span v-if="grupo.icono">{{ grupo.icono }}</span>
-                <span>{{ categoria }}</span>
-            </div>
-            <!-- Comandos -->
-            <div v-for="cmd in grupo.comandos" :key="cmd.id"
-                 @click="selectCommand(cmd)"
-                 :class="[
-                     'p-3 cursor-pointer flex items-center gap-3 hover:bg-gray-100 transition',
-                     selectedIndex === getGlobalIndex(cmd) ? 'bg-blue-50' : ''
-                 ]">
-                <span class="font-mono text-blue-700 text-sm w-24 truncate">{{ cmd.atajo }}</span>
-                <span class="text-sm text-gray-700 flex-1">{{ cmd.titulo }}</span>
-                <span class="text-xs">
-                    {{ cmd.tipo === 'imagen' ? '🖼️' : cmd.tipo === 'documento' ? '📄' : cmd.tipo === 'link' ? '🔗' : '' }}
-                </span>
-            </div>
+        <div v-for="(grupo, categoria) in groupedCommands" :key="categoria">
+            <p class="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wide text-fg-subtle">{{ categoria }}</p>
+            <button
+                v-for="cmd in grupo.comandos"
+                :key="cmd.id"
+                type="button"
+                :class="['flex w-full items-center gap-3 px-3 py-2 text-left text-sm', selectedIndex === getGlobalIndex(cmd) ? 'bg-primary-soft' : 'hover:bg-subtle']"
+                @mousedown.prevent="selectCommand(cmd)"
+            >
+                <span class="w-24 truncate font-mono text-xs text-primary">{{ cmd.atajo }}</span>
+                <span class="flex-1 truncate text-fg">{{ cmd.titulo }}</span>
+                <component :is="cmd.tipo === 'imagen' ? Image : cmd.tipo === 'documento' ? FileText : cmd.tipo === 'link' ? Link2 : null" v-if="['imagen','documento','link'].includes(cmd.tipo)" class="h-4 w-4 text-fg-subtle" />
+            </button>
         </div>
     </div>
 </template>

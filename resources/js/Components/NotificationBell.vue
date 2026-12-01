@@ -4,6 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import echo from '@/echo';
 import { usePush } from '@/composables/usePush';
+import { Bell, BellRing } from 'lucide-vue-next';
 
 const page = usePage();
 const alerts = computed(() => page.props.alerts || {});
@@ -21,10 +22,10 @@ const pushError = ref(null);
 watch(() => page.props.alerts?.unread, (v) => { if (typeof v === 'number') unread.value = v; });
 
 const severityStyle = {
-    critica: 'border-l-red-600 bg-red-50',
-    alta: 'border-l-orange-500 bg-orange-50/60',
-    media: 'border-l-blue-500',
-    baja: 'border-l-slate-300',
+    critica: 'border-l-danger bg-danger-soft/60',
+    alta: 'border-l-warning bg-warning-soft/40',
+    media: 'border-l-info',
+    baja: 'border-l-line-strong',
 };
 
 let audioCtx = null;
@@ -125,46 +126,56 @@ async function enablePush() {
 
 <template>
     <div class="relative">
-        <button type="button" @click="toggle" class="relative inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-700 bg-slate-800 text-slate-200 hover:text-white focus:outline-none" aria-label="Alertas">
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0a3 3 0 11-6 0" /></svg>
-            <span v-if="unread > 0" class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">{{ unread > 99 ? '99+' : unread }}</span>
+        <button type="button" class="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted hover:bg-subtle hover:text-fg" :aria-label="`Alertas (${unread} sin leer)`" @click="toggle">
+            <Bell class="h-5 w-5" />
+            <span v-if="unread > 0" class="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-danger-fg ring-2 ring-surface">{{ unread > 99 ? '99+' : unread }}</span>
         </button>
 
         <div v-if="open" class="fixed inset-0 z-40" @click="open = false"></div>
-        <div v-if="open" class="absolute right-0 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] bg-white text-gray-800 rounded-2xl shadow-xl border border-gray-100 z-50 overflow-hidden text-xs">
-            <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-                <p class="font-bold text-sm">Alertas</p>
-                <button v-if="unread" @click="readAll" class="text-blue-600 font-bold">Marcar todo leído</button>
+        <div v-if="open" class="absolute right-0 z-50 mt-2 w-[22rem] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-line bg-surface text-sm shadow-pop">
+            <div class="flex items-center justify-between border-b border-line px-4 py-3">
+                <p class="font-semibold text-fg">Alertas</p>
+                <button v-if="unread" type="button" class="text-xs font-medium text-primary hover:underline" @click="readAll">Marcar todo leído</button>
             </div>
 
-            <div v-if="push.supported && !push.subscribed.value" class="px-4 py-2.5 bg-blue-50 text-blue-900 border-b border-blue-100">
-                <button @click="enablePush" class="font-bold underline">Activar notificaciones en este equipo</button>
-                <p class="text-blue-800/80">Te avisa aunque la pestaña esté cerrada.</p>
-                <p v-if="pushError" class="text-red-600 mt-1">{{ pushError }}</p>
+            <div v-if="push.supported && !push.subscribed.value" class="border-b border-line bg-info-soft px-4 py-2.5 text-xs">
+                <button type="button" class="font-semibold text-info underline" @click="enablePush">Activar notificaciones en este equipo</button>
+                <p class="text-fg-muted">Te avisa aunque la pestaña esté cerrada.</p>
+                <p v-if="pushError" class="mt-1 text-danger">{{ pushError }}</p>
             </div>
 
-            <div class="max-h-96 overflow-y-auto divide-y divide-gray-100">
-                <p v-if="loaded && !items.length" class="p-6 text-center text-gray-500">Sin alertas por ahora.</p>
-                <p v-if="!loaded" class="p-6 text-center text-gray-400">Cargando…</p>
-                <button v-for="item in items" :key="item.id" @click="visit(item)"
-                        :class="['w-full text-left px-4 py-2.5 border-l-4 hover:bg-gray-50', severityStyle[item.severity] || 'border-l-slate-300', item.read ? 'opacity-60' : '']">
+            <div class="max-h-96 divide-y divide-line overflow-y-auto">
+                <p v-if="loaded && !items.length" class="p-6 text-center text-fg-subtle">Sin alertas por ahora.</p>
+                <p v-if="!loaded" class="p-6 text-center text-fg-subtle">Cargando…</p>
+                <button
+                    v-for="item in items"
+                    :key="item.id"
+                    type="button"
+                    :class="['w-full border-l-4 px-4 py-2.5 text-left hover:bg-subtle', severityStyle[item.severity] || 'border-l-line-strong', item.read ? 'opacity-60' : '']"
+                    @click="visit(item)"
+                >
                     <div class="flex justify-between gap-2">
-                        <p class="font-bold text-gray-900 truncate">{{ item.title }}</p>
-                        <span class="text-gray-400 shrink-0">{{ item.ago }}</span>
+                        <p class="truncate font-medium text-fg">{{ item.title }}</p>
+                        <span class="shrink-0 text-xs text-fg-subtle">{{ item.ago }}</span>
                     </div>
-                    <p class="text-gray-600 line-clamp-2">{{ item.body }}</p>
+                    <p class="line-clamp-2 text-xs text-fg-muted">{{ item.body }}</p>
                 </button>
             </div>
 
-            <Link :href="route('notifications.index')" @click="open = false" class="block text-center py-2.5 font-bold text-blue-600 border-t border-gray-100 hover:bg-gray-50">Ver todas y preferencias</Link>
+            <Link :href="route('notifications.index')" class="block border-t border-line py-2.5 text-center text-xs font-medium text-primary hover:bg-subtle" @click="open = false">Ver todas y preferencias</Link>
         </div>
 
         <Teleport to="body">
-            <div class="fixed bottom-4 right-4 z-[60] space-y-2 w-80 max-w-[calc(100vw-2rem)]">
-                <button v-for="t in toasts" :key="t.key" @click="visit(t)"
-                        :class="['w-full text-left bg-white rounded-xl shadow-lg border border-gray-100 border-l-4 px-4 py-3 text-xs', severityStyle[t.severity] || 'border-l-slate-300']">
-                    <p class="font-bold text-gray-900">🔔 {{ t.title }}</p>
-                    <p class="text-gray-600 line-clamp-2 mt-0.5">{{ t.body }}</p>
+            <div class="fixed bottom-20 right-4 z-[85] w-80 max-w-[calc(100vw-2rem)] space-y-2 lg:bottom-4">
+                <button
+                    v-for="t in toasts"
+                    :key="t.key"
+                    type="button"
+                    :class="['w-full rounded-xl border border-l-4 border-line bg-surface px-4 py-3 text-left text-sm shadow-pop', severityStyle[t.severity] || 'border-l-line-strong']"
+                    @click="visit(t)"
+                >
+                    <p class="flex items-center gap-1.5 font-semibold text-fg"><BellRing class="h-4 w-4 text-primary" />{{ t.title }}</p>
+                    <p class="mt-0.5 line-clamp-2 text-xs text-fg-muted">{{ t.body }}</p>
                 </button>
             </div>
         </Teleport>

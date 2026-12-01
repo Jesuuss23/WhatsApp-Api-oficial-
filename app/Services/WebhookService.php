@@ -216,26 +216,8 @@ class WebhookService
         $contact->increment('contador_sin_leer');
         $conversation->update(['ultimo_lector_id' => null]);
 
-        $lastAgentMessage = $conversation->lastAgentMessage;
 
-        \App\Events\ConversationUpdated::dispatch([
-            'id'                         => $conversation->id,
-            'contact_name'               => $contact->nombre_whatsapp ?? $contact->whatsapp_id,
-            'whatsapp_id'                => $contact->whatsapp_id,
-            'estado'                     => $conversation->estado,
-            'asignado_a'                 => $conversation->user ? $conversation->user->nombre : null,
-            'ultimo_agente'              => $lastAgentMessage ? $lastAgentMessage->user->nombre : null,
-            'ultimo_mensaje_agente_hace' => $lastAgentMessage ? $lastAgentMessage->created_at->diffForHumans() : null,
-            'last_message'               => 'Cliente: ' . ($savedMessage->texto_cuerpo ?? 'Archivo'),
-            'last_time'                  => $savedMessage->created_at->diffForHumans(),
-            'unread_count'               => $contact->contador_sin_leer,
-            'ultimo_lector_id'           => null,
-            'tags'                       => $contact->tags->map(fn($t) => [
-                'id'        => $t->id,
-                'nombre'    => $t->nombre,
-                'color_hex' => $t->color_hex,
-            ]),
-        ]);
+        \App\Support\ConversationPresenter::broadcast($conversation, $savedMessage);
 
         // Flujos visuales: reanudan esperas o arrancan por palabra clave, anuncio, etc.
         // Si un flujo se hace cargo del mensaje, la IA no lo responde.

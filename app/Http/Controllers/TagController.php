@@ -74,7 +74,11 @@ public function show($id)
             'color_hex' => 'required|string|max:7|starts_with:#',
         ]);
 
-        Tag::create($validated);
+        $tag = Tag::create($validated);
+
+        if ($request->expectsJson()) {
+            return response()->json(['tag' => $tag->only(['id', 'nombre', 'color_hex'])], 201);
+        }
 
         return redirect()->route('tags.index');
     }
@@ -128,6 +132,16 @@ public function show($id)
         // 3. Disparamos el evento para cada etiqueta recién agregada
         foreach ($attachedTagIds as $tagId) {
             event(new ContactTagAttached($contact->id, $tagId));
+        }
+
+        // La bandeja de todos se actualiza con las etiquetas nuevas.
+        $contact->conversations()->where('estado', '!=', 'cerrada')->get()
+            ->each(fn ($c) => \App\Support\ConversationPresenter::broadcast($c));
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'tags' => $contact->tags()->orderBy('nombre')->get(['tags.id', 'nombre', 'color_hex']),
+            ]);
         }
 
         return back()->with('success', 'Etiquetas actualizadas');
