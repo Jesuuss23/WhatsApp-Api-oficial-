@@ -1,0 +1,28 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://schemas.crm.local/contact.upsert.json",
+    "title": "Crear o actualizar un contacto",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["phone"],
+    "properties": {
+        "phone": {
+            "description": "Número con código de país, solo dígitos (se acepta un + al inicio). Ejemplo: 51987654321",
+            "type": "string",
+            "pattern": "^\\+?[0-9]{8,15}$"
+        },
+        "name": {
+            "description": "Nombre que verá el equipo (reemplaza al de WhatsApp en el panel).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+        },
+        "tags": {
+            "description": "Etiquetas existentes (por nombre) que se agregan al contacto.",
+            "type": "array",
+            "maxItems": 20,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1, "maxLength": 60 }
+        }
+    }
+}

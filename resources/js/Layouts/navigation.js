@@ -1,4 +1,5 @@
 import {
+    Webhook,
     ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
     LineChart, Megaphone, MessageCircle, QrCode, MessageCircleHeart, MessageSquareHeart, Server, HardDrive, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
     CalendarClock, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
@@ -60,6 +61,7 @@ export const sections = [
             { label: 'Pasarela Culqi', route: 'settings.culqi.edit', match: 'settings.culqi.*', icon: CreditCard, can: 'payments.manage' },
             { label: 'Reglas de alertas', route: 'settings.alerts.edit', match: 'settings.alerts.*', icon: Settings2, can: 'alerts.manage' },
             { label: 'Usuarios', route: 'admin.users.index', match: 'admin.users.*', icon: Users, can: 'users.manage' },
+            { label: 'API e integraciones', route: 'settings.api.index', match: 'settings.api.*', icon: Webhook, can: 'api.manage' },
             { label: 'Almacenamiento', route: 'settings.storage.index', match: 'settings.storage.*', icon: HardDrive, can: 'storage.manage' },
             { label: 'Sistema', route: 'system.index', match: 'system.*', icon: Server, can: 'system.manage' },
         ],

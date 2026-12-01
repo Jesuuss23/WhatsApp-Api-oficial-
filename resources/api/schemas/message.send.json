@@ -1,0 +1,36 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://schemas.crm.local/message.send.json",
+    "title": "Enviar un mensaje de WhatsApp",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["to", "type"],
+    "properties": {
+        "to": {
+            "description": "Número del cliente con código de país. Ejemplo: 51987654321",
+            "type": "string",
+            "pattern": "^\\+?[0-9]{8,15}$"
+        },
+        "type": { "enum": ["text", "template"] },
+        "text": {
+            "description": "Solo si el cliente escribió en las últimas 24 h (regla de WhatsApp).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+        },
+        "template": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+                "name": { "type": "string", "minLength": 1, "maxLength": 512 },
+                "language": { "type": "string", "minLength": 2, "maxLength": 10, "default": "es" },
+                "params": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 1024 } }
+            }
+        }
+    },
+    "allOf": [
+        { "if": { "properties": { "type": { "const": "text" } } }, "then": { "required": ["text"] } },
+        { "if": { "properties": { "type": { "const": "template" } } }, "then": { "required": ["template"] } }
+    ]
+}

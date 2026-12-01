@@ -345,6 +345,22 @@ Route::middleware('auth')->group(function () {
         Route::post('/health', [AlertSettingsController::class, 'runHealth'])->middleware('throttle:6,1')->name('health');
     });
 
+    Route::middleware('can:api.manage')->prefix('settings/api')->name('settings.api.')->controller(\App\Http\Controllers\Settings\ApiController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/clients', 'storeClient')->middleware('throttle:10,1')->name('clients.store');
+        Route::post('/clients/{client}/token', 'rotateToken')->middleware('throttle:10,1')->name('clients.token');
+        Route::put('/clients/{client}/toggle', 'toggleClient')->name('clients.toggle');
+        Route::delete('/clients/{client}', 'destroyClient')->name('clients.destroy');
+        Route::post('/webhooks', 'storeWebhook')->middleware('throttle:10,1')->name('webhooks.store');
+        Route::put('/webhooks/{endpoint}', 'updateWebhook')->name('webhooks.update');
+        Route::post('/webhooks/{endpoint}/secret', 'rotateSecret')->middleware('throttle:10,1')->name('webhooks.secret');
+        Route::post('/webhooks/{endpoint}/test', 'testWebhook')->middleware('throttle:10,1')->name('webhooks.test');
+        Route::delete('/webhooks/{endpoint}', 'destroyWebhook')->name('webhooks.destroy');
+        Route::post('/deliveries/{delivery}/retry', 'retryDelivery')->middleware('throttle:20,1')->name('deliveries.retry');
+        Route::get('/docs', [\App\Http\Controllers\Integrations\IntegrationDocsController::class, 'show'])->defaults('doc', 'api')->name('docs');
+        Route::get('/docs/download', [\App\Http\Controllers\Integrations\IntegrationDocsController::class, 'download'])->defaults('doc', 'api')->name('docs.download');
+    });
+
     Route::middleware('can:catalog.manage')->group(function () {
         Route::get('/settings/integrations/{doc}', [\App\Http\Controllers\Integrations\IntegrationDocsController::class, 'show'])
             ->whereIn('doc', ['pedidos', 'catalogo'])->name('integrations.docs');

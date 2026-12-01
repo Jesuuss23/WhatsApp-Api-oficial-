@@ -21,6 +21,7 @@ class IntegrationDocsController extends Controller
     public const DOCS = [
         'pedidos' => ['file' => 'contrato-pedidos.md', 'title' => 'Formato de datos: pedidos', 'back' => 'order-sync.edit'],
         'catalogo' => ['file' => 'contrato-catalogo.md', 'title' => 'Formato de datos: catálogo', 'back' => 'catalog.index'],
+        'api' => ['file' => 'api.md', 'title' => 'API pública y webhooks', 'back' => 'settings.api.index'],
     ];
 
     public function show(string $doc)
@@ -32,7 +33,11 @@ class IntegrationDocsController extends Controller
             'title' => $meta['title'],
             'backRoute' => $meta['back'],
             'html' => Str::markdown(self::markdown($doc), ['html_input' => 'escape', 'allow_unsafe_links' => false]),
-            'endpoints' => $doc === 'pedidos' ? self::orderEndpoints() : self::catalogEndpoints(),
+            'endpoints' => match ($doc) {
+                'pedidos' => self::orderEndpoints(),
+                'api' => self::apiEndpoints(),
+                default => self::catalogEndpoints(),
+            },
         ]);
     }
 
@@ -53,6 +58,36 @@ class IntegrationDocsController extends Controller
         $panel = rtrim((string) config('app.url'), '/');
 
         return str_replace(['https://<panel>', 'https://panel.ejemplo.pe'], [$panel, $panel], $text);
+    }
+
+    /** Ejemplos de la API pública y de un webhook, armados por el mismo código que responde. */
+    private static function apiEndpoints(): array
+    {
+        $base = rtrim((string) config('app.url'), '/').'/api/v1';
+
+        return [
+            [
+                'direction' => 'in',
+                'title' => 'Enviar un mensaje de WhatsApp',
+                'method' => 'POST',
+                'url' => "{$base}/messages",
+                'headers' => "Authorization: Bearer <token>\nContent-Type: application/json\nAccept: application/json\nIdempotency-Key: <id único tuyo, opcional>",
+                'body' => ['to' => '51987654321', 'type' => 'template', 'template' => ['name' => 'pedido_listo', 'language' => 'es', 'params' => ['Rosa', '#1024']]],
+                'note' => 'Permiso messages:send. Responde 202 con el mensaje en cola. type=text solo si el cliente escribió en las últimas 24 h. Esquema: GET /api/v1/schemas/message.send',
+            ],
+            [
+                'direction' => 'out',
+                'title' => 'Te avisamos cuando escribe un cliente',
+                'method' => 'POST',
+                'url' => 'La URL que configures en API e integraciones → Webhooks',
+                'headers' => "Content-Type: application/json\nX-Crm-Event: message.received\nX-Crm-Delivery: <uuid del envío>\nX-Crm-Attempt: 1\nX-Crm-Timestamp: <segundos unix>\nX-Crm-Signature: sha256=<HMAC-SHA256(secreto, timestamp + \".\" + cuerpo)>",
+                'body' => ['event' => 'message.received', 'delivery_id' => '9b2f6c1e-1c7a-4c1e-8d5b-2f0e7f3a9c11', 'occurred_at' => now()->toIso8601String(), 'data' => [
+                    'message' => ['id' => 5521, 'conversation_id' => 310, 'contact_id' => 88, 'direction' => 'in', 'origin' => null, 'type' => 'text', 'text' => 'Hola, ¿tienen delivery a SJL?', 'status' => 'delivered', 'whatsapp_id' => 'wamid.HBg...', 'created_at' => now()->toIso8601String()],
+                    'contact' => ['id' => 88, 'phone' => '51987654321', 'channel' => 'whatsapp', 'name' => 'Rosa', 'whatsapp_name' => 'Rosa', 'tags' => null, 'marketing_opt_out' => false, 'created_at' => now()->subMonth()->toIso8601String()],
+                ]],
+                'note' => 'Responde 2xx en menos de 10 segundos. Si no, se reintenta a los 1, 2, 5, 15, 30, 60 y 180 minutos.',
+            ],
+        ];
     }
 
     /** Lo que sale y lo que entra para pedidos, con un ejemplo armado por OrderSync. */

@@ -16,6 +16,7 @@
         "league/flysystem-aws-s3-v3": "^3.0",
         "maatwebsite/excel": "^3.1",
         "minishlink/web-push": "^11.0",
+        "opis/json-schema": "^2.6",
         "pragmarx/google2fa": "^8.0",
         "predis/predis": "^3.0",
         "pusher/pusher-php-server": "^7.2",
