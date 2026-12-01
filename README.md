@@ -82,6 +82,7 @@ Aparte de la API oficial se pueden vincular números personales escaneando un QR
 - Envíos con aspecto humano: cada número tiene su propia cola y envía de a un mensaje. Entre envío y envío espera un tiempo al azar entre su espera mínima y máxima, y antes de cada mensaje muestra «escribiendo…» un tiempo proporcional al texto. Al llegar al límite diario, lo que queda en cola falla con el motivo. Necesita el worker de colas (`php artisan queue:work`); sin worker (`QUEUE_CONNECTION=sync`) las pausas se hacen en el mismo proceso.
 - Los archivos se envían en base64 leyendo el archivo que ya existe (no se copia), así que el servidor Evolution no necesita descargarlos del panel.
 - «Sincronizar chats» trae los grupos del número y sus chats recientes (estos últimos solo si el servidor Evolution guarda mensajes). Los estados de entrega (enviado, entregado, leído) llegan por el mismo webhook.
+- Reenvío híbrido: en el chat oficial, «Reenviar» tiene dos pestañas. «API oficial» reenvía a contactos como siempre; «WhatsApp personal» elige uno de tus números conectados y reenvía el texto o archivo a hasta 5 chats, grupos o números escritos a mano. Sale por la cola con pausas y queda una nota interna en el contacto con el número usado y los destinos.
 
 ### Archivos: sin duplicados y por origen
 
@@ -370,5 +371,5 @@ campañas, 11) pedidos y stock con el otro sistema (ver `docs/contrato-pedidos.m
 13) reparto más eficiente: ruta sugerida, entregas sin señal y caja del día,
 14) más canales y equipo: reparto de chats por turno y carga (hecho); varios números de WhatsApp,
 Instagram y Messenger (hecho), 15) grupos de WhatsApp con la Groups API (hecho),
-16) WhatsApp personal por QR con Evolution API (en curso).
+16) WhatsApp personal por QR con Evolution API (hecho).
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.
