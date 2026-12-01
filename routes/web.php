@@ -88,6 +88,10 @@ Route::middleware('auth')->group(function () {
     // Perfil (todos los usuarios)
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile/devices/{device}', [\App\Http\Controllers\Auth\DeviceController::class, 'destroy'])->name('profile.devices.destroy');
+    Route::delete('/profile/devices', [\App\Http\Controllers\Auth\DeviceController::class, 'destroyOthers'])->name('profile.devices.destroy-others');
+    Route::delete('/profile/devices/{device}/trust', [\App\Http\Controllers\Auth\DeviceController::class, 'untrust'])->name('profile.devices.untrust');
+    Route::put('/profile/allowed-ips', [\App\Http\Controllers\Auth\DeviceController::class, 'updateAllowedIps'])->middleware('throttle:6,1')->name('profile.allowed-ips');
 
     // Chat interno del equipo (todos los usuarios)
     Route::get('/internal-chat', [InternalChatController::class, 'index'])->name('internal-chat.index');

@@ -112,9 +112,20 @@ AWS_USE_PATH_STYLE_ENDPOINT=true
 
 # Segundo factor obligatorio para estos roles
 TWO_FACTOR_ROLES=Superadministrador,Administrador,Supervisor
+# Días que un dispositivo «de confianza» entra sin código (0 = siempre se pide)
+TRUSTED_DEVICE_DAYS=30
 
 # Opcional: Sentry además del registro interno de errores
 SENTRY_LARAVEL_DSN=
+```
+
+Si limitas las redes del Superadministrador (Mi perfil → Redes permitidas) y el servidor está detrás de
+Cloudflare o un balanceador, configura `TRUSTED_PROXIES` para que se vea la IP real del usuario. Si el
+Superadministrador queda fuera (cambió la IP de la oficina), en el servidor:
+
+```bash
+php artisan security:superadmin-ips --clear            # quita la restricción
+php artisan security:superadmin-ips --add=190.1.2.3    # o agrega la IP nueva
 ```
 
 Si dejas `BACKUP_DISK=backups`, las copias quedan en `storage/app/private/backups` del mismo VPS:

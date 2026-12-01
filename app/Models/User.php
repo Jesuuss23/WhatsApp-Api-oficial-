@@ -149,6 +149,11 @@ class User extends Authenticatable
         return $this->hasMany(PushSubscription::class);
     }
 
+    public function trustedDevices()
+    {
+        return $this->hasMany(TrustedDevice::class);
+    }
+
     public function mutes(string $alertType): bool
     {
         return in_array($alertType, $this->muted_alert_types ?? [], true);

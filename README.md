@@ -137,6 +137,11 @@ Todos los usuarios tienen acceso a su perfil y al chat interno.
 - Segundo factor (TOTP) obligatorio para los roles de `TWO_FACTOR_ROLES` (por defecto Superadministrador,
   Administrador y Supervisor; el Superadministrador siempre, aunque no figure), con 8 códigos de
   recuperación. Se restablece desde Usuarios; el de un administrador solo lo restablece el Superadministrador.
+- Dispositivos: cada navegador queda registrado (Mi perfil → Mis dispositivos) y se puede cerrar a distancia.
+  Al entrar desde uno nuevo llega un correo. Marcado «de confianza», no pide el código durante
+  `TRUSTED_DEVICE_DAYS` días (30 por defecto); restablecer el segundo factor quita esa confianza.
+- Redes permitidas: el Superadministrador puede limitar su rol a la IP de la oficina o la VPN (IP o
+  rangos CIDR). Rescate en el servidor: `php artisan security:superadmin-ips --clear`.
 
 En producción usa `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y HTTPS.
 Recomendado en Nginx: no ejecutar PHP dentro de `public/storage`.

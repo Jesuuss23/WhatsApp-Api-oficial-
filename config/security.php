@@ -7,4 +7,8 @@ return [
 
     // Nombre que aparece en la app de autenticación (Google Authenticator, etc.).
     'two_factor_issuer' => env('TWO_FACTOR_ISSUER', env('APP_NAME', 'WhatsApp CRM')),
+
+    // Días que un dispositivo marcado «de confianza» entra sin pedir el código
+    // del celular. 0 = siempre se pide.
+    'trusted_device_days' => (int) env('TRUSTED_DEVICE_DAYS', 30),
 ];
