@@ -49,6 +49,9 @@ Route::middleware('throttle:webhooks')->group(function () {
     Route::get('/webhook/whatsapp', [WhatsAppController::class, 'verifyWebhook']);
     Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
         ->middleware('meta.signature');
+    // Messenger e Instagram: mismo secreto y mismo procesamiento en cola.
+    Route::get('/webhook/meta', [WhatsAppController::class, 'verifyWebhook']);
+    Route::post('/webhook/meta', [WhatsAppController::class, 'receiveMessage'])->middleware('meta.signature')->name('webhooks.meta');
     Route::post('/webhook/culqi/{token}', CulqiWebhookController::class)->name('webhooks.culqi');
     Route::post('/webhook/catalog/{source}', CatalogWebhookController::class)->name('webhooks.catalog');
     Route::post('/webhook/orders', \App\Http\Controllers\Orders\OrderStatusWebhookController::class)->name('webhooks.orders');
@@ -393,6 +396,14 @@ Route::middleware('auth')->group(function () {
         Route::put('/lines/{line}', [\App\Http\Controllers\WhatsAppLinesController::class, 'update'])->name('lines.update');
         Route::post('/lines/{line}/test', [\App\Http\Controllers\WhatsAppLinesController::class, 'test'])->middleware('throttle:10,1')->name('lines.test');
         Route::post('/lines/{line}/toggle', [\App\Http\Controllers\WhatsAppLinesController::class, 'toggle'])->name('lines.toggle');
+    });
+
+    Route::middleware('can:whatsapp.manage')->prefix('settings/meta')->name('settings.meta.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\MetaPagesController::class, 'edit'])->name('edit');
+        Route::post('/pages', [\App\Http\Controllers\MetaPagesController::class, 'store'])->name('store');
+        Route::put('/pages/{page}', [\App\Http\Controllers\MetaPagesController::class, 'update'])->name('update');
+        Route::post('/pages/{page}/test', [\App\Http\Controllers\MetaPagesController::class, 'test'])->middleware('throttle:10,1')->name('test');
+        Route::delete('/pages/{page}', [\App\Http\Controllers\MetaPagesController::class, 'destroy'])->name('destroy');
     });
 
     Route::middleware('can:users.manage')->prefix('admin')->name('admin.')->group(function () {

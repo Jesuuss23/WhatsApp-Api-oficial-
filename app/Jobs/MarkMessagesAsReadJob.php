@@ -39,9 +39,16 @@ class MarkMessagesAsReadJob implements ShouldQueue
             return;
         }
 
-        $line = $latest->whatsapp_account_id ? \App\Models\WhatsAppAccount::find($latest->whatsapp_account_id) : null;
+        $contact = $conversation->contact;
+        if ($contact && ! $contact->isWhatsApp()) {
+            if ($conversation->metaPage?->is_active) {
+                (new \App\Services\Meta\MessengerService($conversation->metaPage))->markSeen($contact->channelUserId());
+            }
+        } else {
+            $line = $latest->whatsapp_account_id ? \App\Models\WhatsAppAccount::find($latest->whatsapp_account_id) : null;
         $whatsapp = $line ? new WhatsAppService(\App\Services\WhatsApp\WhatsAppConfig::forAccount($line)) : WhatsAppService::forConversation($conversation);
         $whatsapp->markAsRead($latest->meta_message_id);
+        }
 
         Message::withoutTouching(fn () => (clone $unread)
             ->where('id', '<=', $latest->id)

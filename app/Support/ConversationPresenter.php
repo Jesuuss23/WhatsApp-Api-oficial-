@@ -26,6 +26,7 @@ class ConversationPresenter
             'contact_id' => $contact->id,
             'contact_name' => self::contactName($contact),
             'whatsapp_id' => $contact->whatsapp_id,
+            'channel' => $contact->channel ?? 'whatsapp',
             'estado' => $conversation->estado,
             'asignado_a' => $conversation->user?->nombre,
             'asignado_id' => $conversation->user_id,

@@ -37,7 +37,7 @@ class CampaignService
 
         return Contact::query()
             ->whereNull('marketing_opt_out_at')
-            ->whereNotNull('whatsapp_id')->where('whatsapp_id', 'not like', 'anon-%')
+            ->whereNotNull('whatsapp_id')->where('whatsapp_id', 'not like', 'anon-%')->where('channel', 'whatsapp')
             ->when($f['tags_any'], fn ($q, $ids) => $q->whereHas('tags', fn ($t) => $t->whereIn('tags.id', $ids)))
             ->when($f['tags_none'], fn ($q, $ids) => $q->whereDoesntHave('tags', fn ($t) => $t->whereIn('tags.id', $ids)))
             ->when($f['purchase'] === 'never', fn ($q) => $q->whereDoesntHave('orders', $valid))

@@ -49,6 +49,13 @@ class SendWhatsAppMessageJob implements ShouldQueue
         Message::withoutTouching(fn () => $message->increment('send_attempts'));
 
         try {
+            if (! $message->contact->isWhatsApp()) {
+                $metaId = $this->sendByMessenger($message, $converter);
+                $this->markSent($message, $metaId, null);
+
+                return;
+            }
+
             // Por la línea del chat: el cliente ve la respuesta en el mismo número al que escribió.
             $whatsapp = WhatsAppService::forConversation($message->conversation);
             $data = $message->outbound_payload ?? [];
@@ -74,9 +81,14 @@ class SendWhatsAppMessageJob implements ShouldQueue
             return;
         }
 
+        $this->markSent($message, $result['messages'][0]['id'] ?? null, $whatsapp->config()->account?->id);
+    }
+
+    protected function markSent(Message $message, ?string $metaId, ?int $lineId): void
+    {
         Message::withoutTouching(fn () => $message->update([
-            'meta_message_id' => $result['messages'][0]['id'] ?? null,
-            'whatsapp_account_id' => $whatsapp->config()->account?->id,
+            'meta_message_id' => $metaId,
+            'whatsapp_account_id' => $lineId,
             'estado' => MessageStatus::Sent->value,
             'sent_at' => now(),
             'error_code' => null,
@@ -84,6 +96,32 @@ class SendWhatsAppMessageJob implements ShouldQueue
         ]));
 
         MessageStatusUpdated::dispatch($message);
+    }
+
+    /** Messenger e Instagram: por la página del chat, sin plantillas. */
+    protected function sendByMessenger(Message $message, MediaConverter $converter): ?string
+    {
+        $page = $message->conversation?->metaPage;
+        if (! $page || ! $page->is_active) {
+            throw new WhatsAppApiException('La página de Facebook de este chat no está conectada. Revísala en Facebook e Instagram.', 'config');
+        }
+        $data = $message->outbound_payload ?? [];
+        if (($data['type'] ?? null) === 'template') {
+            throw new WhatsAppApiException('Messenger e Instagram no usan plantillas. Solo puedes responder dentro de las 24 horas desde el último mensaje del cliente.', 'template');
+        }
+
+        $url = null;
+        if (! in_array($data['type'] ?? 'text', ['text', 'interactive'], true)) {
+            $wa = $this->buildPayload($message, $converter);
+            $url = $wa[$wa['type']]['link'] ?? null;
+        }
+        $payload = \App\Services\Meta\MessengerService::payloadFrom($data, $url);
+        if (! $payload) {
+            throw new WhatsAppApiException('Este tipo de mensaje no se puede enviar por Messenger ni Instagram.', 'type');
+        }
+        $result = (new \App\Services\Meta\MessengerService($page))->send($message->contact->channelUserId(), $payload);
+
+        return $result['message_id'] ?? null;
     }
 
     public function failed(?Throwable $e): void
@@ -137,7 +175,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
     {
         $alerts = app(AlertService::class);
 
-        if (in_array($code, ['190', '10', '200'], true)) {
+        if (in_array($code, ['190', '10', '200'], true) && $message->contact?->isWhatsApp()) {
             $alerts->send('whatsapp_token_invalid', 'WhatsApp rechazó el token de acceso', $reason, [
                 'url' => route('settings.whatsapp.edit', [], false),
                 'throttle_key' => 'token',
