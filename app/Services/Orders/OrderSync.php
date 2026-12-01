@@ -261,6 +261,7 @@ class OrderSync
                     'X-Crm-Timestamp' => $timestamp,
                     'X-Crm-Signature' => $settings->sign($timestamp, $body),
                 ])
+                ->withOptions(OutboundUrl::pin((string) $settings->url))
                 ->withBody($body, 'application/json')
                 ->post($settings->url);
         } catch (\Illuminate\Http\Client\ConnectionException $e) {

@@ -304,7 +304,8 @@ class FlowTriggers
             return null;
         }
 
-        return $slot->utc();
+        // En la zona horaria con que se guardan las fechas: se compara con last_scheduled_at en SQL.
+        return $slot->timezone(config('app.timezone'));
     }
 
     // ------------------------------------------------------------------

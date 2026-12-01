@@ -1,10 +1,11 @@
 <script setup>
 import axios from 'axios';
 import { computed, reactive, ref } from 'vue';
-import { router, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import {
     AlertTriangle, BookOpen, CheckCircle2, Cloud, Copy, Eye, FlaskConical, Globe, History, KeyRound, Pencil, Plus,
     RefreshCw, Trash2, Webhook,
+    FileJson,
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import {
@@ -194,6 +195,7 @@ async function runInfoTest() {
         <PageHeader title="Catálogo externo y fuentes" description="Productos que llegan de tu otro sistema y páginas que la IA puede consultar cuando el cliente pregunta.">
             <UiButton v-if="tab === 'catalog'" variant="primary" :icon="Plus" @click="openSource()">Conectar catálogo</UiButton>
             <UiButton v-else variant="primary" :icon="Plus" @click="openInfo()">Nueva fuente</UiButton>
+            <UiButton :href="route('integrations.docs', 'catalogo')" :icon="FileJson">Formato de datos (JSON)</UiButton>
         </PageHeader>
 
         <UiTabs v-model="tab" :options="tabs" variant="underline" class="mb-4" />
@@ -258,7 +260,7 @@ async function runInfoTest() {
                         <span class="ml-auto text-xs font-normal text-fg-subtle group-open:hidden">Mostrar</span>
                     </summary>
                     <div class="space-y-3 px-4 pb-4 text-sm">
-                        <p class="text-fg-muted">El otro sistema puede avisar aquí cuando cambie un precio o el stock, firmando cada aviso con el secreto. El formato está en <code class="rounded bg-subtle px-1 text-xs">docs/contrato-catalogo.md</code>.</p>
+                        <p class="text-fg-muted">El otro sistema puede avisar aquí cuando cambie un precio o el stock, firmando cada aviso con el secreto. Ver el <Link :href="route('integrations.docs', 'catalogo')" class="ui-link">formato de datos</Link>.</p>
                         <UiField label="URL">
                             <div class="flex gap-2">
                                 <UiInput :model-value="source.webhook_url" readonly class="flex-1 font-mono" />

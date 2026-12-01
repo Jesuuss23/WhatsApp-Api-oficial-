@@ -398,7 +398,7 @@ class NodeExecutor
         $body = FlowContext::render($d['body'] ?? '', $ctx);
 
         try {
-            $request = Http::withHeaders($headers)->timeout(10)->withOptions(['allow_redirects' => false])->acceptJson();
+            $request = Http::withHeaders($headers)->timeout(10)->withOptions(['allow_redirects' => false] + \App\Support\OutboundUrl::pin($url))->acceptJson();
             $json = json_decode($body, true);
             $response = $method === 'get'
                 ? $request->get($url)

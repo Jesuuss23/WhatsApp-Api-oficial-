@@ -1,9 +1,10 @@
 <script setup>
 import { reactive, ref } from 'vue';
-import { router, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
     AlertTriangle, ArrowDownLeft, ArrowUpRight, CheckCircle2, Clock, Copy, Eye, KeyRound, PackageCheck, PackageX, RotateCw, Send, Timer,
+    FileJson,
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import {
@@ -104,6 +105,7 @@ const retryFailed = () => router.post(route('order-sync.retry-failed'), {}, { pr
             <UiBadge :tone="settings.is_active ? (settings.consecutive_failures ? 'danger' : 'success') : 'neutral'" dot>
                 {{ settings.is_active ? (settings.consecutive_failures ? 'Con errores' : 'Conectado') : 'Apagado' }}
             </UiBadge>
+            <UiButton :href="route('integrations.docs', 'pedidos')" :icon="FileJson" size="sm">Formato de datos (JSON)</UiButton>
         </PageHeader>
 
         <div class="mx-auto max-w-5xl space-y-4">
@@ -162,7 +164,7 @@ const retryFailed = () => router.post(route('order-sync.retry-failed'), {}, { pr
                 </form>
                 <template #footer>
                     <div class="flex w-full flex-wrap items-center justify-between gap-3">
-                        <p class="text-xs text-fg-subtle">El formato está en <code class="rounded bg-subtle px-1">docs/contrato-pedidos.md</code>.</p>
+                        <p class="text-xs text-fg-subtle">Qué enviamos y qué aceptamos: <Link :href="route('integrations.docs', 'pedidos')" class="ui-link">formato de datos</Link>.</p>
                         <div class="flex gap-2">
                             <UiButton :icon="Send" :loading="testing" :disabled="!settings.url" @click="test">Enviar prueba</UiButton>
                             <UiButton type="submit" form="sync-form" variant="primary" :loading="form.processing">Guardar</UiButton>
