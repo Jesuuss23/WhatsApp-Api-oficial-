@@ -61,7 +61,7 @@ y los canales de tiempo real son privados (`routes/channels.php`).
 | Rol | Acceso |
 |---|---|
 | Administrador | Todo, incluidos usuarios y exportación |
-| Supervisor | Chats, pedidos, alertas, reportes, IA, flujos, etiquetas, comandos, productos, rutas y caja del reparto |
+| Supervisor | Chats, pedidos, alertas, reportes, IA, flujos, etiquetas, comandos, productos, rutas y caja del reparto, turnos de chats |
 | Asesor | Chats, pedidos, alertas, archivos |
 | Repartidor | Su ruta y sus entregas (también sin señal) |
 | Almacén | Productos |
@@ -238,6 +238,23 @@ o automático según el equipo (se elige en el menú del usuario o en Perfil).
   `/` busca, `R` escribe y `?` muestra la ayuda.
 - **Repartidores**: `/delivery` está pensado para celular (ver «Reparto»).
 
+## Turnos de chats
+
+- **Reparto automático** (Turnos de chats, permiso `chat.routing`): cuando la IA deriva un chat o se
+  pasa a una persona y nadie lo tiene, se asigna al asesor que está de turno, no está en pausa y
+  tiene menos chats abiertos; a igual carga, al que hace más tiempo no recibe uno. Le llega el aviso
+  «Te asignaron un chat».
+- **Horario** por asesor (hora de Lima, hasta tres tramos por día; un tramo que termina antes de
+  empezar cruza la medianoche) y **tope** de chats abiertos, propio o general. Sin horario no se
+  reciben chats automáticos, así nadie recibe chats fuera de su turno.
+- **Pausa**: el asesor se pone en pausa o vuelve desde la bandeja de chats.
+- **Cola**: si no hay nadie disponible el chat espera y `php artisan chats:route` (cada minuto) lo
+  asigna cuando alguien entra de turno. Si espera más de los minutos configurados llega al supervisor
+  la alerta «Chats esperando sin asesor de turno». Al activar el reparto se ponen en cola los chats
+  sin asesor con movimiento en las últimas 24 horas.
+- El nodo «Asignar asesor» de los flujos en modo rotativo respeta turnos, pausas y topes cuando el
+  reparto está activo.
+
 ## Reparto
 
 - **Ruta sugerida**: al asignar un pedido se ubica la entrega (ubicación que el cliente mandó por
@@ -311,5 +328,7 @@ fuentes de información (ver `docs/contrato-catalogo.md`), 9) listo para producc
 errores, Redis, 2FA, conservación de datos; ver `docs/despliegue.md`), 10) avisos al cliente y
 campañas, 11) pedidos y stock con el otro sistema (ver `docs/contrato-pedidos.md`),
 12) IA medible: Claude con prompt caching, gasto en vivo con tope mensual, embudo y pruebas del prompt,
-13) reparto más eficiente: ruta sugerida, entregas sin señal y caja del día.
+13) reparto más eficiente: ruta sugerida, entregas sin señal y caja del día,
+14) más canales y equipo: reparto de chats por turno y carga (hecho); varios números de WhatsApp e
+Instagram y Messenger, pendientes.
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.

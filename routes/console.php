@@ -10,6 +10,7 @@ Schedule::command('tags:inactive-contacts')->hourly()->withoutOverlapping();
 Schedule::command('catalog:sync')->everyMinute()->withoutOverlapping();
 Schedule::command('messaging:tick')->everyMinute()->withoutOverlapping(10);
 Schedule::command('orders:tick')->everyMinute()->withoutOverlapping(10);
+Schedule::command('chats:route')->everyMinute()->withoutOverlapping(5);
 Schedule::command('whatsapp:sync-templates')->dailyAt('05:00')->timezone('America/Lima');
 Schedule::command('system:health')->everyFiveMinutes()->withoutOverlapping();
 

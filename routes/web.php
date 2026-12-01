@@ -104,6 +104,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:chat')->group(function () {
         Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
         Route::post('/chat/new-conversation', [ChatController::class, 'newConversation'])->name('chat.new-conversation');
+        Route::post('/chat/availability', [\App\Http\Controllers\ChatRoutingController::class, 'availability'])->name('chat.availability');
         Route::get('/chat/list', [ChatController::class, 'list'])->name('chat.list');
         Route::get('/api/inbox/search', [ChatController::class, 'search'])->middleware('throttle:60,1')->name('chat.search');
         Route::get('/chat/{id}', [ChatController::class, 'show'])->name('chat.show');
@@ -169,6 +170,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/delivery/orders/{order}/complete', [DeliveryController::class, 'completeOrder'])->middleware('throttle:60,1')->name('delivery.complete');
         Route::post('/delivery/orders/{order}/move', [DeliveryController::class, 'move'])->name('delivery.move');
         Route::post('/delivery/route/optimize', [DeliveryController::class, 'optimize'])->name('delivery.optimize');
+    });
+
+    Route::middleware('can:chat.routing')->group(function () {
+        Route::get('/settings/chat-routing', [\App\Http\Controllers\ChatRoutingController::class, 'index'])->name('chat-routing.index');
+        Route::put('/settings/chat-routing', [\App\Http\Controllers\ChatRoutingController::class, 'update'])->name('chat-routing.update');
+        Route::put('/settings/chat-routing/agents/{user}', [\App\Http\Controllers\ChatRoutingController::class, 'updateAgent'])->name('chat-routing.agent');
     });
 
     Route::middleware('can:delivery.settle')->group(function () {

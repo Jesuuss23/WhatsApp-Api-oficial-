@@ -7,6 +7,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import ChatPane from '@/Components/Inbox/ChatPane.vue';
 import ContactPanel from '@/Components/Inbox/ContactPanel.vue';
 import ConversationList from '@/Components/Inbox/ConversationList.vue';
+import AvailabilityToggle from '@/Components/Inbox/AvailabilityToggle.vue';
 import NewChatModal from '@/Components/NewChatModal.vue';
 import OrderCardModal from '@/Components/OrderCardModal.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -28,6 +29,7 @@ const props = defineProps({
     panel: { type: Object, default: null },
     paymentMethods: { type: Array, default: () => [] },
     deliveryZones: { type: Array, default: () => [] },
+    routing: { type: Object, default: null },
 });
 
 const listRef = ref(null);
@@ -147,6 +149,7 @@ const shortcuts = [
                 <button type="button" class="hidden items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs text-fg-subtle hover:bg-subtle hover:text-fg sm:inline-flex" @click="showHelp = true">
                     <Keyboard class="h-3.5 w-3.5" /> Atajos <kbd class="ui-kbd">?</kbd>
                 </button>
+                <AvailabilityToggle v-if="routing" :status="routing" class="ml-1" />
             </div>
         </template>
 

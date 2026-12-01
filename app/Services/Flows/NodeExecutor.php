@@ -290,7 +290,12 @@ class NodeExecutor
 
     private function assign(array $d, Conversation $conversation): NodeResult
     {
-        if (($d['mode'] ?? 'user') === 'round_robin') {
+        $router = app(\App\Services\Chat\ChatRouter::class);
+        if (($d['mode'] ?? 'user') === 'round_robin' && $router->isActive()) {
+            // Con el reparto automático activo se respeta el turno, la pausa y el tope de cada asesor.
+            $roles = (array) ($d['roles'] ?? ['Asesor']);
+            $user = $router->candidates()->first(fn ($c) => in_array($c['user']->rol?->nombre, $roles, true))['user'] ?? null;
+        } elseif (($d['mode'] ?? 'user') === 'round_robin') {
             $roleIds = Role::whereIn('nombre', (array) ($d['roles'] ?? ['Asesor']))->pluck('id');
             $user = User::where('activo', true)->whereIn('rol_id', $roleIds)
                 ->withCount(['conversations as open_count' => fn ($q) => $q->where('estado', '!=', 'cerrada')])
@@ -307,6 +312,8 @@ class NodeExecutor
             'user_id' => $user->id,
             'estado' => ($d['take_over'] ?? true) ? 'humano' : null,
         ]));
+        $conversation->forceFill(['assigned_at' => now(), 'assigned_by' => 'flujo', 'queued_at' => null, 'queue_alerted_at' => null])->saveQuietly();
+        $user->forceFill(['last_chat_assigned_at' => now()])->saveQuietly();
         $this->messenger->broadcastConversation($conversation);
 
         return NodeResult::next($user->name);

@@ -23,6 +23,10 @@ class User extends Authenticatable
         'esta_en_linea',
         'muted_alert_types',
         'alert_sound',
+        'chat_shift',
+        'max_open_chats',
+        'chat_paused_at',
+        'last_chat_assigned_at',
     ];
 
     protected $hidden = [
@@ -45,6 +49,10 @@ class User extends Authenticatable
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
+            'chat_shift' => 'array',
+            'max_open_chats' => 'integer',
+            'chat_paused_at' => 'datetime',
+            'last_chat_assigned_at' => 'datetime',
         ];
     }
 

@@ -57,7 +57,10 @@ class AlertService
         ];
 
         $channels = $rule->channels ?: ['panel'];
-        $recipients = $this->recipients($rule, $type);
+        // `users`: alerta personal (por ejemplo, «te asignaron un chat»), no por rol.
+        $recipients = isset($options['users'])
+            ? User::where('activo', true)->whereIn('id', (array) $options['users'])->get()->reject(fn (User $u) => $u->mutes($type))->values()
+            : $this->recipients($rule, $type);
 
         if ($recipients->isNotEmpty()) {
             if (in_array('panel', $channels, true)) {

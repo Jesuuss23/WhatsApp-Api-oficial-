@@ -22,6 +22,7 @@ return [
         'orders'               => ['Supervisor', 'Asesor'],
         'alerts'               => ['Supervisor', 'Asesor'],
         'files'                => ['Supervisor', 'Asesor'],
+        'chat.routing'         => ['Supervisor'],
 
         // Logística
         'delivery'             => ['Supervisor', 'Repartidor'],
