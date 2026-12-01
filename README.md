@@ -72,6 +72,15 @@ En el webhook de WhatsApp hay que suscribir además los campos `group_lifecycle_
 
 Cada grupo tiene su chat en la bandeja: los mensajes muestran quién del grupo escribió, la IA y los flujos no intervienen, y se puede responder con texto, archivos y plantillas aprobadas. Los grupos no admiten botones ni listas, ni editar o borrar mensajes; las campañas y los avisos de pedidos no salen a grupos. Desde la pantalla de grupos se copia o renueva el enlace, se envía a un cliente (dentro de su ventana de 24 horas), se aprueban solicitudes, se saca a participantes y se elimina el grupo.
 
+### WhatsApp personal por QR (Evolution API)
+
+Aparte de la API oficial se pueden vincular números personales escaneando un QR, como WhatsApp Web, con un servidor propio de [Evolution API](https://github.com/EvolutionAPI/evolution-api) **v2.3.7**. Son para uso interno (por ejemplo, reenviar un mensaje importante cuando la ventana de 24 horas está cerrada), no para bots ni atención masiva: antes de cada QR el panel muestra el aviso de conexión no oficial y riesgo de bloqueo.
+
+- El administrador guarda la URL del servidor y la API key global (`AUTHENTICATION_API_KEY`) en «Configuración → WhatsApp personal (QR)». La key queda cifrada.
+- Cada número crea una instancia en Evolution con su propio webhook (`/webhook/evolution/{token}`), separado del de Meta. Por ahí llegan el QR nuevo y los cambios de conexión; si el número se desconecta o lo bloquean, avisa a su dueño y al administrador.
+- Cada número lo ven y usan solo su dueño, los usuarios que él asigne y el administrador. Supervisores y asesores pueden vincular números propios (permiso `personal_whatsapp`).
+- Cada número guarda su espera mínima y máxima entre envíos y su límite diario, que usa la cola de envíos con aspecto humano.
+
 ## Roles y permisos
 
 Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Administrador**
@@ -350,5 +359,6 @@ campañas, 11) pedidos y stock con el otro sistema (ver `docs/contrato-pedidos.m
 12) IA medible: Claude con prompt caching, gasto en vivo con tope mensual, embudo y pruebas del prompt,
 13) reparto más eficiente: ruta sugerida, entregas sin señal y caja del día,
 14) más canales y equipo: reparto de chats por turno y carga (hecho); varios números de WhatsApp,
-Instagram y Messenger (hecho), 15) grupos de WhatsApp con la Groups API (hecho).
+Instagram y Messenger (hecho), 15) grupos de WhatsApp con la Groups API (hecho),
+16) WhatsApp personal por QR con Evolution API (en curso).
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.

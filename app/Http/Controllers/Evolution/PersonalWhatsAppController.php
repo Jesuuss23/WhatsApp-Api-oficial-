@@ -1,0 +1,228 @@
+<?php
+
+namespace App\Http\Controllers\Evolution;
+
+use App\Http\Controllers\Controller;
+use App\Models\EvolutionSetting;
+use App\Models\PersonalAccount;
+use App\Models\User;
+use App\Services\Evolution\EvolutionClient;
+use App\Services\Evolution\EvolutionEvents;
+use App\Services\Evolution\EvolutionException;
+use App\Support\Audit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Inertia\Inertia;
+
+/**
+ * «WhatsApp personal»: números vinculados por QR con Evolution API, para uso
+ * interno (no para atender clientes ni automatizar). Todo aparte de la API oficial.
+ */
+class PersonalWhatsAppController extends Controller
+{
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        $settings = EvolutionSetting::current();
+
+        return Inertia::render('PersonalWhatsApp/Index', [
+            'accounts' => PersonalAccount::visibleTo($user)->with(['owner:id,nombre', 'users:id,nombre'])->orderBy('id')->get()
+                ->map(fn (PersonalAccount $a) => [
+                    'id' => $a->id,
+                    'name' => $a->name,
+                    'status' => $a->status,
+                    'status_label' => PersonalAccount::STATUSES[$a->status] ?? $a->status,
+                    'phone' => $a->phone,
+                    'profile_name' => $a->profile_name,
+                    'owner' => $a->owner?->nombre,
+                    'user_ids' => $a->users->pluck('id')->values(),
+                    'users' => $a->users->pluck('nombre')->values(),
+                    'min_delay_seconds' => $a->min_delay_seconds,
+                    'max_delay_seconds' => $a->max_delay_seconds,
+                    'daily_limit' => $a->daily_limit,
+                    'last_connected_at' => $a->last_connected_at?->diffForHumans(),
+                    'last_disconnected_at' => $a->last_disconnected_at?->diffForHumans(),
+                    'disconnect_reason' => $a->disconnect_reason,
+                    'last_error' => $a->last_error,
+                    'can_manage' => $a->canManage($user),
+                ])->values(),
+            'server' => $user->can('personal_whatsapp.manage') ? [
+                'base_url' => $settings->base_url,
+                'has_api_key' => filled($settings->api_key),
+                'last_checked_at' => $settings->last_checked_at?->diffForHumans(),
+                'last_error' => $settings->last_error,
+            ] : null,
+            'serverReady' => $settings->isConfigured(),
+            'team' => User::where('activo', true)->where('id', '!=', $user->id)->orderBy('nombre')->get(['id', 'nombre']),
+            'justCreated' => session('personal_account_created'),
+        ]);
+    }
+
+    public function saveServer(Request $request)
+    {
+        $data = $request->validate([
+            'base_url' => ['required', 'url:http,https', 'max:255'],
+            'api_key' => ['nullable', 'string', 'max:255'],
+        ], ['base_url.url' => 'Escribe la dirección completa, por ejemplo https://evolution.tudominio.com']);
+
+        $settings = EvolutionSetting::current();
+        $settings->base_url = rtrim($data['base_url'], '/');
+        if (filled($data['api_key'] ?? null)) {
+            $settings->api_key = $data['api_key'];
+        }
+        if (! filled($settings->api_key)) {
+            return back()->withErrors(['api_key' => 'Pega la API key global de tu servidor Evolution.']);
+        }
+        $settings->save();
+        Audit::log('personal_whatsapp.server_saved', $settings, ['base_url' => $settings->base_url]);
+
+        try {
+            $count = (new EvolutionClient($settings))->ping();
+        } catch (EvolutionException $e) {
+            $settings->update(['last_error' => mb_substr($e->getMessage(), 0, 500)]);
+
+            return back()->with('error', 'Guardado, pero no conecta: '.$e->getMessage());
+        }
+        $settings->update(['last_checked_at' => now(), 'last_error' => null]);
+
+        return back()->with('success', "Servidor Evolution conectado ({$count} instancias).");
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'accepted_risk' => ['accepted']], [
+            'name.required' => 'Ponle un nombre al número (por ejemplo «Celular de ventas»).',
+            'accepted_risk' => 'Confirma que leíste el aviso.',
+        ]);
+        if (! EvolutionSetting::current()->isConfigured()) {
+            return back()->with('error', 'Primero hay que configurar el servidor Evolution.');
+        }
+
+        $account = PersonalAccount::create(['name' => trim($data['name']), 'user_id' => $request->user()->id]);
+
+        try {
+            $result = (new EvolutionClient)->createInstance($account, route('webhooks.evolution', $account->webhook_token));
+        } catch (EvolutionException $e) {
+            $account->delete();
+
+            return back()->with('error', 'No se pudo crear la conexión: '.$e->getMessage());
+        }
+
+        $account->update(['instance_token' => $result['token']]);
+        EvolutionEvents::storeQr($account, $result['qr']);
+        Audit::log('personal_whatsapp.created', $account, ['name' => $account->name, 'accepted_risk' => true]);
+
+        return back()->with('success', 'Escanea el QR desde el WhatsApp del teléfono.')->with('personal_account_created', $account->id);
+    }
+
+    /** Estado y QR vigente (la pantalla lo consulta cada pocos segundos mientras el QR está abierto). */
+    public function qr(Request $request, PersonalAccount $account)
+    {
+        abort_unless($account->canManage($request->user()), 403);
+
+        $qr = Cache::get(EvolutionEvents::qrKey($account));
+        if (! $qr && ! $account->isConnected() && $account->status !== 'blocked') {
+            try {
+                $result = (new EvolutionClient)->connect($account);
+                $qr = $result['qr'];
+                EvolutionEvents::storeQr($account, $qr);
+                if ($result['state'] === 'open') {
+                    $account->update(['status' => 'connected', 'last_connected_at' => $account->last_connected_at ?? now(), 'disconnect_reason' => null]);
+                } elseif ($qr && $account->status !== 'pending_qr') {
+                    $account->update(['status' => 'pending_qr']);
+                }
+            } catch (EvolutionException $e) {
+                return response()->json(['status' => $account->status, 'qr' => null, 'error' => $e->getMessage()]);
+            }
+        }
+
+        $account->refresh();
+
+        return response()->json([
+            'status' => $account->status,
+            'status_label' => PersonalAccount::STATUSES[$account->status] ?? $account->status,
+            'phone' => $account->phone,
+            'qr' => $account->isConnected() ? null : ($qr['base64'] ?? null),
+            'pairing_code' => $account->isConnected() ? null : ($qr['pairingCode'] ?? null),
+            'reason' => $account->disconnect_reason,
+        ]);
+    }
+
+    /** Pregunta a Evolution el estado real (por si se perdió un aviso). */
+    public function refresh(Request $request, PersonalAccount $account)
+    {
+        abort_unless($account->canUse($request->user()), 403);
+
+        try {
+            $state = (new EvolutionClient)->connectionState($account);
+        } catch (EvolutionException $e) {
+            $account->update(['last_error' => mb_substr($e->getMessage(), 0, 500)]);
+
+            return back()->with('error', $e->getMessage());
+        }
+
+        $status = match ($state) {
+            'open' => 'connected',
+            'connecting' => 'connecting',
+            default => $account->status === 'blocked' ? 'blocked' : 'disconnected',
+        };
+        $account->update(['status' => $status, 'last_error' => null] + ($status === 'connected' && ! $account->last_connected_at ? ['last_connected_at' => now()] : []));
+
+        return back()->with('success', "«{$account->name}»: ".PersonalAccount::STATUSES[$status].'.');
+    }
+
+    public function update(Request $request, PersonalAccount $account)
+    {
+        abort_unless($account->canManage($request->user()), 403);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'min_delay_seconds' => ['required', 'integer', 'min:2', 'max:60'],
+            'max_delay_seconds' => ['required', 'integer', 'gte:min_delay_seconds', 'max:120'],
+            'daily_limit' => ['required', 'integer', 'min:1', 'max:1000'],
+            'user_ids' => ['array'],
+            'user_ids.*' => ['integer', 'exists:users,id'],
+        ], ['max_delay_seconds.gte' => 'La espera máxima no puede ser menor que la mínima.']);
+
+        $account->update(collect($data)->except('user_ids')->all());
+        $account->users()->sync(collect($data['user_ids'] ?? [])->reject(fn ($id) => (int) $id === $account->user_id)->values()->all());
+        Audit::log('personal_whatsapp.updated', $account, collect($data)->except('user_ids')->all() + ['users' => $data['user_ids'] ?? []]);
+
+        return back()->with('success', "«{$account->name}» guardado.");
+    }
+
+    public function logout(Request $request, PersonalAccount $account)
+    {
+        abort_unless($account->canManage($request->user()), 403);
+
+        try {
+            (new EvolutionClient)->logout($account);
+        } catch (EvolutionException $e) {
+            if ($e->httpStatus !== 404 && $e->httpStatus !== 400) {
+                return back()->with('error', $e->getMessage());
+            }
+        }
+        EvolutionEvents::storeQr($account, null);
+        $account->update(['status' => 'disconnected', 'last_disconnected_at' => now(), 'disconnect_reason' => 'Desconectado desde el panel.']);
+        Audit::log('personal_whatsapp.logout', $account);
+
+        return back()->with('success', "«{$account->name}» desconectado. Puedes vincularlo otra vez con un QR nuevo.");
+    }
+
+    public function destroy(Request $request, PersonalAccount $account)
+    {
+        abort_unless($account->canManage($request->user()), 403);
+
+        try {
+            (new EvolutionClient)->deleteInstance($account);
+        } catch (EvolutionException $e) {
+            if ($e->httpStatus !== 404) {
+                return back()->with('error', $e->getMessage());
+            }
+        }
+        EvolutionEvents::storeQr($account, null);
+        Audit::log('personal_whatsapp.deleted', $account, ['name' => $account->name, 'phone' => $account->phone]);
+        $account->delete();
+
+        return back()->with('success', 'Número quitado y sesión cerrada en el servidor Evolution.');
+    }
+}

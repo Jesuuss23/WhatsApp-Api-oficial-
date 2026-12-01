@@ -70,6 +70,12 @@ return [
             'roles' => ['Supervisor'],
             'channels' => ['panel', 'push'],
         ],
+        'personal_whatsapp_down' => [
+            'label' => 'Se desconectó un WhatsApp personal (QR)',
+            'severity' => 'alta',
+            'roles' => [],
+            'channels' => ['panel', 'push'],
+        ],
         'ai_error' => [
             'label' => 'La IA no pudo responder',
             'severity' => 'alta',
