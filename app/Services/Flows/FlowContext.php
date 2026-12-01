@@ -44,7 +44,7 @@ class FlowContext
 
         return [
             'nombre' => $name,
-            'contacto' => ['nombre' => $name, 'telefono' => $contact?->whatsapp_id],
+            'contacto' => ['nombre' => $name, 'telefono' => $contact?->phone()],
             'mensaje' => $run->trigger_data['message_text'] ?? $lastIncoming?->texto_cuerpo ?? '',
             'respuesta' => $vars['_reply'] ?? '',
             'pedido' => $order ? [

@@ -11,6 +11,7 @@ class Contact extends Model
 
     protected $fillable = [
         'whatsapp_id',
+        'channel',
         'nombre_whatsapp',
         'nombre_personalizado',
         'contador_sin_leer',
@@ -43,5 +44,24 @@ class Contact extends Model
     public function orders()
     {
         return $this->hasMany(Order::class);
+    }
+
+    public const CHANNELS = ['whatsapp' => 'WhatsApp', 'messenger' => 'Messenger', 'instagram' => 'Instagram'];
+
+    public function isWhatsApp(): bool
+    {
+        return ($this->channel ?? 'whatsapp') === 'whatsapp';
+    }
+
+    /** Id del cliente en Messenger o Instagram (sin el prefijo «fb:» o «ig:»). */
+    public function channelUserId(): string
+    {
+        return $this->isWhatsApp() ? (string) $this->whatsapp_id : (string) preg_replace('/^(fb|ig):/', '', (string) $this->whatsapp_id);
+    }
+
+    /** Teléfono si es de WhatsApp; null en los demás canales. */
+    public function phone(): ?string
+    {
+        return $this->isWhatsApp() && ! str_starts_with((string) $this->whatsapp_id, 'anon-') ? $this->whatsapp_id : null;
     }
 }

@@ -5,7 +5,7 @@ import { ArrowDown, ChevronLeft, FileText, Loader2, PanelRight, ShoppingBag } fr
 import echo from '@/echo';
 import { useMessageSender } from '@/composables/useMessageSender';
 import { dayLabel } from '@/lib/format';
-import { useLines } from '@/lib/lines';
+import { contactHandle, useLines } from '@/lib/lines';
 import AdReferralCard from '@/Components/AdReferralCard.vue';
 import Composer from '@/Components/Inbox/Composer.vue';
 import ForwardModal from '@/Components/Inbox/ForwardModal.vue';
@@ -45,6 +45,7 @@ let floatTimer = null;
 
 const sender = useMessageSender(props.active.id, list);
 const { multi: multiLine, lineName } = useLines();
+const isWhatsApp = computed(() => (props.active.channel ?? 'whatsapp') === 'whatsapp');
 const windowOpen = computed(() => props.active.window_open ?? true);
 
 const rows = computed(() =>
@@ -198,8 +199,8 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
                 <span class="min-w-0">
                     <span class="block truncate text-sm font-semibold text-fg">{{ active.contact_name }}</span>
                     <span class="block truncate text-2xs text-fg-subtle">
-                        +{{ active.whatsapp_id }}
-                        <template v-if="multiLine"> · por {{ lineName(active.line_id) }}</template>
+                        {{ contactHandle(active) }}
+                        <template v-if="multiLine && isWhatsApp"> · por {{ lineName(active.line_id) }}</template>
                         <template v-if="active.asignado_a"> · {{ active.asignado_a }}</template>
                         <template v-if="!windowOpen"> · ventana de 24 h cerrada</template>
                     </span>
@@ -209,7 +210,7 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
                 <UiSwitch :model-value="aiOn" size="sm" @update:model-value="emit('toggle-ai')" />
                 <span class="text-xs font-medium text-fg-muted">IA</span>
             </div>
-            <UiButton variant="ghost" size="sm" :icon="FileText" class="hidden lg:inline-flex" @click="showTemplate = true">Plantilla</UiButton>
+            <UiButton v-if="isWhatsApp" variant="ghost" size="sm" :icon="FileText" class="hidden lg:inline-flex" @click="showTemplate = true">Plantilla</UiButton>
             <UiButton variant="ghost" size="sm" icon-only :icon="FileText" class="lg:hidden" aria-label="Enviar plantilla" @click="showTemplate = true" />
             <UiButton variant="soft" size="sm" :icon="ShoppingBag" class="hidden sm:inline-flex" @click="emit('new-order')">Pedido</UiButton>
             <UiButton
@@ -272,6 +273,7 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
             v-model:reply-to="replyTo"
             :conversation-id="active.id"
             :window-open="windowOpen"
+            :channel="active.channel ?? 'whatsapp'"
             @send-text="sendText"
             @send-file="sendFile"
             @template="showTemplate = true"

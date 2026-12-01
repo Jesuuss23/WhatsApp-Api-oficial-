@@ -62,6 +62,9 @@ class HandleInertiaRequests extends Middleware
                 // Líneas de WhatsApp activas: con más de una, la bandeja muestra por cuál va cada chat.
                 'lines' => fn () => rescue(fn () => \App\Models\WhatsAppAccount::lines()
                     ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'label' => $a->label(), 'is_default' => $a->is_default])->values(), [], false),
+                // Canales con algo conectado además de WhatsApp (para el filtro de la bandeja).
+                'channels' => fn () => rescue(fn () => \App\Models\MetaPage::where('is_active', true)->exists()
+                    ? ['whatsapp', 'messenger', 'instagram'] : ['whatsapp'], ['whatsapp'], false),
             ] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

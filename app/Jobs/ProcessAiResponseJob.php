@@ -99,7 +99,7 @@ class ProcessAiResponseJob implements ShouldQueue
             $ctx = new TurnContext(
                 conversation: $conversation,
                 contactName: $contact->nombre_personalizado ?? $contact->nombre_whatsapp,
-                contactPhone: $contact->whatsapp_id,
+                contactPhone: $contact->phone(),
                 latestImagePath: $data['image'],
                 latestCustomerText: $data['text'],
                 referral: $data['referral'],

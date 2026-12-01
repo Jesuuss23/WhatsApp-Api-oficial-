@@ -99,6 +99,9 @@ class FileManagerController extends Controller
         $contacts = \App\Models\Contact::whereIn('id', $request->contact_ids)->get();
 
         foreach ($contacts as $contact) {
+            if (! $contact->isWhatsApp()) {
+                continue; // los archivos se envían solo por WhatsApp
+            }
             $targetConversation = \App\Models\Conversation::where('contact_id', $contact->id)
                 ->where('estado', '!=', 'cerrada')
                 ->first();

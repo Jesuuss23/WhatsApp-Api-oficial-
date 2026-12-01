@@ -42,6 +42,9 @@ class WhatsAppController extends Controller
             ProcessWhatsAppWebhookJob::dispatch($event->id);
 
             // Última señal de vida de cada línea que aparece en el evento (o de la principal).
+            if (in_array($request->json('object'), ['page', 'instagram'], true)) {
+                return response('EVENT_RECEIVED', 200);
+            }
             $ids = collect($request->json('entry', []))->flatMap(fn ($e) => $e['changes'] ?? [])
                 ->pluck('value.metadata.phone_number_id')->filter()->unique()->values();
             $lines = $ids->isNotEmpty() ? \App\Models\WhatsAppAccount::whereIn('phone_number_id', $ids)->get() : collect();

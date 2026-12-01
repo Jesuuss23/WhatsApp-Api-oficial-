@@ -63,7 +63,7 @@ class CustomerNotifier
 
     public static function reachable(Contact $contact): bool
     {
-        return filled($contact->whatsapp_id) && ! str_starts_with((string) $contact->whatsapp_id, 'anon-');
+        return $contact->isWhatsApp() && filled($contact->whatsapp_id) && ! str_starts_with((string) $contact->whatsapp_id, 'anon-');
     }
 
     // ------------------------------------------------------------------

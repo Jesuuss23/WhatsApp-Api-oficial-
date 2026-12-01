@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { Bot, Phone, UserRound } from 'lucide-vue-next';
+import { Bot, Instagram, MessageCircle, Phone, UserRound } from 'lucide-vue-next';
 import { useLines } from '@/lib/lines';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import MessageStatus from '@/Components/Chat/MessageStatus.vue';
@@ -46,7 +46,13 @@ const unread = computed(() => (props.active ? 0 : props.conv.unread_count));
                     <component :is="conv.estado === 'bot' ? Bot : UserRound" class="h-3 w-3" />
                     {{ conv.estado === 'bot' ? 'IA' : conv.asignado_a || 'Sin asignar' }}
                 </span>
-                <span v-if="multi" class="inline-flex max-w-[7rem] shrink-0 items-center gap-1 truncate rounded bg-info-soft px-1.5 text-2xs font-medium text-info" title="Número de WhatsApp del chat">
+                <span v-if="conv.channel === 'instagram'" class="inline-flex shrink-0 items-center gap-1 rounded bg-accent-soft px-1.5 text-2xs font-medium text-accent" title="Chat de Instagram">
+                    <Instagram class="h-3 w-3" /> Instagram
+                </span>
+                <span v-else-if="conv.channel === 'messenger'" class="inline-flex shrink-0 items-center gap-1 rounded bg-info-soft px-1.5 text-2xs font-medium text-info" title="Chat de Messenger">
+                    <MessageCircle class="h-3 w-3" /> Messenger
+                </span>
+                <span v-else-if="multi" class="inline-flex max-w-[7rem] shrink-0 items-center gap-1 truncate rounded bg-info-soft px-1.5 text-2xs font-medium text-info" title="Número de WhatsApp del chat">
                     <Phone class="h-3 w-3 shrink-0" /><span class="truncate">{{ lineName(conv.line_id) }}</span>
                 </span>
                 <span

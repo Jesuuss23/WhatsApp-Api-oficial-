@@ -58,6 +58,12 @@ En **Conexión WhatsApp → Otros números** se agregan más números de WhatsAp
 
 Cada chat recuerda por qué número escribió el cliente y se le responde por ese mismo número (respuestas, plantillas, archivos, confirmación de lectura y descarga de fotos). En la bandeja se ve el número de cada chat y se puede filtrar por número. Al iniciar un chat nuevo se elige desde qué número escribir. Si se pausa un número, sus chats abiertos siguen por el principal.
 
+### Messenger e Instagram
+
+En **Facebook e Instagram** se conecta una página de Facebook con su token de página. Si la página tiene una cuenta de Instagram profesional vinculada, se detecta sola. El webhook es `/webhook/meta`, con el mismo App Secret y el mismo token de verificación de WhatsApp; la página se suscribe a `messages` y `messaging_postbacks`.
+
+Los mensajes entran a la misma bandeja, con la IA, los flujos, las etiquetas y el reparto de chats. Cada chat muestra su canal y se puede filtrar por canal. Las respuestas salen por la página del chat: los botones pasan a respuestas rápidas, y los archivos se envían como adjuntos. Messenger e Instagram no tienen plantillas y solo permiten responder dentro de las 24 horas desde el último mensaje del cliente, por eso las campañas y los avisos de pedidos siguen saliendo solo por WhatsApp.
+
 ## Roles y permisos
 
 Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Administrador**

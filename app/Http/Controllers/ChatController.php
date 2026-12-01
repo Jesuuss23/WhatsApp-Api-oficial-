@@ -163,6 +163,7 @@ class ChatController extends Controller
                 'asignado_a' => $request->query('asignado_a'),
                 'no_leidos' => $request->boolean('no_leidos'),
                 'linea' => $request->integer('linea') ?: null,
+                'canal' => in_array($request->query('canal'), ['whatsapp', 'messenger', 'instagram'], true) ? $request->query('canal') : null,
             ],
         ];
     }
@@ -196,6 +197,10 @@ class ChatController extends Controller
             'sin_asignar' => $query->whereNull('user_id'),
             default => null,
         };
+
+        if (in_array($canal = $request->query('canal'), ['whatsapp', 'messenger', 'instagram'], true)) {
+            $query->whereHas('contact', fn ($c) => $c->where('channel', $canal));
+        }
 
         if ($lineId = $request->integer('linea')) {
             // Los chats sin línea guardada van por la principal.
@@ -239,6 +244,7 @@ class ChatController extends Controller
             'asignado_id' => $conversation->user_id,
             'asignado_a' => $conversation->user?->nombre,
             'line_id' => $conversation->whatsapp_account_id,
+            'channel' => $conversation->contact->channel ?? 'whatsapp',
             'window_expires_at' => $windowExpiresAt?->toIso8601String(),
             'window_open' => $windowExpiresAt?->isFuture() ?? false,
             'tags' => $conversation->contact->tags->map(fn ($t) => ['id' => $t->id, 'nombre' => $t->nombre, 'color_hex' => $t->color_hex])->values(),
@@ -416,6 +422,9 @@ class ChatController extends Controller
         $contacts = Contact::whereIn('id', $request->target_contact_ids)->get();
 
         foreach ($contacts as $contact) {
+            if (! $contact->isWhatsApp()) {
+                continue; // reenviar solo por WhatsApp: en Messenger/Instagram la ventana suele estar cerrada
+            }
             $targetConversation = Conversation::where('contact_id', $contact->id)
                 ->where('estado', '!=', 'cerrada')
                 ->first();
