@@ -96,7 +96,6 @@ class FileManagerController extends Controller
         $message = $attachment->message;
         $fileUrl = asset('storage/' . $attachment->ruta_archivo);
 
-        $whatsappService = new \App\Services\WhatsAppService();
         $contacts = \App\Models\Contact::whereIn('id', $request->contact_ids)->get();
 
         foreach ($contacts as $contact) {
@@ -110,6 +109,7 @@ class FileManagerController extends Controller
                 ]);
             }
 
+            $whatsappService = \App\Services\WhatsAppService::forConversation($targetConversation);
             try {
                 switch ($message->tipo) {
                     case 'image':
@@ -136,6 +136,7 @@ class FileManagerController extends Controller
                     'contact_id'      => $contact->id,
                     'user_id'         => auth()->id(),
                     'meta_message_id' => $metaMessageId,
+                    'whatsapp_account_id' => $whatsappService->config()->account?->id,
                     'direccion'       => 'outgoing',
                     'tipo'            => $message->tipo,
                     'estado'          => 'sent',

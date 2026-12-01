@@ -40,7 +40,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
 
     public function handle(MediaConverter $converter): void
     {
-        $message = Message::with(['contact', 'attachments'])->find($this->messageId);
+        $message = Message::with(['contact', 'attachments', 'conversation'])->find($this->messageId);
 
         if (! $message || $message->meta_message_id || $message->estado !== MessageStatus::Pending->value) {
             return;
@@ -49,7 +49,8 @@ class SendWhatsAppMessageJob implements ShouldQueue
         Message::withoutTouching(fn () => $message->increment('send_attempts'));
 
         try {
-            $whatsapp = new WhatsAppService;
+            // Por la línea del chat: el cliente ve la respuesta en el mismo número al que escribió.
+            $whatsapp = WhatsAppService::forConversation($message->conversation);
             $data = $message->outbound_payload ?? [];
             $result = ($data['type'] ?? null) === 'template'
                 ? $whatsapp->sendTemplate(
@@ -75,6 +76,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
 
         Message::withoutTouching(fn () => $message->update([
             'meta_message_id' => $result['messages'][0]['id'] ?? null,
+            'whatsapp_account_id' => $whatsapp->config()->account?->id,
             'estado' => MessageStatus::Sent->value,
             'sent_at' => now(),
             'error_code' => null,

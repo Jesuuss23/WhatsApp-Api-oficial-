@@ -162,6 +162,7 @@ class ChatController extends Controller
                 'estado' => $request->query('estado'),
                 'asignado_a' => $request->query('asignado_a'),
                 'no_leidos' => $request->boolean('no_leidos'),
+                'linea' => $request->integer('linea') ?: null,
             ],
         ];
     }
@@ -195,6 +196,12 @@ class ChatController extends Controller
             'sin_asignar' => $query->whereNull('user_id'),
             default => null,
         };
+
+        if ($lineId = $request->integer('linea')) {
+            // Los chats sin línea guardada van por la principal.
+            $isDefault = \App\Models\WhatsAppAccount::current()?->id === $lineId;
+            $query->where(fn ($q) => $q->where('whatsapp_account_id', $lineId)->when($isDefault, fn ($q) => $q->orWhereNull('whatsapp_account_id')));
+        }
 
         if ($request->boolean('no_leidos')) {
             $query->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0));
@@ -231,6 +238,7 @@ class ChatController extends Controller
             'estado' => $conversation->estado,
             'asignado_id' => $conversation->user_id,
             'asignado_a' => $conversation->user?->nombre,
+            'line_id' => $conversation->whatsapp_account_id,
             'window_expires_at' => $windowExpiresAt?->toIso8601String(),
             'window_open' => $windowExpiresAt?->isFuture() ?? false,
             'tags' => $conversation->contact->tags->map(fn ($t) => ['id' => $t->id, 'nombre' => $t->nombre, 'color_hex' => $t->color_hex])->values(),
@@ -405,7 +413,6 @@ class ChatController extends Controller
             'target_contact_ids.*' => 'exists:contacts,id',
         ]);
 
-        $whatsappService = new WhatsAppService();
         $contacts = Contact::whereIn('id', $request->target_contact_ids)->get();
 
         foreach ($contacts as $contact) {
@@ -420,6 +427,7 @@ class ChatController extends Controller
                 ]);
             }
 
+            $whatsappService = WhatsAppService::forConversation($targetConversation);
             $attachment = $originalMessage->attachments->first();
             $fileUrl = $attachment ? asset('storage/' . $attachment->ruta_archivo) : null;
             $result = null;
@@ -459,6 +467,7 @@ class ChatController extends Controller
                     'contact_id'      => $contact->id,
                     'user_id'         => auth()->id(),
                     'meta_message_id' => $metaMessageId,
+                    'whatsapp_account_id' => $whatsappService->config()->account?->id,
                     'direccion'       => 'outgoing',
                     'tipo'            => $originalMessage->tipo,
                     'estado'          => 'sent',
@@ -572,6 +581,7 @@ public function newConversation(Request $request)
         'template_name' => 'required|string',
         'language'      => 'required|string|max:10',
         'parameters'    => 'nullable|array',
+        'whatsapp_account_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('whatsapp_accounts', 'id')->where('is_active', true)],
     ]);
 
     // Formatear número de teléfono
@@ -590,13 +600,17 @@ public function newConversation(Request $request)
 
     if (!$conversation) {
         $conversation = Conversation::create([
-            'contact_id' => $contact->id,
-            'estado'     => 'bot',
+            'contact_id'          => $contact->id,
+            'estado'              => 'bot',
+            'whatsapp_account_id' => $request->integer('whatsapp_account_id') ?: null,
         ]);
+    } elseif ($request->filled('whatsapp_account_id')) {
+        // La plantilla abre la ventana de 24 h en la línea elegida: el chat sigue por ella.
+        $conversation->forceFill(['whatsapp_account_id' => $request->integer('whatsapp_account_id')])->saveQuietly();
     }
 
-    // Enviar la plantilla usando el servicio
-    $whatsappService = app(WhatsAppService::class);
+    // Enviar la plantilla por la línea del chat
+    $whatsappService = WhatsAppService::forConversation($conversation);
 
     try {
         $result = $whatsappService->sendTemplate(
@@ -632,6 +646,7 @@ public function newConversation(Request $request)
             'contact_id'      => $contact->id,
             'user_id'         => auth()->id(),
             'meta_message_id' => $result['messages'][0]['id'] ?? null,
+            'whatsapp_account_id' => $whatsappService->config()->account?->id,
             'direccion'       => 'outgoing',
             'tipo'            => 'text',
             'estado'          => 'sent',

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import { Bot, UserRound } from 'lucide-vue-next';
+import { Bot, Phone, UserRound } from 'lucide-vue-next';
+import { useLines } from '@/lib/lines';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import MessageStatus from '@/Components/Chat/MessageStatus.vue';
 import { chatTime } from '@/lib/format';
@@ -9,6 +10,7 @@ const props = defineProps({
     conv: { type: Object, required: true },
     active: { type: Boolean, default: false },
 });
+const { multi, lineName } = useLines();
 const unread = computed(() => (props.active ? 0 : props.conv.unread_count));
 </script>
 
@@ -43,6 +45,9 @@ const unread = computed(() => (props.active ? 0 : props.conv.unread_count));
                 >
                     <component :is="conv.estado === 'bot' ? Bot : UserRound" class="h-3 w-3" />
                     {{ conv.estado === 'bot' ? 'IA' : conv.asignado_a || 'Sin asignar' }}
+                </span>
+                <span v-if="multi" class="inline-flex max-w-[7rem] shrink-0 items-center gap-1 truncate rounded bg-info-soft px-1.5 text-2xs font-medium text-info" title="Número de WhatsApp del chat">
+                    <Phone class="h-3 w-3 shrink-0" /><span class="truncate">{{ lineName(conv.line_id) }}</span>
                 </span>
                 <span
                     v-for="tag in conv.tags.slice(0, 2)"

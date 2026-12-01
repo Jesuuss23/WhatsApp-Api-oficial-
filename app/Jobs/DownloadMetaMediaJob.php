@@ -35,7 +35,8 @@ class DownloadMetaMediaJob implements ShouldQueue
             return;
         }
 
-        $config  = \App\Services\WhatsApp\WhatsAppConfig::resolve();
+        $line    = $message->whatsapp_account_id ? \App\Models\WhatsAppAccount::find($message->whatsapp_account_id) : null;
+        $config  = \App\Services\WhatsApp\WhatsAppConfig::forAccount($line);
         $token   = $config->accessToken;
         $baseUrl = $config->baseUrl();
 

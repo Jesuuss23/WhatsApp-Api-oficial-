@@ -36,6 +36,7 @@ class TemplateController extends Controller
     {
         $conversation = Conversation::findOrFail($conversationId);
         $to = $conversation->contact->whatsapp_id;
+        $ws = WhatsAppService::forConversation($conversation); // por la línea del chat
 
         $request->validate([
             'template_name' => 'required|string',
@@ -72,6 +73,7 @@ class TemplateController extends Controller
                 'contact_id'      => $conversation->contact_id,
                 'user_id'         => auth()->id(),
                 'meta_message_id' => $result['messages'][0]['id'] ?? null,
+                'whatsapp_account_id' => $ws->config()->account?->id,
                 'direccion'       => 'outgoing',
                 'tipo'            => 'text',
                 'estado'          => 'sent',

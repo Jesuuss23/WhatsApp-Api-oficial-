@@ -10,6 +10,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
 import UiEmpty from '@/Components/ui/UiEmpty.vue';
+import { useLines } from '@/lib/lines';
 
 /**
  * Columna izquierda de la bandeja: búsqueda, filtros y lista virtualizada
@@ -22,11 +23,12 @@ const props = defineProps({
     activeId: { type: Number, default: null },
 });
 const emit = defineEmits(['open', 'new']);
+const { lines, multi: multiLine } = useLines();
 
 const items = ref([...(props.initial.items ?? [])]);
 const nextPage = ref(props.initial.next_page);
 const loading = ref(false);
-const showFilters = ref(!!(props.filters.tag_id || props.filters.asignado_a || props.filters.no_leidos));
+const showFilters = ref(!!(props.filters.tag_id || props.filters.asignado_a || props.filters.no_leidos || props.filters.linea));
 const searchInput = ref(null);
 
 const f = reactive({
@@ -35,6 +37,7 @@ const f = reactive({
     asignado_a: props.filters.asignado_a || null,
     tag_id: props.filters.tag_id || null,
     no_leidos: !!props.filters.no_leidos,
+    linea: props.filters.linea || null,
 });
 
 const estadoTabs = [
@@ -42,7 +45,7 @@ const estadoTabs = [
     { value: 'humano', label: 'Asesor' },
     { value: 'bot', label: 'IA' },
 ];
-const activeFilterCount = computed(() => [f.asignado_a, f.tag_id, f.no_leidos].filter(Boolean).length);
+const activeFilterCount = computed(() => [f.asignado_a, f.tag_id, f.no_leidos, f.linea].filter(Boolean).length);
 
 const params = (page = 1) => ({
     page,
@@ -51,6 +54,7 @@ const params = (page = 1) => ({
     asignado_a: f.asignado_a || undefined,
     tag_id: f.tag_id || undefined,
     no_leidos: f.no_leidos ? 1 : undefined,
+    linea: f.linea || undefined,
 });
 
 let reqId = 0;
@@ -86,10 +90,10 @@ watch(() => f.search, () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(reload, 300);
 });
-watch(() => [f.estado, f.asignado_a, f.tag_id, f.no_leidos], reload);
+watch(() => [f.estado, f.asignado_a, f.tag_id, f.no_leidos, f.linea], reload);
 
 function clearFilters() {
-    Object.assign(f, { asignado_a: null, tag_id: null, no_leidos: false });
+    Object.assign(f, { asignado_a: null, tag_id: null, no_leidos: false, linea: null });
 }
 
 // Lista virtual
@@ -118,6 +122,10 @@ function matches(conv) {
     if (f.estado === 'humano' && conv.estado === 'bot') return false;
     if (f.asignado_a === 'sin_asignar' && conv.asignado_id) return false;
     if (f.no_leidos && !conv.unread_count) return false;
+    if (f.linea) {
+        const line = conv.line_id ?? lines.value.find((l) => l.is_default)?.id;
+        if (line !== f.linea) return false;
+    }
     if (f.tag_id && !conv.tags?.some((t) => t.id === f.tag_id)) return false;
     if (f.search) {
         const q = f.search.toLowerCase();
@@ -190,6 +198,10 @@ defineExpose({ move, focusSearch: () => searchInput.value?.focus(), reload });
                 <UiSelect v-model="f.tag_id" size="sm" aria-label="Etiqueta">
                     <option :value="null">Todas las etiquetas</option>
                     <option v-for="t in allTags" :key="t.id" :value="t.id">{{ t.nombre }}</option>
+                </UiSelect>
+                <UiSelect v-if="multiLine" v-model="f.linea" size="sm" aria-label="Número de WhatsApp" class="col-span-2">
+                    <option :value="null">Todos los números</option>
+                    <option v-for="l in lines" :key="l.id" :value="l.id">{{ l.label }}</option>
                 </UiSelect>
                 <label class="col-span-2 flex items-center justify-between gap-2 text-xs text-fg-muted">
                     <span class="flex items-center gap-2"><input v-model="f.no_leidos" type="checkbox" class="ui-checkbox" /> Solo no leídos</span>

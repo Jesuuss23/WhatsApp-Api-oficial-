@@ -52,6 +52,12 @@ Supervisor y Soketi); las configuraciones de ejemplo están en `deploy/`.
 - Cada evento se valida con la firma `X-Hub-Signature-256` usando `WHATSAPP_APP_SECRET`.
   Sin App Secret configurado el webhook rechaza todo (503).
 
+### Varios números de WhatsApp
+
+En **Conexión WhatsApp → Otros números** se agregan más números de WhatsApp Business. Si están en la misma app y cuenta de Meta que el principal, solo hace falta su Phone Number ID: el token, el App Secret y el token de verificación se toman del principal. El webhook es el mismo para todos.
+
+Cada chat recuerda por qué número escribió el cliente y se le responde por ese mismo número (respuestas, plantillas, archivos, confirmación de lectura y descarga de fotos). En la bandeja se ve el número de cada chat y se puede filtrar por número. Al iniciar un chat nuevo se elige desde qué número escribir. Si se pausa un número, sus chats abiertos siguen por el principal.
+
 ## Roles y permisos
 
 Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Administrador**
