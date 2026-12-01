@@ -98,9 +98,14 @@ Los archivos del chat (recibidos, enviados, galería, conversiones de audio y vi
 - A Meta se le da un enlace firmado por 1 hora para que descargue el archivo al enviarlo.
 - ffmpeg y la transcripción de audios trabajan con una copia temporal que se borra al terminar, aunque algo falle.
 - Borrar un mensaje o un archivo del gestor solo borra el archivo del almacenamiento si ningún otro mensaje lo comparte.
-- `php artisan media:register` anota en el registro los archivos antiguos del disco local con su huella (se puede correr varias veces). Lo necesitará la migración de archivos existentes.
+- `php artisan media:register` anota en el registro los archivos antiguos del disco local con su huella (se puede correr varias veces). La migración lo hace sola al empezar.
 
-Pendiente: la migración de archivos existentes a otra conexión en segundo plano, y pasar al mismo sistema los archivos de respuestas rápidas, pagos, pedidos, chat interno y secciones de IA, que por ahora siguen en el disco local.
+Al activar otra conexión (o volver al disco del servidor) se elige:
+
+- **Solo archivos nuevos:** la conexión anterior queda en modo lectura y sus archivos se siguen sirviendo desde ahí.
+- **Mover también los existentes:** un trabajo en segundo plano (`MigrateStorageFilesJob`, necesita `php artisan queue:work`) copia cada archivo, calcula el SHA-256 de la copia y solo si coincide con el original cambia la conexión del archivo. Una copia que no coincide se descarta y el original sigue en uso. Si se marcó «borrar originales», cada original se borra recién después de verificar su copia. Trabaja por tandas de 45 segundos, muestra el avance y los archivos con error en el panel, y se puede pausar, reanudar o cancelar. Mientras hay una migración abierta no se puede cambiar de conexión otra vez.
+
+Pendiente: pasar al mismo sistema los archivos de respuestas rápidas, pagos, pedidos, chat interno y secciones de IA, que por ahora siguen en el disco local.
 
 ## Roles y permisos
 

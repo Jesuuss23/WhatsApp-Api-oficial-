@@ -391,6 +391,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/{config}/test', [\App\Http\Controllers\Settings\StorageController::class, 'test'])->middleware('throttle:10,1')->name('test');
         Route::post('/{config}/activate', [\App\Http\Controllers\Settings\StorageController::class, 'activate'])->middleware('throttle:10,1')->name('activate');
         Route::delete('/{config}', [\App\Http\Controllers\Settings\StorageController::class, 'destroy'])->name('destroy');
+        Route::post('/migrations/{migration}/pause', [\App\Http\Controllers\Settings\StorageController::class, 'pauseMigration'])->name('migrations.pause');
+        Route::post('/migrations/{migration}/resume', [\App\Http\Controllers\Settings\StorageController::class, 'resumeMigration'])->name('migrations.resume');
+        Route::post('/migrations/{migration}/cancel', [\App\Http\Controllers\Settings\StorageController::class, 'cancelMigration'])->name('migrations.cancel');
     });
 
     Route::middleware('can:system.manage')->prefix('settings/system')->name('system.')->group(function () {
