@@ -44,7 +44,7 @@ class FileManagerController extends Controller
             ->map(function ($attachment) {
                 return [
                     'id'              => $attachment->id,
-                    'url'             => asset('storage/' . $attachment->ruta_archivo),
+                    'url'             => \App\Support\MediaStore::url($attachment->ruta_archivo),
                     'nombre_original' => $attachment->nombre_original ?? basename($attachment->ruta_archivo),
                     'mime_type'       => $attachment->mime_type,
                     'tamano_bytes'    => $attachment->tamano_bytes,
@@ -78,8 +78,9 @@ class FileManagerController extends Controller
         $attachments = MessageAttachment::whereIn('id', $request->ids)->get();
 
         foreach ($attachments as $attachment) {
-            Storage::disk('public')->delete($attachment->ruta_archivo);
             $attachment->delete();
+            // Solo se borra del almacenamiento si ningún otro mensaje usa el mismo archivo.
+            \App\Support\MediaStore::release($attachment->ruta_archivo);
         }
 
         return response()->json(['success' => true]);

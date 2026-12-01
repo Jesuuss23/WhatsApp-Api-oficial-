@@ -23,11 +23,11 @@ class BotMessenger
     }
 
     /**
-     * @param  string  $path  ruta en el disco "public"
+     * @param  string  $path  ruta del archivo (disco local o la conexión donde se guardó)
      */
     public function file(Conversation $conversation, string $type, string $path, ?string $filename = null, ?string $caption = null, string $origin = 'ai'): Message
     {
-        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        $disk = \App\Support\MediaStore::disk($path);
 
         return $this->send($conversation, [
             'type' => $type,

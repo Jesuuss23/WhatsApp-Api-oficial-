@@ -125,10 +125,10 @@ class ProcessPersonalQueueJob implements ShouldBeUniqueUntilProcessing, ShouldQu
             if ($message->type === 'text') {
                 $id = $client->sendText($account, $message->remote_jid, (string) $message->body, $typing);
             } else {
-                $disk = Storage::disk('public');
-                if (! $message->media_path || ! $disk->exists($message->media_path)) {
+                if (! \App\Support\MediaStore::exists($message->media_path)) {
                     throw new EvolutionException('El archivo ya no está en el servidor.');
                 }
+                $disk = \App\Support\MediaStore::disk($message->media_path);
                 if ($disk->size($message->media_path) > self::MAX_MEDIA_BYTES) {
                     throw new EvolutionException('El archivo pesa más de 50 MB.');
                 }

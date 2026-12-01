@@ -2,15 +2,26 @@
 
 namespace App\Support;
 
+use App\Models\FavoriteSticker;
 use App\Models\MediaFile;
+use App\Models\MessageAttachment;
+use App\Models\PersonalMessage;
+use App\Services\Storage\MediaDisks;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
- * Guarda archivos por su contenido (sha256): el mismo archivo subido o
- * recibido dos veces queda una sola vez en disco. Cada origen tiene su
- * carpeta raíz: «official/» (API oficial de Meta) y «evolution/» (WhatsApp
- * personal), para saber de dónde vino cada archivo.
+ * Punto único para guardar y leer los archivos del chat.
+ *
+ * - Guarda por contenido (sha256): el mismo archivo subido o recibido varias
+ *   veces queda una sola vez, aunque esté en otra conexión.
+ * - Los nuevos van a la conexión de almacenamiento activa (S3 / R2) o, sin
+ *   ninguna, al disco local «public». Cada origen tiene su carpeta raíz:
+ *   «official/» (API oficial) y «evolution/» (WhatsApp personal).
+ * - Para leer, la ruta basta: el registro «media_files» dice en qué conexión
+ *   quedó. Una ruta sin registro es un archivo antiguo del disco local.
  */
 class MediaStore
 {
@@ -18,44 +29,240 @@ class MediaStore
 
     public const EVOLUTION = 'evolution';
 
+    // ---------------------------------------------------------------- guardar
+
     public static function putContents(string $contents, string $origin, string $folder, string $extension): string
     {
         $hash = hash('sha256', $contents);
+        if ($existing = self::existingByHash($hash)) {
+            return $existing;
+        }
         $path = self::pathFor($hash, $origin, $folder, $extension);
-        $disk = Storage::disk('public');
+        $config = self::disks()->activeConfig();
+        $disk = self::disks()->for($config);
         if (! $disk->exists($path)) {
             $disk->put($path, $contents);
         }
-        self::record($path, $hash, null, strlen($contents));
+        self::record($path, $hash, null, strlen($contents), $config?->id);
 
         return $path;
     }
 
     public static function putUpload(UploadedFile $file, string $origin, string $folder): string
     {
-        $extension = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin');
         $hash = hash_file('sha256', $file->getRealPath());
+        if ($existing = self::existingByHash($hash)) {
+            return $existing;
+        }
+        $extension = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin');
         $path = self::pathFor($hash, $origin, $folder, $extension);
-        $disk = Storage::disk('public');
+        $config = self::disks()->activeConfig();
+        $disk = self::disks()->for($config);
         if (! $disk->exists($path)) {
             $disk->putFileAs(dirname($path), $file, basename($path));
         }
-        self::record($path, $hash, $file->getMimeType(), $file->getSize());
+        self::record($path, $hash, $file->getMimeType(), $file->getSize(), $config?->id);
 
         return $path;
     }
 
-    /**
-     * Anota el archivo en el registro central «media_files» (una fila por ruta).
-     * Por ahora todo se guarda en el disco local; la conexión activa de
-     * almacenamiento se empieza a usar cuando el chat lea por este registro.
-     */
-    public static function record(string $path, string $hash, ?string $mime = null, ?int $size = null): MediaFile
+    /** Guarda un archivo local (por ejemplo, el resultado de ffmpeg) en una ruta exacta. */
+    public static function storeFileAt(string $path, string $localFile, ?string $mime = null): MediaFile
     {
-        return MediaFile::firstOrCreate(
-            ['storage_config_id' => null, 'file_path' => $path],
-            ['sha256_hash' => $hash, 'mime_type' => $mime ?: self::mimeFor($path), 'size' => $size],
+        $config = self::disks()->activeConfig();
+        $stream = fopen($localFile, 'r');
+        try {
+            self::disks()->for($config)->writeStream($path, $stream);
+        } finally {
+            is_resource($stream) && fclose($stream);
+        }
+
+        return self::record($path, hash_file('sha256', $localFile), $mime, filesize($localFile) ?: null, $config?->id);
+    }
+
+    /** Anota el archivo en el registro central «media_files» (una fila por ruta). */
+    public static function record(string $path, string $hash, ?string $mime = null, ?int $size = null, ?int $configId = null): MediaFile
+    {
+        $file = MediaFile::firstOrCreate(
+            ['file_path' => $path],
+            ['storage_config_id' => $configId, 'sha256_hash' => $hash, 'mime_type' => $mime ?: self::mimeFor($path), 'size' => $size],
         );
+        self::disks()->remember($file->loadMissing('storageConfig'));
+
+        return $file;
+    }
+
+    // ------------------------------------------------------------------- leer
+
+    public static function file(?string $path): ?MediaFile
+    {
+        return filled($path) ? self::disks()->file($path) : null;
+    }
+
+    /** El disco donde está esa ruta (la conexión con la que se guardó). */
+    public static function disk(string $path): Filesystem
+    {
+        $file = self::file($path);
+
+        return $file ? $file->disk() : Storage::disk(MediaDisks::LOCAL_DISK);
+    }
+
+    public static function exists(?string $path): bool
+    {
+        return filled($path) && ! str_contains($path, '..') && self::disk($path)->exists($path);
+    }
+
+    public static function get(string $path): ?string
+    {
+        return self::disk($path)->get($path);
+    }
+
+    public static function preload(iterable $paths): void
+    {
+        self::disks()->preload($paths);
+    }
+
+    /**
+     * Enlace para el panel. En un bucket privado pasa por el CRM
+     * (/media/f/{id}), que redirige a un enlace firmado nuevo: así el chat
+     * abierto por horas no se queda con enlaces vencidos.
+     */
+    public static function url(?string $path): ?string
+    {
+        if (blank($path)) {
+            return null;
+        }
+        $file = self::file($path);
+        if (! $file || $file->isLocal()) {
+            return asset('storage/'.ltrim($path, '/'));
+        }
+        if ($file->storageConfig?->public_url) {
+            return $file->url();
+        }
+
+        return route('media.file', $file->id);
+    }
+
+    /** Enlace para un servicio externo (Meta descarga el archivo): firmado por 1 hora si el bucket es privado. */
+    public static function externalUrl(string $path, int $minutes = 60): string
+    {
+        $file = self::file($path);
+
+        return $file ? $file->url($minutes) : asset('storage/'.ltrim($path, '/'));
+    }
+
+    /**
+     * Da una ruta local del archivo a herramientas que la necesitan (ffmpeg,
+     * transcripción). Si el archivo está en S3 / R2 se descarga a una carpeta
+     * temporal y se borra al terminar, pase lo que pase.
+     *
+     * @template T
+     *
+     * @param  callable(string): T  $callback
+     * @return T
+     */
+    public static function withLocalPath(string $path, callable $callback): mixed
+    {
+        $file = self::file($path);
+        if (! $file || $file->isLocal()) {
+            return $callback(Storage::disk(MediaDisks::LOCAL_DISK)->path($path));
+        }
+
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        $temp = sys_get_temp_dir().'/crm-media-'.Str::random(20).($extension ? '.'.$extension : '');
+        try {
+            $source = $file->disk()->readStream($path);
+            $target = fopen($temp, 'w');
+            stream_copy_to_stream($source, $target);
+            fclose($target);
+            is_resource($source) && fclose($source);
+
+            return $callback($temp);
+        } finally {
+            if (is_file($temp)) {
+                @unlink($temp);
+            }
+        }
+    }
+
+    /**
+     * Ruta de un archivo a partir del enlace que muestra el panel (la galería
+     * devuelve enlaces, no rutas). Solo acepta archivos de nuestro almacenamiento.
+     */
+    public static function pathFromUrl(string $url): ?string
+    {
+        $local = rtrim(asset('storage'), '/').'/';
+        if (str_starts_with($url, $local)) {
+            $path = rawurldecode(substr($url, strlen($local)));
+
+            return str_contains($path, '..') ? null : $path;
+        }
+        $proxy = rtrim(url('/media/f'), '/').'/';
+        if (str_starts_with($url, $proxy) && ctype_digit($id = strtok(substr($url, strlen($proxy)), '?/'))) {
+            return MediaFile::whereKey((int) $id)->value('file_path');
+        }
+        foreach (\App\Models\StorageConfig::whereNotNull('public_url')->get() as $config) {
+            $prefix = rtrim($config->public_url, '/').'/';
+            if (str_starts_with($url, $prefix)) {
+                $path = rawurldecode(strtok(substr($url, strlen($prefix)), '?'));
+
+                return MediaFile::where('storage_config_id', $config->id)->where('file_path', $path)->exists() ? $path : null;
+            }
+        }
+
+        return null;
+    }
+
+    // ------------------------------------------------------------------ borrar
+
+    /**
+     * Borra el archivo solo si ya nadie lo usa: como los reenvíos comparten el
+     * mismo archivo, borrar un mensaje no debe dejar sin imagen a los demás.
+     */
+    public static function release(?string $path): bool
+    {
+        if (blank($path) || str_contains($path, '..')) {
+            return false;
+        }
+        $inUse = MessageAttachment::where('ruta_archivo', $path)->exists()
+            || PersonalMessage::where('media_path', $path)->exists()
+            || FavoriteSticker::where('ruta_archivo', $path)->exists();
+        if ($inUse) {
+            return false;
+        }
+        $deleted = self::disk($path)->delete($path);
+        MediaFile::where('file_path', $path)->delete();
+        self::disks()->forget();
+
+        return $deleted;
+    }
+
+    // ---------------------------------------------------------------- interno
+
+    protected static function disks(): MediaDisks
+    {
+        return app(MediaDisks::class);
+    }
+
+    /** Si el mismo contenido ya está guardado (en cualquier conexión), se reutiliza esa ruta. */
+    protected static function existingByHash(string $hash): ?string
+    {
+        $file = MediaFile::with('storageConfig')->where('sha256_hash', $hash)->orderBy('id')->first();
+        if (! $file) {
+            return null;
+        }
+        self::disks()->remember($file);
+
+        return $file->file_path;
+    }
+
+    protected static function pathFor(string $hash, string $origin, string $folder, string $extension): string
+    {
+        $extension = preg_replace('/[^a-z0-9]/', '', strtolower($extension)) ?: 'bin';
+        $folder = trim(preg_replace('#[^a-z0-9_/-]#', '', strtolower($folder)), '/');
+
+        // Dos niveles por las primeras letras del hash para no llenar una sola carpeta.
+        return "{$origin}/{$folder}/".substr($hash, 0, 2)."/{$hash}.{$extension}";
     }
 
     protected static function mimeFor(string $path): ?string
@@ -66,14 +273,5 @@ class MediaStore
             'pdf' => 'application/pdf',
             default => null,
         };
-    }
-
-    protected static function pathFor(string $hash, string $origin, string $folder, string $extension): string
-    {
-        $extension = preg_replace('/[^a-z0-9]/', '', strtolower($extension)) ?: 'bin';
-        $folder = trim(preg_replace('#[^a-z0-9_/-]#', '', strtolower($folder)), '/');
-
-        // Dos niveles por las primeras letras del hash para no llenar una sola carpeta.
-        return "{$origin}/{$folder}/".substr($hash, 0, 2)."/{$hash}.{$extension}";
     }
 }

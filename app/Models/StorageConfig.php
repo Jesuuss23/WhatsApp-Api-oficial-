@@ -31,6 +31,14 @@ class StorageConfig extends Model
         'last_checked_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        // Las conexiones cambian qué disco usa cada archivo: se olvida lo armado en este proceso.
+        $reset = fn () => app(\App\Services\Storage\MediaDisks::class)->forget();
+        static::saved($reset);
+        static::deleted($reset);
+    }
+
     public function files(): HasMany
     {
         return $this->hasMany(MediaFile::class);

@@ -22,10 +22,8 @@ class AudioController extends Controller
         }
 
         $attachment = $message->attachments->first();
-        $filePath   = Storage::disk('public')->path($attachment->ruta_archivo);
-
         $transcriptionService = app(TranscriptionService::class);
-        $text = $transcriptionService->transcribe($filePath);
+        $text = \App\Support\MediaStore::withLocalPath($attachment->ruta_archivo, fn (string $local) => $transcriptionService->transcribe($local));
 
         if ($text) {
             $message->update(['transcripcion' => $text]);

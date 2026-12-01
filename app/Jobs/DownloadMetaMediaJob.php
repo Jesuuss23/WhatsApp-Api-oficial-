@@ -104,8 +104,7 @@ class DownloadMetaMediaJob implements ShouldQueue
         if ($this->type === 'audio' && $aiSettings->read_audio_enabled) {
             $key = $aiSettings->resolvedTranscriptionKey();
             if ($key) {
-                $text = (new \App\Services\TranscriptionService($key))
-                    ->transcribe(Storage::disk('public')->path($path));
+                $text = \App\Support\MediaStore::withLocalPath($path, fn (string $local) => (new \App\Services\TranscriptionService($key))->transcribe($local));
                 if (filled($text)) {
                     $message->update(['texto_cuerpo' => $text]);
                 }
@@ -128,7 +127,7 @@ class DownloadMetaMediaJob implements ShouldQueue
                 'tipo_archivo' => $message->tipo,
                 'ruta'         => $attachment->ruta_archivo,
                 'mime_type'    => $attachment->mime_type,
-                'url'          => asset('storage/' . $attachment->ruta_archivo),
+                'url'          => \App\Support\MediaStore::url($attachment->ruta_archivo),
             ] : null,
             'location'   => $message->location ? [
                 'latitud'         => $message->location->latitud,
