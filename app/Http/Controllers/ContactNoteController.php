@@ -30,7 +30,7 @@ class ContactNoteController extends Controller
     public function destroy(Request $request, ContactNote $note)
     {
         // Solo el autor o un administrador pueden borrar una nota.
-        abort_unless($note->user_id === $request->user()->id || $request->user()->isSuperAdmin(), 403);
+        abort_unless($note->user_id === $request->user()->id || $request->user()->isAdmin(), 403);
         $note->delete();
 
         return response()->json(['ok' => true]);

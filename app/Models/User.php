@@ -64,7 +64,8 @@ class User extends Authenticatable
     /** Su rol obliga a usar el segundo factor (config/security.php). */
     public function requiresTwoFactor(): bool
     {
-        return $this->hasAnyRole((array) config('security.two_factor_roles'));
+        // El Superadministrador siempre, aunque TWO_FACTOR_ROLES no lo nombre.
+        return $this->isSuperAdmin() || $this->hasAnyRole((array) config('security.two_factor_roles'));
     }
 
     public function rol()
@@ -80,6 +81,33 @@ class User extends Authenticatable
     public function isSuperAdmin(): bool
     {
         return $this->roleName() !== null && $this->roleName() === config('permissions.super_role');
+    }
+
+    /** Superadministrador o Administrador. */
+    public function isAdmin(): bool
+    {
+        return $this->isSuperAdmin() || $this->roleName() === config('permissions.admin_role');
+    }
+
+    /**
+     * Roles que este usuario puede asignar o editar en el panel de usuarios.
+     * Solo el Superadministrador gestiona administradores.
+     *
+     * @return \Illuminate\Support\Collection<int, Role>
+     */
+    public function manageableRoles()
+    {
+        $roles = Role::orderBy('nombre')->get(['id', 'nombre']);
+        if ($this->can('admins.manage')) {
+            return $roles;
+        }
+
+        return $roles->reject(fn (Role $r) => in_array($r->nombre, [config('permissions.super_role'), config('permissions.admin_role')], true))->values();
+    }
+
+    public function canManageUser(User $other): bool
+    {
+        return $this->manageableRoles()->contains('id', $other->rol_id);
     }
 
     /**
