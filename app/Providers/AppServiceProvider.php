@@ -79,6 +79,7 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Message::created(function ($message) use ($webhooks) {
             if ($message->direccion === 'incoming') {
                 $webhooks()->messageReceived($message);
+                \App\Support\PushEvents::customerMessage($message);
             }
         });
         \App\Models\Conversation::updated(function ($conversation) use ($webhooks) {

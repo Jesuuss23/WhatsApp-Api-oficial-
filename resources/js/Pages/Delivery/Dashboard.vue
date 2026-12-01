@@ -33,7 +33,7 @@ const reloadData = () => navigator.onLine && router.reload({ only: ['orders', 'd
 onMounted(() => {
     if (!isRepartidor.value) return;
     startSync(reloadData);
-    enableOfflinePage();
+    enableOfflinePage(page.version);
 });
 
 // ---------------------------------------------------------------------

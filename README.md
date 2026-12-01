@@ -217,8 +217,15 @@ Necesita un worker de colas activo (`php artisan queue:work`).
   `App.Models.User.{id}`, sin pasar por la cola). Página **Mis alertas** con historial de 30 días y
   preferencias: cada usuario elige qué tipos silenciar y si quiere sonido.
 - **Notificaciones push** del navegador (también con la pestaña cerrada o en el celular) con el
-  botón "Activar notificaciones". El panel se puede instalar como app (PWA). Requiere HTTPS; las
-  llaves VAPID se generan solas. En iPhone, primero hay que agregar el panel a la pantalla de inicio.
+  botón "Activar notificaciones". Requiere HTTPS; las llaves VAPID se generan solas. Además de las
+  alertas por rol, hay dos avisos personales: «Mensaje nuevo en un chat asignado a ti» (solo push,
+  como mucho uno cada 3 minutos por chat) y «Te asignaron un reparto» (al repartidor).
+- **App instalable (PWA)**: «Instalar app» en el menú de usuario (Chrome, Edge, Android); en iPhone
+  muestra los pasos de «Compartir → Agregar a inicio», que también es requisito para el push allí.
+  `public/sw.js` guarda la última copia de **Chats** (`/chat`) y **Mis repartos** (`/delivery`) con
+  sus archivos, para abrir la app sin señal; sin copia muestra una página «Sin conexión». Las copias
+  se borran al cerrar sesión o al volver al login, y los archivos viejos al cambiar de versión. Sin
+  conexión, la barra superior lo avisa.
 - **Herramientas → Reglas de alertas** (solo administrador): por cada tipo de evento, qué roles o
   usuarios la reciben, por qué canales (panel, push, WhatsApp a un número interno, correo) y con qué
   severidad. El administrador recibe todas.
@@ -339,8 +346,8 @@ o automático según el equipo (se elige en el menú del usuario o en Perfil).
 - **Sin señal**: al confirmar una entrega, la foto (comprimida a 1600 px) y la hora real se guardan
   en el teléfono y se suben al volver la conexión, al abrir la pantalla o cada 30 segundos. Cada
   entrega lleva un identificador propio, así que un reenvío no la registra dos veces. La hora del
-  teléfono se acepta si es de las últimas 72 horas. `public/sw.js` guarda la pantalla `/delivery`
-  para que abra sin señal y la borra al cerrar o iniciar sesión.
+  teléfono se acepta si es de las últimas 72 horas. La pantalla `/delivery` abre sin señal
+  (ver «App instalable»).
 - **Caja del día** (`/delivery/settlement`, permiso `delivery.settle`): por repartidor y día de
   Lima, efectivo que debía cobrar (pedidos con pago en efectivo o contra entrega), lo que marcó
   como cobrado en cada entrega y lo que entregó. Al cerrar se guarda la diferencia; si no cuadra

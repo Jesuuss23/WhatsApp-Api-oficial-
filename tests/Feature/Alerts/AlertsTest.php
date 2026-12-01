@@ -341,4 +341,57 @@ class AlertsTest extends TestCase
         $this->actingAs($this->asesor)->get('/dashboard')
             ->assertInertia(fn ($page) => $page->where('alerts.unread', 1)->where('alerts.sound', true));
     }
+
+    public function test_customer_message_pushes_to_the_assigned_agent_once_per_window(): void
+    {
+        Bus::fake([SendWebPushJob::class]);
+        $conversation = $this->conversation();
+        $conversation->update(['user_id' => $this->asesor->id, 'estado' => 'humano']);
+
+        $incoming = fn (array $attrs) => \App\Models\Message::create($attrs + [
+            'conversation_id' => $conversation->id, 'contact_id' => $conversation->contact_id,
+            'direccion' => 'incoming', 'estado' => 'delivered', 'meta_message_id' => 'wamid.'.uniqid(),
+        ]);
+
+        $incoming(['tipo' => 'image']);
+        $incoming(['tipo' => 'text', 'texto_cuerpo' => 'Hola otra vez']);
+
+        Bus::assertDispatchedTimes(SendWebPushJob::class, 1);
+        Bus::assertDispatched(SendWebPushJob::class, fn ($job) => $job->userIds === [$this->asesor->id]
+            && $job->payload['title'] === 'Rosa' && $job->payload['body'] === '📷 Foto'
+            && $job->payload['url'] === '/chat/'.$conversation->id);
+        // Solo push: no llena la campana del panel.
+        $this->assertSame(0, $this->asesor->notifications()->count());
+    }
+
+    public function test_customer_message_without_agent_or_closed_chat_does_not_push(): void
+    {
+        Bus::fake([SendWebPushJob::class]);
+        $conversation = $this->conversation();
+
+        \App\Models\Message::create(['conversation_id' => $conversation->id, 'contact_id' => $conversation->contact_id,
+            'direccion' => 'incoming', 'tipo' => 'text', 'estado' => 'delivered', 'texto_cuerpo' => 'Hola', 'meta_message_id' => 'wamid.X1']);
+        $conversation->update(['user_id' => $this->asesor->id, 'estado' => 'cerrada']);
+        \App\Models\Message::create(['conversation_id' => $conversation->id, 'contact_id' => $conversation->contact_id,
+            'direccion' => 'incoming', 'tipo' => 'text', 'estado' => 'delivered', 'texto_cuerpo' => 'Hola', 'meta_message_id' => 'wamid.X2']);
+
+        Bus::assertNotDispatched(SendWebPushJob::class);
+    }
+
+    public function test_assigning_a_delivery_notifies_the_courier(): void
+    {
+        Bus::fake([SendWebPushJob::class]);
+        $conversation = $this->conversation();
+        $order = Order::create([
+            'conversation_id' => $conversation->id, 'contact_id' => $conversation->contact_id, 'seller_type' => 'humano',
+            'client_name' => 'Rosa Pérez', 'phone' => '51911111111', 'address' => 'Av. 1', 'district' => 'SJL',
+            'order_details' => '2 x Cuy', 'subtotal' => 90, 'delivery_cost' => 0, 'total' => 90, 'status' => 'aprobado_delivery',
+        ]);
+
+        $order->update(['repartidor_id' => $this->repartidor->id]);
+
+        Bus::assertDispatched(SendWebPushJob::class, fn ($job) => $job->userIds === [$this->repartidor->id]
+            && $job->payload['alert_type'] === 'delivery_assigned' && $job->payload['body'] === 'Rosa Pérez · SJL · Av. 1');
+        $this->assertSame(1, $this->repartidor->notifications()->count());
+    }
 }
