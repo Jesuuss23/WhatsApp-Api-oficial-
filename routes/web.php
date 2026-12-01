@@ -51,6 +51,7 @@ Route::middleware('throttle:webhooks')->group(function () {
         ->middleware('meta.signature');
     Route::post('/webhook/culqi/{token}', CulqiWebhookController::class)->name('webhooks.culqi');
     Route::post('/webhook/catalog/{source}', CatalogWebhookController::class)->name('webhooks.catalog');
+    Route::post('/webhook/orders', \App\Http\Controllers\Orders\OrderStatusWebhookController::class)->name('webhooks.orders');
 });
 
 /*
@@ -320,6 +321,16 @@ Route::middleware('auth')->group(function () {
         Route::put('/info/{infoSource}', [InfoSourceController::class, 'update'])->name('info.update');
         Route::delete('/info/{infoSource}', [InfoSourceController::class, 'destroy'])->name('info.destroy');
         Route::post('/info/{infoSource}/test', [InfoSourceController::class, 'test'])->middleware('throttle:10,1')->name('info.test');
+    });
+
+    Route::middleware('can:catalog.manage')->prefix('settings/order-sync')->name('order-sync.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Orders\OrderSyncController::class, 'edit'])->name('edit');
+        Route::put('/', [\App\Http\Controllers\Orders\OrderSyncController::class, 'update'])->name('update');
+        Route::post('/test', [\App\Http\Controllers\Orders\OrderSyncController::class, 'test'])->middleware('throttle:10,1')->name('test');
+        Route::post('/deliveries/{delivery}/retry', [\App\Http\Controllers\Orders\OrderSyncController::class, 'retry'])->name('retry');
+        Route::post('/retry-failed', [\App\Http\Controllers\Orders\OrderSyncController::class, 'retryFailed'])->middleware('throttle:6,1')->name('retry-failed');
+        Route::post('/rotate-secret', [\App\Http\Controllers\Orders\OrderSyncController::class, 'rotateSecret'])->name('rotate-secret');
+        Route::post('/reveal-secret', [\App\Http\Controllers\Orders\OrderSyncController::class, 'revealSecret'])->name('reveal-secret');
     });
 
     Route::middleware('can:campaigns.manage')->group(function () {

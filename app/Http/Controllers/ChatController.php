@@ -263,6 +263,10 @@ class ChatController extends Controller
                 'status_label' => $statuses[$o->status] ?? ucfirst(str_replace('_', ' ', $o->status)),
                 'details' => \Illuminate\Support\Str::limit((string) $o->order_details, 80),
                 'rating' => $o->rating,
+                'fulfillment' => $o->fulfillment_status ? (\App\Services\Orders\OrderFulfillment::STATUSES[$o->fulfillment_status] ?? $o->fulfillment_status) : null,
+                'fulfillment_note' => $o->fulfillment_note,
+                'fulfillment_cancelled' => $o->fulfillment_status === 'cancelado',
+                'external_ref' => $o->external_ref,
                 'created_at' => $o->created_at?->toIso8601String(),
             ]),
             'notes' => $contact->notes()->with('user')->limit(30)->get()->map(fn ($n) => [

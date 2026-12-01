@@ -83,7 +83,12 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v &&
                                 <p class="text-fg">{{ o.district }}</p>
                                 <p class="text-xs text-fg-subtle">{{ o.repartidor ? 'Repartidor: ' + o.repartidor : 'Sin repartidor' }}</p>
                             </td>
-                            <td><UiBadge :tone="statusOf(o.status).tone" dot>{{ o.status_label }}</UiBadge></td>
+                            <td>
+                                <UiBadge :tone="statusOf(o.status).tone" dot>{{ o.status_label }}</UiBadge>
+                                <p v-if="o.sync || o.fulfillment" :class="['mt-1 text-2xs', o.sync === 'failed' ? 'text-danger' : o.sync === 'pending' ? 'text-warning' : 'text-fg-subtle']">
+                                    {{ o.sync === 'failed' ? 'No llegó a tu sistema' : o.sync === 'pending' ? 'Reintentando envío' : o.fulfillment || 'En tu sistema' }}<span v-if="o.external_ref" class="font-mono"> · {{ o.external_ref }}</span>
+                                </p>
+                            </td>
                             <td>
                                 <UiBadge :tone="o.seller_type === 'ia' ? 'accent' : 'neutral'" size="xs">{{ o.seller_type === 'ia' ? 'IA' : o.seller || 'Asesor' }}</UiBadge>
                             </td>

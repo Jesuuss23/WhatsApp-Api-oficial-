@@ -106,6 +106,18 @@ return [
             'roles' => ['Supervisor'],
             'channels' => ['panel', 'push'],
         ],
+        'order_sync_failed' => [
+            'label' => 'Un pedido no llegó al otro sistema',
+            'severity' => 'alta',
+            'roles' => ['Supervisor'],
+            'channels' => ['panel', 'push'],
+        ],
+        'order_external_cancelled' => [
+            'label' => 'El otro sistema canceló un pedido',
+            'severity' => 'alta',
+            'roles' => ['Supervisor', 'Asesor'],
+            'channels' => ['panel', 'push'],
+        ],
         'system_error' => [
             'label' => 'Error del sistema',
             'severity' => 'alta',

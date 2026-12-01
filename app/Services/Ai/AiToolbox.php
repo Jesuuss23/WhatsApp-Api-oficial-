@@ -11,6 +11,8 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Services\Catalog\InfoSourceService;
 use Illuminate\Support\Facades\Cache;
+use App\Services\Orders\InsufficientStock;
+use App\Services\Orders\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -254,9 +256,11 @@ class AiToolbox
         ], fn ($v) => $v !== null && $v !== '');
 
         if ($product->tracksStock()) {
-            $data['stock'] = (float) $product->stock;
-            $data['disponible'] = $product->stock > 0;
-            if ($product->stock <= 0) {
+            // Lo apartado por pedidos que esperan pago no se ofrece.
+            $available = StockService::available($product);
+            $data['stock'] = $available;
+            $data['disponible'] = $available > 0;
+            if ($available <= 0) {
                 $data['nota'] = 'Agotado: no lo ofrezcas ni lo incluyas en un pedido.';
             }
         }
@@ -417,7 +421,7 @@ class AiToolbox
      *
      * @return array{error?: string, items?: array, subtotal?: float, delivery?: float, total?: float, zone?: DeliveryZone}
      */
-    public function quote(array $items, string $district): array
+    public function quote(array $items, string $district, ?int $exceptOrderId = null): array
     {
         if ($items === []) {
             return ['error' => 'El pedido no tiene productos.'];
@@ -437,9 +441,10 @@ class AiToolbox
             if ($product->unidad === 'unidad' && floor($qty) != $qty) {
                 return ['error' => "{$product->nombre} se vende por unidad: la cantidad debe ser un número entero."];
             }
-            if ($product->tracksStock() && $qty > $product->stock) {
-                return ['error' => $product->stock > 0
-                    ? "Solo hay {$product->stock} ".($product->unidad === 'kilo' ? 'kg' : 'unidades')." de {$product->nombre}. Ofrece esa cantidad o una alternativa."
+            $available = StockService::available($product, $exceptOrderId);
+            if ($available !== null && $qty > $available) {
+                return ['error' => $available > 0
+                    ? "Solo hay {$available} ".($product->unidad === 'kilo' ? 'kg' : 'unidades')." disponibles de {$product->nombre}. Ofrece esa cantidad o una alternativa."
                     : "{$product->nombre} está agotado. Ofrece una alternativa."];
             }
 
@@ -487,7 +492,13 @@ class AiToolbox
             return ['error' => 'Método de pago inválido. Consulta metodos_pago y pregunta al cliente cuál prefiere.'];
         }
 
-        $quote = $this->quote((array) ($args['items'] ?? []), (string) $args['distrito']);
+        $existing = $ctx->simulation ? null : Order::where('conversation_id', $ctx->conversation->id)
+            ->where('seller_type', 'ia')
+            ->whereIn('status', ['pendiente_pago', 'pago_revision'])
+            ->latest('id')
+            ->first();
+
+        $quote = $this->quote((array) ($args['items'] ?? []), (string) $args['distrito'], $existing?->id);
         if (isset($quote['error'])) {
             return ['error' => $quote['error']];
         }
@@ -526,54 +537,55 @@ class AiToolbox
 
         $conversation = $ctx->conversation;
 
-        $existing = Order::where('conversation_id', $conversation->id)
-            ->where('seller_type', 'ia')
-            ->whereIn('status', ['pendiente_pago', 'pago_revision'])
-            ->latest('id')
-            ->first();
-
         if ($existing && $existing->status === 'pago_revision') {
             return ['error' => 'Este cliente ya tiene un pedido en revisión por un asesor. No lo modifiques: deriva a un asesor si quiere cambiarlo.'];
         }
 
-        $order = DB::transaction(function () use ($existing, $conversation, $args, $ctx, $quote, $details, $method, $isCash) {
-            $data = [
-                'conversation_id' => $conversation->id,
-                'contact_id' => $conversation->contact_id,
-                'seller_type' => 'ia',
-                'client_name' => $args['nombre'],
-                'phone' => filled($args['telefono'] ?? null) ? $args['telefono'] : ($ctx->contactPhone ?? ''),
-                'address' => $args['direccion'],
-                'district' => $args['distrito'],
-                'reference' => $args['referencia'] ?? null,
-                'order_details' => $details,
-                'items' => $quote['items'],
-                'subtotal' => $quote['subtotal'],
-                'delivery_cost' => $quote['delivery'],
-                'delivery_zone_id' => $quote['zone']->id,
-                'total' => $quote['total'],
-                'payment_method_id' => $method->id,
-                'context' => $args['resumen'] ?? 'Pedido registrado por la IA',
-                'status' => $isCash ? 'pago_revision' : 'pendiente_pago',
-                'referral_data' => $ctx->referral,
-            ];
-
-            $order = $existing ? tap($existing)->update($data) : Order::create($data);
-
-            if ($isCash) {
-                AiAlert::create([
+        try {
+            $order = DB::transaction(function () use ($existing, $conversation, $args, $ctx, $quote, $details, $method, $isCash) {
+                $data = [
                     'conversation_id' => $conversation->id,
-                    'order_id' => $order->id,
-                    'type' => 'pago_revision',
-                    'severity' => 'alta',
-                    'key_message' => $ctx->latestCustomerText ?: 'Pedido contra entrega',
-                    'ai_context' => 'Pedido contra entrega registrado por la IA. Total S/ '.number_format($quote['total'], 2).'. '.($args['resumen'] ?? ''),
-                    'is_resolved' => false,
-                ]);
-            }
+                    'contact_id' => $conversation->contact_id,
+                    'seller_type' => 'ia',
+                    'client_name' => $args['nombre'],
+                    'phone' => filled($args['telefono'] ?? null) ? $args['telefono'] : ($ctx->contactPhone ?? ''),
+                    'address' => $args['direccion'],
+                    'district' => $args['distrito'],
+                    'reference' => $args['referencia'] ?? null,
+                    'order_details' => $details,
+                    'items' => $quote['items'],
+                    'subtotal' => $quote['subtotal'],
+                    'delivery_cost' => $quote['delivery'],
+                    'delivery_zone_id' => $quote['zone']->id,
+                    'total' => $quote['total'],
+                    'payment_method_id' => $method->id,
+                    'context' => $args['resumen'] ?? 'Pedido registrado por la IA',
+                    'status' => $isCash ? 'pago_revision' : 'pendiente_pago',
+                    'referral_data' => $ctx->referral,
+                ];
 
-            return $order;
-        });
+                $order = $existing ? tap($existing)->update($data) : Order::create($data);
+
+                // Aparta las unidades; si otro cliente tomó la última, se deshace todo.
+                app(StockService::class)->reserve($order, $quote['items']);
+
+                if ($isCash) {
+                    AiAlert::create([
+                        'conversation_id' => $conversation->id,
+                        'order_id' => $order->id,
+                        'type' => 'pago_revision',
+                        'severity' => 'alta',
+                        'key_message' => $ctx->latestCustomerText ?: 'Pedido contra entrega',
+                        'ai_context' => 'Pedido contra entrega registrado por la IA. Total S/ '.number_format($quote['total'], 2).'. '.($args['resumen'] ?? ''),
+                        'is_resolved' => false,
+                    ]);
+                }
+
+                return $order;
+            });
+        } catch (InsufficientStock $e) {
+            return ['error' => $e->getMessage()];
+        }
 
         $ctx->orderId = $order->id;
         $ctx->event(($existing ? 'Pedido actualizado' : 'Pedido registrado')." #{$order->id} · Total S/ ".number_format($quote['total'], 2));

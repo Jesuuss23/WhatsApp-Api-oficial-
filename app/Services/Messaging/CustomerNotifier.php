@@ -80,6 +80,18 @@ class CustomerNotifier
             $this->scheduleSurvey($order, $settings);
         }
 
+        $this->notifyOrder($order, $key, $settings);
+    }
+
+    /** El otro sistema informó un avance (preparando, despachado). */
+    public function fulfillmentChanged(Order $order): void
+    {
+        $key = CustomerMessageSetting::FULFILLMENT_EVENTS[$order->fulfillment_status] ?? null;
+        $this->notifyOrder($order, $key, CustomerMessageSetting::current());
+    }
+
+    private function notifyOrder(Order $order, ?string $key, CustomerMessageSetting $settings): void
+    {
         if (! $key || isset(($order->notified ?? [])[$key])) {
             return;
         }

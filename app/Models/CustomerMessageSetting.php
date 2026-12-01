@@ -15,6 +15,8 @@ class CustomerMessageSetting extends Model
 
     public const EVENTS = [
         'order_confirmed' => 'Pedido confirmado',
+        'order_preparing' => 'Pedido en preparación',
+        'order_dispatched' => 'Pedido despachado',
         'order_on_route' => 'Pedido en camino',
         'order_delivered' => 'Pedido entregado',
         'cart_reminder' => 'Recordatorio de carrito',
@@ -26,6 +28,12 @@ class CustomerMessageSetting extends Model
         'aprobado_delivery' => 'order_confirmed',
         'en_ruta' => 'order_on_route',
         'entregado' => 'order_delivered',
+    ];
+
+    /** Estado informado por el otro sistema → aviso. */
+    public const FULFILLMENT_EVENTS = [
+        'preparando' => 'order_preparing',
+        'despachado' => 'order_dispatched',
     ];
 
     protected $fillable = ['events'];
@@ -45,6 +53,16 @@ class CustomerMessageSetting extends Model
             'order_confirmed' => [
                 'enabled' => false,
                 'text' => "✅ ¡Listo, {cliente}! Tu pedido #{pedido} está confirmado por S/ {total}. Te avisamos cuando salga a reparto.",
+                'template' => $template,
+            ],
+            'order_preparing' => [
+                'enabled' => false,
+                'text' => "👩‍🍳 {cliente}, ya estamos preparando tu pedido #{pedido}.",
+                'template' => $template,
+            ],
+            'order_dispatched' => [
+                'enabled' => false,
+                'text' => "📦 Tu pedido #{pedido} ya salió de nuestro local. Te avisamos cuando esté en camino.",
                 'template' => $template,
             ],
             'order_on_route' => [

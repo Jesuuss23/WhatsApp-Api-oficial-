@@ -28,6 +28,11 @@ class OrderController extends Controller
         ];
 
         $query = Order::with(['seller:id,nombre', 'repartidor:id,nombre', 'paymentMethod:id,title'])
+            ->withCount([
+                'syncDeliveries as sync_sent' => fn ($q) => $q->where('status', 'sent'),
+                'syncDeliveries as sync_failed' => fn ($q) => $q->where('status', 'failed'),
+                'syncDeliveries as sync_pending' => fn ($q) => $q->where('status', 'pending'),
+            ])
             ->when($filters['status'], fn ($q, $s) => $q->where('status', $s))
             ->when($filters['seller'], fn ($q, $s) => $q->where('seller_type', $s))
             ->when($filters['search'], function ($q, $search) {
@@ -63,6 +68,15 @@ class OrderController extends Controller
             'payment_method' => $o->paymentMethod?->title,
             'paid_at' => $o->paid_at?->toIso8601String(),
             'created_at' => $o->created_at?->toIso8601String(),
+            // Envío al otro sistema: lo peor primero.
+            'sync' => match (true) {
+                $o->sync_failed > 0 => 'failed',
+                $o->sync_pending > 0 => 'pending',
+                $o->sync_sent > 0 => 'sent',
+                default => null,
+            },
+            'external_ref' => $o->external_ref,
+            'fulfillment' => $o->fulfillment_status ? (\App\Services\Orders\OrderFulfillment::STATUSES[$o->fulfillment_status] ?? $o->fulfillment_status) : null,
         ]);
 
         return \Inertia\Inertia::render('Orders/Index', [

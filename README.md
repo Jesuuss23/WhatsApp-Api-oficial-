@@ -150,6 +150,23 @@ El contrato que debe implementar el otro sistema está en [`docs/contrato-catalo
 Si el otro sistema está en la red interna, activa `CATALOG_ALLOW_PRIVATE_HOSTS=true` (por defecto se
 bloquean direcciones privadas para evitar SSRF).
 
+## Pedidos con tu otro sistema
+
+En **Configuración → Sistema de pedidos** se conecta la URL de tu otro sistema (inventario, ERP):
+
+- Cada pedido confirmado (y, si quieres, los registrados, cancelados o cualquier cambio de estado)
+  sale por un **webhook firmado** con HMAC-SHA256. Si tu sistema no responde, se reintenta a los 1, 2,
+  5, 15, 30, 60 y 180 minutos (`php artisan orders:tick`, cada minuto) y se genera la alerta
+  `order_sync_failed`. Cada envío queda en un registro con su respuesta y se puede reenviar.
+- **Reserva de stock**: las unidades de un pedido que espera pago quedan apartadas el tiempo
+  configurado (o hasta que el asesor valida el pago), así la IA no vende la misma última unidad dos
+  veces. Al confirmarse, se descuenta el stock; al cancelarse, se libera.
+- **Estado de vuelta**: tu sistema avisa `recibido`, `preparando`, `listo`, `despachado` o `cancelado`
+  en `/webhook/orders`. Se ve en la ficha del cliente y en la lista de pedidos; «preparando» y
+  «despachado» pueden avisar al cliente desde Avisos automáticos, y «cancelado» alerta al equipo.
+
+El contrato está en [`docs/contrato-pedidos.md`](docs/contrato-pedidos.md).
+
 ## Flujos visuales
 
 - **Flujos** (menú superior): lienzo para arrastrar y conectar pasos, con zoom, minimapa,
@@ -249,5 +266,5 @@ configurable y mensajería fiable, 3) motor de IA propio sin n8n, 4) pagos con C
 5) alertas instantáneas, 6) editor visual de flujos, 7) rediseño visual, 8) catálogo externo y
 fuentes de información (ver `docs/contrato-catalogo.md`), 9) listo para producción (copias,
 errores, Redis, 2FA, conservación de datos; ver `docs/despliegue.md`), 10) avisos al cliente y
-campañas.
+campañas, 11) pedidos y stock con el otro sistema (ver `docs/contrato-pedidos.md`).
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.
