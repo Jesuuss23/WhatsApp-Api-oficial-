@@ -85,11 +85,8 @@ class DownloadMetaMediaJob implements ShouldQueue
 
         // 3. Determinar extensión y guardar
         $extension = $this->getExtensionFromMime($mimeType, $this->type);
-        $folder    = 'whatsapp/' . $this->type . 's';
-        $filename  = $fileKey . '.' . $extension;
-        $path      = $folder . '/' . $filename;
-
-        Storage::disk('public')->put($path, $fileResponse->body());
+        // Por contenido: el mismo archivo recibido varias veces queda una sola vez en disco.
+        $path = \App\Support\MediaStore::putContents($fileResponse->body(), \App\Support\MediaStore::OFFICIAL, 'received/'.$this->type.'s', $extension);
         $nombreOriginal = $this->type . '_' . $fileKey . '.' . $extension;
 
         // 4. Guardar registro de attachment

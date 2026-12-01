@@ -36,14 +36,18 @@ class MediaConverter
         $targetPath = preg_replace('/\.[^.\/]+$/', '', $path).'.'.$toExtension;
         $target = $disk->path($targetPath);
 
+        // Ya convertido antes (por ejemplo, el mismo audio reenviado): se reutiliza.
+        if ($targetPath !== $path && $disk->exists($targetPath)) {
+            return [$targetPath, $toMime];
+        }
+
         $command = array_merge(['ffmpeg', '-y', '-i', $source], $args, [$target]);
         $escaped = implode(' ', array_map('escapeshellarg', $command)).' 2>&1';
 
         exec($escaped, $output, $code);
 
         if ($code === 0 && is_file($target)) {
-            @unlink($source);
-
+            // El original no se borra: otros mensajes (reenvíos, el mismo archivo recibido dos veces) lo usan.
             return [$targetPath, $toMime];
         }
 

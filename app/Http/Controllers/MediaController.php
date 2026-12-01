@@ -29,6 +29,9 @@ class MediaController extends Controller
             $query->where('ruta_archivo', 'like', "%{$search}%");
         }
 
+        // Un archivo reenviado varias veces tiene varias filas: en la galería sale una sola vez.
+        $query->whereIn('id', MessageAttachment::selectRaw('MAX(id)')->groupBy('ruta_archivo'));
+
         $files = $query->with('message')
             ->orderByDesc('id')
             ->limit(50)
@@ -59,16 +62,16 @@ class MediaController extends Controller
         
         // Determinar carpeta según tipo
         if (str_starts_with($mimeType, 'image/')) {
-            $folder = 'uploads/images';
+            $folder = 'gallery/images';
         } elseif (str_starts_with($mimeType, 'video/')) {
-            $folder = 'uploads/videos';
+            $folder = 'gallery/videos';
         } elseif (str_starts_with($mimeType, 'audio/')) {
-            $folder = 'uploads/audios';
+            $folder = 'gallery/audios';
         } else {
-            $folder = 'uploads/documents';
+            $folder = 'gallery/documents';
         }
 
-        $path = $file->store($folder, 'public');
+        $path = \App\Support\MediaStore::putUpload($file, \App\Support\MediaStore::OFFICIAL, $folder);
         
         return response()->json([
             'url'  => asset('storage/' . $path),
