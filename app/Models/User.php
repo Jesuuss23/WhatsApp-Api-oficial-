@@ -28,6 +28,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     protected function casts(): array
@@ -40,7 +42,21 @@ class User extends Authenticatable
             'ultima_actividad' => 'datetime',
             'muted_alert_types' => 'array',
             'alert_sound' => 'boolean',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
+    }
+
+    public function hasTwoFactor(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && filled($this->two_factor_secret);
+    }
+
+    /** Su rol obliga a usar el segundo factor (config/security.php). */
+    public function requiresTwoFactor(): bool
+    {
+        return $this->hasAnyRole((array) config('security.two_factor_roles'));
     }
 
     public function rol()

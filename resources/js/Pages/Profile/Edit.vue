@@ -1,12 +1,26 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
-import { Monitor, Moon, Sun } from 'lucide-vue-next';
+import { Copy, KeyRound, Monitor, Moon, ShieldCheck, ShieldOff, Sun } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { PageHeader, UiButton, UiCard, UiField, UiInput } from '@/Components/ui';
+import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiField, UiInput } from '@/Components/ui';
 import { useTheme } from '@/composables/useTheme';
 
-const user = usePage().props.auth.user;
+const page = usePage();
+const user = page.props.auth.user;
+const twoFactor = computed(() => page.props.auth.user?.two_factor);
+const recoveryCodes = computed(() => page.props.flash?.recoveryCodes);
+const tfa = useForm({ password: '' });
+const tfaAction = ref(null); // 'codes' | 'disable'
+function submitTfa() {
+    const opts = { preserveScroll: true, onSuccess: () => { tfa.reset(); tfaAction.value = null; } };
+    tfaAction.value === 'codes' ? tfa.post(route('two-factor.recovery-codes'), opts) : tfa.delete(route('two-factor.disable'), opts);
+}
+const copiedCodes = ref(false);
+function copyCodes() {
+    navigator.clipboard?.writeText(recoveryCodes.value.join('\n'));
+    copiedCodes.value = true;
+}
 const { theme, setTheme } = useTheme();
 
 const profile = useForm({ name: user.name, email: user.email });
@@ -73,6 +87,36 @@ const themes = [
                     <template #footer>
                         <span v-if="password.recentlySuccessful" class="mr-auto text-xs text-success">Contraseña actualizada.</span>
                         <UiButton type="submit" form="password" variant="primary" :loading="password.processing">Cambiar contraseña</UiButton>
+                    </template>
+                </UiCard>
+
+                <UiCard title="Verificación en dos pasos" description="Un código del celular además de la contraseña al entrar.">
+                    <template #actions>
+                        <UiBadge :tone="twoFactor ? 'success' : 'neutral'" dot>{{ twoFactor ? 'Activada' : 'Desactivada' }}</UiBadge>
+                    </template>
+                    <UiAlert v-if="recoveryCodes" tone="warning" title="Guarda estos códigos de recuperación" class="mb-4">
+                        <p class="mb-2">Cada uno sirve una vez para entrar si pierdes el celular. No se volverán a mostrar.</p>
+                        <div class="grid grid-cols-2 gap-1 font-mono text-sm text-fg">
+                            <span v-for="c in recoveryCodes" :key="c">{{ c }}</span>
+                        </div>
+                        <UiButton size="xs" class="mt-3" :icon="Copy" @click="copyCodes">{{ copiedCodes ? 'Copiados' : 'Copiar códigos' }}</UiButton>
+                    </UiAlert>
+                    <div v-if="!twoFactor" class="flex flex-wrap items-center justify-between gap-3">
+                        <p class="text-sm text-fg-muted">Recomendado para todos. Obligatorio para Administrador y Supervisor.</p>
+                        <UiButton variant="primary" :icon="ShieldCheck" :href="route('two-factor.setup')">Activar</UiButton>
+                    </div>
+                    <template v-else>
+                        <div v-if="!tfaAction" class="flex flex-wrap gap-2">
+                            <UiButton :icon="KeyRound" @click="tfaAction = 'codes'">Generar códigos nuevos</UiButton>
+                            <UiButton v-if="!user.two_factor_required" variant="danger-soft" :icon="ShieldOff" @click="tfaAction = 'disable'">Desactivar</UiButton>
+                        </div>
+                        <form v-else class="flex flex-wrap items-end gap-2" @submit.prevent="submitTfa">
+                            <UiField label="Confirma con tu contraseña" :error="tfa.errors.password" class="min-w-[220px] flex-1">
+                                <UiInput v-model="tfa.password" type="password" autocomplete="current-password" autofocus />
+                            </UiField>
+                            <UiButton @click="tfaAction = null">Cancelar</UiButton>
+                            <UiButton type="submit" :variant="tfaAction === 'disable' ? 'danger' : 'primary'" :loading="tfa.processing">{{ tfaAction === 'disable' ? 'Desactivar' : 'Generar' }}</UiButton>
+                        </form>
                     </template>
                 </UiCard>
 

@@ -4,14 +4,14 @@ Sistema privado de gestión y atención al cliente por WhatsApp Business (Cloud 
 bandeja de chats en tiempo real, IA que atiende y registra pedidos, alertas, flujos visuales,
 etiquetas, respuestas rápidas, delivery y chat interno del equipo.
 
-**Stack:** Laravel 13 · PHP 8.3 · Inertia + Vue 3 · Tailwind · MySQL 8 · colas en base de datos ·
+**Stack:** Laravel 13 · PHP 8.3 · Inertia + Vue 3 · Tailwind · MySQL 8 · Redis (colas, caché y bloqueos) ·
 broadcasting con protocolo Pusher (Pusher, Soketi o Reverb).
 
 ## Requisitos
 
 - PHP 8.3 con `mbstring`, `pdo_mysql`, `gd`, `zip`, `intl`, `bcmath`
 - Composer 2, Node 22
-- MySQL 8 (o sqlite para desarrollo)
+- MySQL 8 (o sqlite para desarrollo) y Redis en producción
 - `ffmpeg` en el servidor (conversión de audio y video para WhatsApp)
 - HTTPS público para recibir el webhook de Meta
 
@@ -36,11 +36,14 @@ No existe registro público: los usuarios se crean desde **Herramientas → Usua
 | Proceso | Comando | Para qué |
 |---|---|---|
 | Web | Nginx/Apache + PHP-FPM apuntando a `public/` | Panel y webhooks |
-| Colas | `php artisan queue:work --tries=3` (con Supervisor o systemd) | IA, descarga de multimedia, envíos |
-| Programador | `* * * * * php artisan schedule:run` en cron | Flujos (esperas, inactividad, programados), etiquetas por inactividad y monitor de salud |
+| Colas | `php artisan queue:work redis --tries=3 --timeout=300` (Supervisor) | IA, descarga de multimedia, envíos |
+| Cola larga | `php artisan queue:work long --queue=long --timeout=1800` (Supervisor) | Copias de seguridad y pruebas de restauración |
+| Programador | `* * * * * php artisan schedule:run` en cron | Flujos, etiquetas por inactividad, monitor de salud, copias (3:00) y limpieza de datos (3:30) |
 | Tiempo real | Pusher, Soketi o Reverb | Mensajes y estados en vivo |
 
 En desarrollo: `composer dev` levanta servidor, cola, logs y Vite a la vez.
+Para el servidor de producción sigue **`docs/despliegue.md`** (VPS Ubuntu con Nginx, MySQL 8, Redis,
+Supervisor y Soketi); las configuraciones de ejemplo están en `deploy/`.
 
 ## Webhook de WhatsApp
 
@@ -74,6 +77,9 @@ Todos los usuarios tienen acceso a su perfil y al chat interno.
 - Cabeceras de seguridad (HSTS, X-Frame-Options, nosniff, CSP en producción).
 - Subidas limitadas a tipos seguros (sin HTML, SVG ni scripts).
 - Registro de auditoría (`audit_logs`) de usuarios, configuración de IA, pagos y exportaciones.
+
+- Segundo factor (TOTP) obligatorio para los roles de `TWO_FACTOR_ROLES` (por defecto Administrador
+  y Supervisor), con 8 códigos de recuperación; un administrador puede restablecerlo desde Usuarios.
 
 En producción usa `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y HTTPS.
 Recomendado en Nginx: no ejecutar PHP dentro de `public/storage`.
@@ -191,6 +197,25 @@ o automático según el equipo (se elige en el menú del usuario o en Perfil).
 - **Repartidores**: `/delivery` está pensado para celular (foto de la entrega con la cámara,
   confirmación de cobro en efectivo y acceso al mapa).
 
+## Producción: copias, errores y datos personales
+
+Todo se ve en **Configuración → Sistema** (solo Administrador) y en consola con
+`php artisan system:check`.
+
+- **Copias de seguridad**: base de datos y archivos subidos en un `.tar.gz` cada día a las 3:00,
+  en el disco `BACKUP_DISK` (usa uno compatible con S3, fuera del VPS). Se guardan
+  `BACKUP_KEEP_DAYS` días y nunca se borra la última copia buena. El día 1 de cada mes se prueba
+  restaurar la última en la base `BACKUP_VERIFY_DATABASE`. Si una copia falla llega una alerta crítica.
+  Manual: `php artisan system:backup --manual` y `php artisan system:backup --verify`.
+- **Errores**: cada excepción se agrupa por tipo y lugar, se ve en la página Sistema y genera la
+  alerta «Error nuevo» (y una por hora si se repite). Sentry es opcional con `SENTRY_LARAVEL_DSN`.
+- **Latido**: el programador y las colas dejan un latido cada minuto; si se detienen, el monitor
+  de salud avisa (funciona con Redis o base de datos).
+- **Conservación de datos (Ley 29733)**: plazos configurables para borrar mensajes, archivos y
+  anonimizar clientes inactivos (se aplica a las 3:30; los pedidos y montos se conservan). Los avisos
+  crudos del webhook se borran a los 30 días. En la ficha del cliente, **Borrar datos personales**
+  atiende una solicitud puntual.
+
 ## Pruebas
 
 ```bash
@@ -198,12 +223,13 @@ php artisan test
 ```
 
 El CI (`.github/workflows/ci.yml`) instala dependencias, compila el frontend, corre las pruebas
-y audita dependencias en cada PR.
+en SQLite y también en MySQL 8 (con migraciones de ida y vuelta) y audita dependencias en cada PR.
 
 ## Hoja de ruta
 
 El plan de renovación está dividido en fases: 1) cimientos y seguridad, 2) conexión WhatsApp
 configurable y mensajería fiable, 3) motor de IA propio sin n8n, 4) pagos con Culqi,
 5) alertas instantáneas, 6) editor visual de flujos, 7) rediseño visual, 8) catálogo externo y
-fuentes de información (ver `docs/contrato-catalogo.md`).
+fuentes de información (ver `docs/contrato-catalogo.md`), 9) listo para producción (copias,
+errores, Redis, 2FA, conservación de datos; ver `docs/despliegue.md`).
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.

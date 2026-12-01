@@ -109,6 +109,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/chat/{id}/assign', [ChatController::class, 'assign'])->name('chat.assign');
         Route::post('/contacts/{contact}/notes', [\App\Http\Controllers\ContactNoteController::class, 'store'])->name('contacts.notes.store');
         Route::delete('/contact-notes/{note}', [\App\Http\Controllers\ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');
+        Route::post('/contacts/{contact}/anonymize', [\App\Http\Controllers\ContactPrivacyController::class, 'anonymize'])
+            ->middleware(['can:privacy.manage', 'throttle:10,1'])->name('contacts.anonymize');
         Route::post('/chat/{id}/send', [ChatController::class, 'send'])->name('chat.send');
         Route::post('/chat/messages/{message}/retry', [ChatController::class, 'retry'])->name('chat.messages.retry');
         Route::post('/chat/{id}/forward', [ChatController::class, 'forward'])->name('chat.forward');
@@ -319,6 +321,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/info/{infoSource}/test', [InfoSourceController::class, 'test'])->middleware('throttle:10,1')->name('info.test');
     });
 
+    Route::middleware('can:system.manage')->prefix('settings/system')->name('system.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\System\SystemController::class, 'index'])->name('index');
+        Route::post('/backups', [\App\Http\Controllers\System\SystemController::class, 'backup'])->middleware('throttle:3,10')->name('backups.run');
+        Route::post('/backups/{backup}/verify', [\App\Http\Controllers\System\SystemController::class, 'verify'])->middleware('throttle:3,10')->name('backups.verify');
+        Route::post('/errors/{error}/resolve', [\App\Http\Controllers\System\SystemController::class, 'resolveError'])->name('errors.resolve');
+        Route::post('/errors/resolve-all', [\App\Http\Controllers\System\SystemController::class, 'resolveAllErrors'])->name('errors.resolve-all');
+        Route::put('/retention', [\App\Http\Controllers\System\SystemController::class, 'updateRetention'])->name('retention.update');
+    });
+
     Route::middleware('can:whatsapp.manage')->prefix('settings/whatsapp')->name('settings.whatsapp.')->group(function () {
         Route::get('/', [WhatsAppSettingsController::class, 'edit'])->name('edit');
         Route::put('/', [WhatsAppSettingsController::class, 'update'])->name('update');
@@ -329,6 +340,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [AdminUserController::class, 'update'])->name('users.update');
+        Route::delete('/users/{user}/two-factor', [\App\Http\Controllers\Auth\TwoFactorController::class, 'reset'])->name('users.two-factor.reset');
     });
 });
 

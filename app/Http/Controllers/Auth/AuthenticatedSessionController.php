@@ -31,6 +31,20 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
+        // Con segundo factor: la sesión no queda abierta hasta ingresar el código.
+        $user = Auth::user();
+        if ($user->hasTwoFactor()) {
+            Auth::guard('web')->logout();
+            $request->session()->regenerate();
+            $request->session()->put([
+                'login.2fa.id' => $user->id,
+                'login.2fa.remember' => $request->boolean('remember'),
+                'login.2fa.expires' => time() + 300,
+            ]);
+
+            return redirect()->route('two-factor.challenge');
+        }
+
         $request->session()->regenerate();
 
         return redirect()->intended(route('dashboard', absolute: false));

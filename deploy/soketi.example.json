@@ -1,0 +1,14 @@
+{
+  "debug": false,
+  "host": "127.0.0.1",
+  "port": 6001,
+  "appManager.array.apps": [
+    {
+      "id": "PUSHER_APP_ID",
+      "key": "PUSHER_APP_KEY",
+      "secret": "PUSHER_APP_SECRET",
+      "maxConnections": 200,
+      "enableClientMessages": false
+    }
+  ]
+}

@@ -4,10 +4,21 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 // withoutOverlapping evita que dos ejecuciones simultáneas envíen mensajes duplicados.
+Schedule::command('system:heartbeat')->everyMinute();
 Schedule::command('flows:tick')->everyMinute()->withoutOverlapping();
 Schedule::command('tags:inactive-contacts')->hourly()->withoutOverlapping();
 Schedule::command('catalog:sync')->everyMinute()->withoutOverlapping();
 Schedule::command('system:health')->everyFiveMinutes()->withoutOverlapping();
-// La campana guarda 30 días de alertas.
+
+// Copia de seguridad diaria y prueba de restauración mensual (hora de Lima).
+Schedule::command('system:backup')->dailyAt('03:00')->timezone('America/Lima')->withoutOverlapping(120);
+Schedule::command('system:backup --verify')->monthlyOn(1, '04:00')->timezone('America/Lima')->withoutOverlapping(120);
+
+// Conservación de datos según lo configurado en Sistema (0 = no se borra nada).
+Schedule::command('system:prune-data')->dailyAt('03:30')->timezone('America/Lima')->withoutOverlapping();
+
+// La campana guarda 30 días de alertas; el registro de errores, 90.
 Schedule::call(fn () => DB::table('notifications')->where('created_at', '<', now()->subDays(30))->delete())
     ->daily()->name('alerts:prune');
+Schedule::call(fn () => DB::table('error_reports')->where('last_seen_at', '<', now()->subDays(90))->delete())
+    ->daily()->name('errors:prune');

@@ -22,7 +22,7 @@ class AiSettingsTest extends TestCase
         ])->assertRedirect();
 
         $settings = AiSetting::firstOrFail();
-        $this->assertSame(1, $settings->id);
+        $this->assertSame(1, AiSetting::count());
         $this->assertSame('Asistente', $settings->bot_name);
         $this->assertFalse($settings->read_audio_enabled);
         $this->assertDatabaseHas('audit_logs', ['action' => 'ai_settings.updated']);

@@ -7,6 +7,8 @@ use Minishlink\WebPush\VAPID;
 
 class AlertSetting extends Model
 {
+    use \App\Models\Concerns\SingleRow;
+
     protected $fillable = [
         'vapid_public_key', 'vapid_private_key', 'whatsapp_number', 'email',
         'webhook_silence_hours', 'health', 'last_health_at',
@@ -23,8 +25,7 @@ class AlertSetting extends Model
 
     public static function current(): self
     {
-        $settings = static::firstOrCreate(['id' => 1]);
-        $settings = $settings->wasRecentlyCreated ? $settings->fresh() : $settings;
+        $settings = static::singleRow();
 
         // Las llaves VAPID para notificaciones push se generan solas la primera vez.
         if (! $settings->vapid_public_key) {

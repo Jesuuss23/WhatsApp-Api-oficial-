@@ -14,13 +14,14 @@ class ReportController extends Controller
     public function index()
     {
         // 1. Totales Generales
-        $totalSales = Order::where('status', 'entregado')->sum('total');
+        $totalSales = (float) Order::where('status', 'entregado')->sum('total');
         $totalOrders = Order::where('status', 'entregado')->count();
 
         // 2. Ventas por Origen (IA vs Humano)
         $salesBySeller = Order::where('status', 'entregado')
             ->select('seller_type', DB::raw('SUM(total) as total_amount'), DB::raw('COUNT(*) as total_orders'))
             ->groupBy('seller_type')
+            ->withCasts(['total_amount' => 'float', 'total_orders' => 'integer'])
             ->get();
 
         // 3. Ranking de Asesores Humanos
@@ -30,6 +31,7 @@ class ReportController extends Controller
             ->with('seller')
             ->select('user_id', DB::raw('SUM(total) as total_amount'), DB::raw('COUNT(*) as total_orders'))
             ->groupBy('user_id')
+            ->withCasts(['total_amount' => 'float', 'total_orders' => 'integer'])
             ->get();
 
         // 4. Rendimiento por Repartidor (con entregas hoy y pendientes)
@@ -40,12 +42,15 @@ class ReportController extends Controller
             ->selectRaw("SUM(CASE WHEN status = 'entregado' AND DATE(delivered_at) = ? THEN 1 ELSE 0 END) as delivered_today", [today()->toDateString()])
             ->selectRaw("SUM(CASE WHEN status IN ('aprobado_delivery', 'en_ruta') THEN 1 ELSE 0 END) as pending")
             ->groupBy('repartidor_id')
+            // MySQL devuelve las sumas como texto; se normalizan a números.
+            ->withCasts(['total_delivered' => 'integer', 'delivered_today' => 'integer', 'pending' => 'integer'])
             ->with('repartidor')
             ->get();
 
         // 5. Métrica de Alertas IA
         $alertStats = AiAlert::select('type', DB::raw('COUNT(*) as total'))
             ->groupBy('type')
+            ->withCasts(['total' => 'integer'])
             ->get();
 
         return Inertia::render('Reports/Index', [

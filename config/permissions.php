@@ -42,6 +42,8 @@ return [
         'catalog.manage'       => [],
         'contacts.export'      => [],
         'payments.manage'      => [],
+        'privacy.manage'       => [],
+        'system.manage'        => [],
         'users.manage'         => [],
         'whatsapp.manage'      => [],
     ],

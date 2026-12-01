@@ -100,19 +100,20 @@ class HealthMonitor
 
     public function checkQueue(): array
     {
-        if (config('queue.default') !== 'database' || ! Schema::hasTable('jobs')) {
-            return self::result('ok', 'Cola '.config('queue.default').'.');
-        }
-
-        $oldest = DB::table('jobs')->whereNull('reserved_at')->min('available_at');
+        // Funciona con cualquier driver (database o Redis): system:heartbeat
+        // envía una prueba de vida cada minuto y el worker la marca al procesarla.
+        $sent = (int) Cache::get('heartbeat:queue_sent', 0);
+        $done = (int) Cache::get('heartbeat:queue', 0);
         $failed = Schema::hasTable('failed_jobs')
             ? DB::table('failed_jobs')->where('failed_at', '>=', now()->subDay())->count()
             : 0;
 
-        if ($oldest && $oldest < now()->subMinutes(self::QUEUE_STUCK_MINUTES)->getTimestamp()) {
-            $pending = DB::table('jobs')->count();
-            $message = "Hay {$pending} trabajos esperando hace más de ".self::QUEUE_STUCK_MINUTES.' minutos. Revisa que el worker (queue:work) esté corriendo.';
+        if ($sent && $done < $sent && $sent < now()->subMinutes(self::QUEUE_STUCK_MINUTES)->getTimestamp()) {
+            $pending = self::queueSize();
+            $message = 'La cola no procesa trabajos hace más de '.self::QUEUE_STUCK_MINUTES.' minutos'
+                .($pending !== null ? " ({$pending} esperando)" : '').'. Revisa que el worker (queue:work) esté corriendo.';
             $this->alerts->send('queue_stuck', 'La cola de trabajos está detenida', $message, [
+                'url' => route('system.index', [], false),
                 'throttle_key' => 'stuck',
                 'throttle_minutes' => 30,
             ]);
@@ -120,9 +121,22 @@ class HealthMonitor
             return self::result('fail', $message);
         }
 
+        if (! $sent) {
+            return self::result('warn', 'Todavía no hay pruebas de vida de la cola (¿corre el scheduler?).');
+        }
+
         return $failed > 0
             ? self::result('warn', "{$failed} trabajos fallidos en las últimas 24 h.")
             : self::result('ok', 'La cola avanza con normalidad.');
+    }
+
+    public static function queueSize(): ?int
+    {
+        try {
+            return \Illuminate\Support\Facades\Queue::size();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public function checkCulqi(): array

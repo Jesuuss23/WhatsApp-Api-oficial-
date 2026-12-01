@@ -43,6 +43,8 @@ class HandleInertiaRequests extends Middleware
                     'nombre'   => $user->nombre,
                     'apellido' => $user->apellido,
                     'email'    => $user->email,
+                    'two_factor' => $user->hasTwoFactor(),
+                    'two_factor_required' => $user->requiresTwoFactor(),
                 ] : null,
                 'rol'       => $user?->roleName(),
                 'abilities' => $user ? $user->abilities() : [],
@@ -62,6 +64,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error'   => fn () => $request->session()->get('error'),
                 'conversation_id' => fn () => $request->session()->get('conversation_id'),
+                'recoveryCodes' => fn () => $request->session()->get('recoveryCodes'),
             ],
         ];
     }
