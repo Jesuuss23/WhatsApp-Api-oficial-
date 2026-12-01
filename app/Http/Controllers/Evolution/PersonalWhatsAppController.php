@@ -237,6 +237,84 @@ class PersonalWhatsAppController extends Controller
         return back()->with('success', 'En cola: sale en unos segundos, con pausa y «escribiendo…».');
     }
 
+    /** Números conectados que el usuario puede usar (para el modal de Reenviar). */
+    public function available(Request $request)
+    {
+        return response()->json(PersonalAccount::visibleTo($request->user())->where('status', 'connected')->orderBy('name')->get()
+            ->map(fn (PersonalAccount $a) => ['id' => $a->id, 'name' => $a->name, 'phone' => $a->phone, 'chats_count' => $a->chats()->count()]));
+    }
+
+    /**
+     * Reenvío híbrido: un mensaje del chat oficial sale por un número personal
+     * hacia chats, grupos o números escritos (de a uno, por la cola humana).
+     */
+    public function forward(Request $request, \App\Services\Evolution\PersonalSender $sender)
+    {
+        abort_unless($request->user()->can('chat'), 403);
+        $data = $request->validate([
+            'message_id' => ['required', 'integer', 'exists:messages,id'],
+            'account_id' => ['required', 'integer'],
+            'chat_ids' => ['array', 'max:5'],
+            'chat_ids.*' => ['integer'],
+            'numbers' => ['array', 'max:5'],
+            'numbers.*' => ['string', 'max:32'],
+        ]);
+        $account = PersonalAccount::findOrFail($data['account_id']);
+        abort_unless($account->canUse($request->user()), 403);
+        if (! $account->isConnected()) {
+            return response()->json(['message' => "«{$account->name}» no está conectado."], 422);
+        }
+
+        $chats = $account->chats()->whereIn('id', $data['chat_ids'] ?? [])->get();
+        $numbers = collect($data['numbers'] ?? [])->map(fn ($n) => trim($n))->filter()->unique()->values();
+        if ($chats->isEmpty() && $numbers->isEmpty()) {
+            return response()->json(['message' => 'Elige al menos un chat, grupo o número.'], 422);
+        }
+        if ($chats->count() + $numbers->count() > 5) {
+            return response()->json(['message' => 'Máximo 5 destinos por reenvío (protege el número contra bloqueos).'], 422);
+        }
+
+        $original = \App\Models\Message::with(['attachments', 'conversation'])->findOrFail($data['message_id']);
+        $payload = \App\Http\Controllers\ChatController::forwardPayload($original);
+        if (! $payload) {
+            return response()->json(['message' => 'Este mensaje no se puede reenviar.'], 422);
+        }
+        $payload = [
+            'type' => $payload['type'],
+            'text' => $payload['type'] === 'text' ? $payload['text'] : ($payload['caption'] ?? null),
+            'media_path' => $payload['media_path'] ?? null, // el mismo archivo, sin copia
+            'mime_type' => $payload['mime_type'] ?? null,
+            'filename' => $payload['filename'] ?? null,
+            'source_message_id' => $original->id,
+        ];
+
+        $labels = [];
+        try {
+            foreach ($chats as $chat) {
+                $sender->queue($account, $chat, $payload, $request->user());
+                $labels[] = $chat->label();
+            }
+            foreach ($numbers as $number) {
+                $sender->queue($account, $number, $payload, $request->user());
+                $labels[] = '+'.\App\Services\Evolution\PersonalSender::normalizeNumber($number);
+            }
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        // Queda constancia en el chat oficial (nota interna, el cliente no la ve).
+        if ($original->conversation?->contact_id) {
+            \App\Models\ContactNote::create([
+                'contact_id' => $original->conversation->contact_id,
+                'user_id' => $request->user()->id,
+                'body' => 'Reenviado por WhatsApp personal «'.$account->name.'» a: '.implode(', ', $labels).'.',
+            ]);
+        }
+        Audit::log('personal_whatsapp.forward', $account, ['message_id' => $original->id, 'to' => $labels]);
+
+        return response()->json(['queued' => count($labels), 'message' => 'En cola por «'.$account->name.'»: sale en unos segundos, de a uno.']);
+    }
+
     public function update(Request $request, PersonalAccount $account)
     {
         abort_unless($account->canManage($request->user()), 403);

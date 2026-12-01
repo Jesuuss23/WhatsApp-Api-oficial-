@@ -412,6 +412,8 @@ Route::middleware('auth')->group(function () {
         $c = \App\Http\Controllers\Evolution\PersonalWhatsAppController::class;
         Route::get('/', [$c, 'index'])->name('index');
         Route::put('/server', [$c, 'saveServer'])->middleware('can:personal_whatsapp.manage')->name('server');
+        Route::get('/available', [$c, 'available'])->name('available');
+        Route::post('/forward', [$c, 'forward'])->middleware('throttle:20,1')->name('forward');
         Route::post('/', [$c, 'store'])->middleware('throttle:10,1')->name('store');
         Route::get('/{account}/qr', [$c, 'qr'])->middleware('throttle:40,1')->name('qr');
         Route::post('/{account}/refresh', [$c, 'refresh'])->middleware('throttle:20,1')->name('refresh');
