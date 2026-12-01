@@ -56,8 +56,10 @@ const isSticker = computed(() => props.msg.tipo === 'sticker' && props.msg.attac
             <!-- Acciones -->
             <div
                 :class="[
-                    'absolute top-1 z-10 flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-within:opacity-100',
-                    mine ? 'right-full mr-1' : 'left-full ml-1',
+                    'absolute bottom-full z-10 mb-1 flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-within:opacity-100',
+                    // En celular van encima de la burbuja; en pantallas anchas, al costado.
+                    'sm:bottom-auto sm:top-1 sm:mb-0',
+                    mine ? 'right-0 sm:right-full sm:mr-1' : 'left-0 sm:left-full sm:ml-1',
                 ]"
             >
                 <button v-if="!msg.eliminado" type="button" class="rounded p-1 text-fg-subtle hover:bg-subtle hover:text-fg" title="Responder" aria-label="Responder" @click="emit('reply', msg)">

@@ -160,7 +160,7 @@ defineExpose({
                     v-model="text"
                     rows="1"
                     class="ui-input max-h-40 min-h-[2.25rem] flex-1 resize-none py-2 leading-5"
-                    :placeholder="windowOpen ? 'Escribe un mensaje… ( / para respuestas rápidas)' : 'Ventana cerrada: usa una plantilla'"
+                    :placeholder="windowOpen ? 'Escribe un mensaje…' : 'Ventana cerrada: usa una plantilla'"
                     aria-label="Mensaje"
                     @input="resize"
                     @keydown="onKeydown"

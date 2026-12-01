@@ -49,13 +49,21 @@ const rows = computed(() =>
     list.value.map((msg, i) => ({ msg, showDate: i === 0 || msg.date !== list.value[i - 1].date })),
 );
 
+// El desplazamiento hecho por código no muestra la fecha flotante.
+let programmatic = 0;
 function scrollToBottom(smooth = false) {
     nextTick(() => {
         const el = scroller.value;
-        if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+        if (!el) return;
+        programmatic = Date.now();
+        el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
         unseen.value = 0;
     });
 }
+
+// Si cambia el alto visible (teclado del celular, cuadro de texto que crece,
+// filas que terminan de medirse) y estábamos abajo, seguimos abajo.
+let resizer = null;
 
 async function loadOlder() {
     if (!more.value || loadingOlder.value || !list.value.length) return;
@@ -82,6 +90,7 @@ function onScroll() {
     if (el.scrollTop < 300) loadOlder();
 
     // Fecha flotante mientras se desplaza
+    if (Date.now() - programmatic < 600) return;
     const top = el.getBoundingClientRect().top;
     let label = '';
     for (const s of el.querySelectorAll('[data-day]')) {
@@ -145,6 +154,12 @@ async function toggleFavorite(ruta) {
 const channel = `conversation.${props.active.id}`;
 onMounted(() => {
     scrollToBottom();
+    requestAnimationFrame(() => scrollToBottom());
+    if (window.ResizeObserver && scroller.value) {
+        resizer = new ResizeObserver(() => atBottom.value && scrollToBottom());
+        resizer.observe(scroller.value);
+        if (scroller.value.firstElementChild) resizer.observe(scroller.value.firstElementChild);
+    }
     loadFavorites();
     try {
         echo.private(channel)
@@ -157,6 +172,7 @@ onMounted(() => {
     }
 });
 onBeforeUnmount(() => {
+    resizer?.disconnect();
     try {
         echo.leave(channel);
     } catch {

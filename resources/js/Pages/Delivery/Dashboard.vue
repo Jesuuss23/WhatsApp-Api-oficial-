@@ -2,7 +2,7 @@
 import axios from 'axios';
 import { computed, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Banknote, Camera, CheckCircle2, MapPin, MessageSquare, Navigation, Package, Phone, PartyPopper, User, Bike } from 'lucide-vue-next';
+import { Banknote, Camera, CheckCircle2, MapPin, MessageSquare, Navigation, Package, Phone, PartyPopper, User, Bike, X } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty } from '@/Components/ui';
 import { money, statusOf } from '@/lib/format';
@@ -138,7 +138,7 @@ const pending = computed(() => props.orders.filter((o) => o.status !== 'entregad
                         <UiButton :icon="Navigation" block @click="openMaps(order.address, order.district)">Ver mapa</UiButton>
                         <UiButton v-if="order.internal_conversation_id" :icon="MessageSquare" block :href="route('internal-chat.show', order.internal_conversation_id)">Chat asesor</UiButton>
                     </div>
-                    <UiButton variant="primary" size="lg" block :icon="CheckCircle2" @click="toggle(order.id)">
+                    <UiButton :variant="active === order.id ? 'secondary' : 'primary'" size="lg" block :icon="active === order.id ? X : CheckCircle2" @click="toggle(order.id)">
                         {{ active === order.id ? 'Cancelar' : 'Marcar como entregado' }}
                     </UiButton>
 
