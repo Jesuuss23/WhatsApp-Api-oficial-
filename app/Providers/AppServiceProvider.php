@@ -22,6 +22,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // Una instancia por petición o trabajo de la cola: los discos se arman una vez y se renuevan entre trabajos.
         $this->app->scoped(\App\Services\Storage\MediaDisks::class);
+
+        // Al entrar con llave de acceso se registra el dispositivo y se audita.
+        $this->app->singleton(\Laravel\Passkeys\Contracts\PasskeyLoginResponse::class, \App\Http\Responses\PasskeyLoginResponse::class);
     }
 
     public function boot(): void
@@ -41,6 +44,15 @@ class AppServiceProvider extends ServiceProvider
 
         $this->registerPermissions();
         $this->registerRateLimiters();
+
+        \Illuminate\Support\Facades\Event::listen(\Laravel\Passkeys\Events\PasskeyRegistered::class, fn ($e) => \App\Support\Audit::log('passkey.registered', $e->user, ['name' => $e->passkey->name]));
+
+        // Una llave de acceso válida no salta las reglas: usuario activo y redes del Superadministrador.
+        \Laravel\Passkeys\Passkeys::authorizeLoginUsing(function (Request $request, $user) {
+            app(\App\Services\Auth\LoginFlow::class)->ensureAllowed($request, $user, 'credential');
+
+            return true;
+        });
     }
 
     /**

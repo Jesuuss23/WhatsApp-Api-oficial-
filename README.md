@@ -142,6 +142,11 @@ Todos los usuarios tienen acceso a su perfil y al chat interno.
   `TRUSTED_DEVICE_DAYS` días (30 por defecto); restablecer el segundo factor quita esa confianza.
 - Redes permitidas: el Superadministrador puede limitar su rol a la IP de la oficina o la VPN (IP o
   rangos CIDR). Rescate en el servidor: `php artisan security:superadmin-ips --clear`.
+- Llaves de acceso (passkeys/WebAuthn): huella, Face ID, Windows Hello o llave física; entran sin
+  contraseña ni código del celular, pero respetan las redes permitidas y los usuarios desactivados.
+- Entrar con Google (opcional, `GOOGLE_CLIENT_ID`): solo para usuarios que ya existen; sigue pidiendo el código.
+- Correo de respaldo confirmado: recibe los avisos de seguridad y sirve para recuperar la contraseña.
+- Acceso de emergencia desde el servidor: `php artisan security:emergency-access correo` (un uso, 15 min).
 
 En producción usa `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y HTTPS.
 Recomendado en Nginx: no ejecutar PHP dentro de `public/storage`.

@@ -91,6 +91,10 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile/devices/{device}', [\App\Http\Controllers\Auth\DeviceController::class, 'destroy'])->name('profile.devices.destroy');
     Route::delete('/profile/devices', [\App\Http\Controllers\Auth\DeviceController::class, 'destroyOthers'])->name('profile.devices.destroy-others');
     Route::delete('/profile/devices/{device}/trust', [\App\Http\Controllers\Auth\DeviceController::class, 'untrust'])->name('profile.devices.untrust');
+    Route::delete('/profile/google', [ProfileController::class, 'unlinkGoogle'])->name('profile.google.unlink');
+    Route::put('/profile/backup-email', [\App\Http\Controllers\Auth\BackupEmailController::class, 'update'])->middleware('throttle:6,1')->name('profile.backup-email');
+    Route::post('/profile/passkeys/confirm-password', [\App\Http\Controllers\Auth\PasskeyController::class, 'confirmPassword'])->middleware('throttle:6,1')->name('profile.passkeys.confirm-password');
+    Route::delete('/profile/passkeys/{passkey}', [\App\Http\Controllers\Auth\PasskeyController::class, 'destroy'])->middleware('throttle:6,1')->name('profile.passkeys.destroy');
     Route::put('/profile/allowed-ips', [\App\Http\Controllers\Auth\DeviceController::class, 'updateAllowedIps'])->middleware('throttle:6,1')->name('profile.allowed-ips');
 
     // Chat interno del equipo (todos los usuarios)

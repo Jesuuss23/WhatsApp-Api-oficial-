@@ -115,6 +115,10 @@ TWO_FACTOR_ROLES=Superadministrador,Administrador,Supervisor
 # Días que un dispositivo «de confianza» entra sin código (0 = siempre se pide)
 TRUSTED_DEVICE_DAYS=30
 
+# Opcional: botón «Entrar con Google» (solo usuarios que ya existen)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
 # Opcional: Sentry además del registro interno de errores
 SENTRY_LARAVEL_DSN=
 ```
@@ -127,6 +131,24 @@ Superadministrador queda fuera (cambió la IP de la oficina), en el servidor:
 php artisan security:superadmin-ips --clear            # quita la restricción
 php artisan security:superadmin-ips --add=190.1.2.3    # o agrega la IP nueva
 ```
+
+**Llaves de acceso (passkeys):** quedan atadas al dominio de `APP_URL` (debe ser el dominio real con
+HTTPS). Si cambias de dominio, cada usuario tiene que crear sus llaves otra vez.
+
+**Entrar con Google:** en Google Cloud Console → APIs y servicios → Credenciales, crea un «ID de cliente
+de OAuth» de tipo «Aplicación web» con el URI de redirección `https://TU-DOMINIO/auth/google/callback`
+y copia el ID y el secreto en `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Solo entra quien ya tiene
+usuario con ese mismo correo; el código del celular se sigue pidiendo.
+
+**Acceso de emergencia:** si el Superadministrador perdió el celular y los códigos de recuperación,
+desde la consola del servidor:
+
+```bash
+php artisan security:emergency-access jefe@tu-empresa.com
+```
+
+Imprime un enlace de un solo uso que vence en 15 minutos. Entra sin código ni restricción de red,
+queda en la auditoría y avisa por correo al Superadministrador.
 
 Si dejas `BACKUP_DISK=backups`, las copias quedan en `storage/app/private/backups` del mismo VPS:
 sirven contra errores humanos, pero no si se pierde el servidor. Usa un almacenamiento externo.

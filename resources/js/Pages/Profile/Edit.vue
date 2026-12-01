@@ -1,7 +1,9 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { Copy, Globe, KeyRound, LogOut, Monitor, Moon, ShieldCheck, ShieldOff, Sun } from 'lucide-vue-next';
+import { Copy, Fingerprint, Globe, KeyRound, LogOut, Mail, Monitor, Moon, Plus, ShieldCheck, ShieldOff, Sun, Trash2 } from 'lucide-vue-next';
+import { Passkeys } from '@laravel/passkeys';
+import { passkeyMessage } from '@/passkeyErrors';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiField, UiInput, UiTextarea } from '@/Components/ui';
 import { useTheme } from '@/composables/useTheme';
@@ -10,6 +12,10 @@ const props = defineProps({
     devices: { type: Array, default: () => [] },
     trustDays: { type: Number, default: 0 },
     allowedIps: { type: Object, default: null },
+    passkeys: { type: Array, default: () => [] },
+    backupEmail: { type: Object, default: () => ({ email: null, verified: false }) },
+    googleLinked: { type: Boolean, default: false },
+    googleEnabled: { type: Boolean, default: false },
 });
 
 const page = usePage();
@@ -40,6 +46,45 @@ function revokeOthers() {
     if (confirm('¿Cerrar la sesión en todos los demás dispositivos?')) router.delete(route('profile.devices.destroy-others'), { preserveScroll: true });
 }
 const untrust = (device) => router.delete(route('profile.devices.untrust', device.id), { preserveScroll: true });
+
+// ----- Llaves de acceso
+const passkeySupported = Passkeys.isSupported();
+const pk = useForm({ name: '', password: '' });
+const pkOpen = ref(false);
+const pkError = ref(null);
+async function addPasskey() {
+    pk.processing = true;
+    pk.clearErrors();
+    pkError.value = null;
+    try {
+        await window.axios.post(route('profile.passkeys.confirm-password'), { password: pk.password });
+    } catch (e) {
+        pk.setError('password', e.response?.data?.errors?.password?.[0] ?? 'No se pudo confirmar la contraseña.');
+        pk.processing = false;
+        return;
+    }
+    try {
+        await Passkeys.register({ name: pk.name || 'Mi llave' });
+        pk.reset();
+        pkOpen.value = false;
+        router.reload({ only: ['passkeys'] });
+    } catch (e) {
+        pkError.value = passkeyMessage(e, 'No se pudo guardar la llave de acceso.');
+    } finally {
+        pk.processing = false;
+    }
+}
+const pkDelete = useForm({ password: '' });
+const pkDeleting = ref(null);
+const deletePasskey = () => pkDelete.delete(route('profile.passkeys.destroy', pkDeleting.value), {
+    preserveScroll: true,
+    onSuccess: () => { pkDelete.reset(); pkDeleting.value = null; },
+});
+
+// ----- Correo de respaldo
+const backup = useForm({ backup_email: props.backupEmail.email ?? '', password: '' });
+const saveBackup = () => backup.put(route('profile.backup-email'), { preserveScroll: true, onSuccess: () => backup.reset('password') });
+const unlinkGoogle = () => confirm('¿Desvincular tu cuenta de Google?') && router.delete(route('profile.google.unlink'), { preserveScroll: true });
 
 // ----- Redes permitidas (Superadministrador)
 const ipsForm = useForm({ ips: (props.allowedIps?.list ?? []).join('\n'), password: '' });
@@ -143,6 +188,62 @@ const themes = [
                             <UiButton @click="tfaAction = null">Cancelar</UiButton>
                             <UiButton type="submit" :variant="tfaAction === 'disable' ? 'danger' : 'primary'" :loading="tfa.processing">{{ tfaAction === 'disable' ? 'Desactivar' : 'Generar' }}</UiButton>
                         </form>
+                    </template>
+                </UiCard>
+
+                <UiCard title="Llaves de acceso" description="Entra con la huella, Face ID, Windows Hello o una llave física, sin contraseña ni código del celular.">
+                    <template #actions>
+                        <UiButton v-if="passkeySupported && !pkOpen" size="sm" :icon="Plus" @click="pkOpen = true">Agregar</UiButton>
+                    </template>
+                    <p v-if="!passkeySupported" class="text-sm text-fg-muted">Este navegador no admite llaves de acceso.</p>
+                    <form v-if="pkOpen" class="mb-4 flex flex-wrap items-end gap-2" @submit.prevent="addPasskey">
+                        <UiField label="Nombre" for="pk_name" class="min-w-[160px] flex-1">
+                            <UiInput id="pk_name" v-model="pk.name" placeholder="Laptop de la oficina" maxlength="60" />
+                        </UiField>
+                        <UiField label="Tu contraseña" for="pk_password" :error="pk.errors.password" class="min-w-[160px] flex-1">
+                            <UiInput id="pk_password" v-model="pk.password" type="password" autocomplete="current-password" required />
+                        </UiField>
+                        <UiButton @click="pkOpen = false">Cancelar</UiButton>
+                        <UiButton type="submit" variant="primary" :icon="Fingerprint" :loading="pk.processing">Crear llave</UiButton>
+                    </form>
+                    <p v-if="pkError" class="mb-3 text-xs text-danger">{{ pkError }}</p>
+                    <ul v-if="passkeys.length" class="divide-y divide-line">
+                        <li v-for="p in passkeys" :key="p.id" class="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                            <Fingerprint class="h-4 w-4 text-fg-subtle" />
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-medium text-fg">{{ p.name }}</p>
+                                <p class="text-xs text-fg-subtle">{{ p.authenticator || 'Llave de acceso' }} · Creada {{ fmt(p.created_at) }} · Último uso {{ fmt(p.last_used_at) }}</p>
+                            </div>
+                            <form v-if="pkDeleting === p.id" class="flex items-end gap-2" @submit.prevent="deletePasskey">
+                                <UiInput v-model="pkDelete.password" type="password" placeholder="Contraseña" autocomplete="current-password" class="w-36" :error="pkDelete.errors.password" />
+                                <UiButton size="xs" @click="pkDeleting = null">Cancelar</UiButton>
+                                <UiButton type="submit" size="xs" variant="danger" :loading="pkDelete.processing">Eliminar</UiButton>
+                            </form>
+                            <UiButton v-else size="xs" variant="danger-soft" :icon="Trash2" @click="pkDeleting = p.id">Eliminar</UiButton>
+                        </li>
+                    </ul>
+                    <p v-if="pkDelete.errors.password" class="mt-2 text-xs text-danger">{{ pkDelete.errors.password }}</p>
+                    <p v-else-if="passkeySupported && !passkeys.length && !pkOpen" class="text-sm text-fg-muted">Aún no tienes llaves. Es la forma más segura de entrar.</p>
+                </UiCard>
+
+                <UiCard title="Correo de respaldo" description="Recibe los avisos de seguridad y sirve para recuperar la contraseña si pierdes el correo principal.">
+                    <template #actions>
+                        <UiBadge v-if="backupEmail.email" :tone="backupEmail.verified ? 'success' : 'warning'" dot>{{ backupEmail.verified ? 'Confirmado' : 'Falta confirmar' }}</UiBadge>
+                    </template>
+                    <form id="backup-email" class="space-y-4" @submit.prevent="saveBackup">
+                        <UiField label="Correo de respaldo" for="backup_email" :error="backup.errors.backup_email" hint="Vacío para quitarlo. Te enviaremos un enlace para confirmarlo.">
+                            <UiInput id="backup_email" v-model="backup.backup_email" :icon="Mail" type="email" autocomplete="email" />
+                        </UiField>
+                        <UiField label="Confirma con tu contraseña" for="backup_password" :error="backup.errors.password">
+                            <UiInput id="backup_password" v-model="backup.password" type="password" autocomplete="current-password" />
+                        </UiField>
+                    </form>
+                    <div v-if="googleEnabled" class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-sm">
+                        <span class="text-fg-muted">{{ googleLinked ? 'Tu cuenta de Google está vinculada para entrar.' : 'Puedes entrar con la cuenta de Google de tu mismo correo.' }}</span>
+                        <UiButton v-if="googleLinked" size="xs" @click="unlinkGoogle">Desvincular Google</UiButton>
+                    </div>
+                    <template #footer>
+                        <UiButton type="submit" form="backup-email" variant="primary" :loading="backup.processing">Guardar</UiButton>
                     </template>
                 </UiCard>
 

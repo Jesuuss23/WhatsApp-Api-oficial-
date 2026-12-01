@@ -11,7 +11,7 @@ use Illuminate\Notifications\Notification;
 /**
  * Correo cuando alguien entra a tu cuenta desde un dispositivo nuevo.
  */
-class NewDeviceSignIn extends Notification implements ShouldQueue
+class NewDeviceSignIn extends Notification implements SecurityNotice, ShouldQueue
 {
     use Queueable;
 
