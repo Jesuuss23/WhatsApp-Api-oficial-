@@ -21,6 +21,13 @@ class MessageStatusService
             return null;
         }
 
+        // En un grupo llega un estado por cada participante: el mensaje muestra el
+        // más avanzado, y que falle para una sola persona no lo marca como fallido.
+        $participant = $status['recipient_participant_id'] ?? $status['participant_recipient_id'] ?? null;
+        if (($status['recipient_type'] ?? null) === 'group' && $participant && $next === MessageStatus::Failed) {
+            return null;
+        }
+
         $message = Message::where('meta_message_id', $metaId)->first();
 
         if (! $message) {

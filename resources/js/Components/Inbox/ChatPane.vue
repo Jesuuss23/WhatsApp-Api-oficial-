@@ -45,7 +45,8 @@ let floatTimer = null;
 
 const sender = useMessageSender(props.active.id, list);
 const { multi: multiLine, lineName } = useLines();
-const isWhatsApp = computed(() => (props.active.channel ?? 'whatsapp') === 'whatsapp');
+// Grupos de WhatsApp también salen por la línea y aceptan plantillas.
+const isWhatsApp = computed(() => ['whatsapp', 'group'].includes(props.active.channel ?? 'whatsapp'));
 const windowOpen = computed(() => props.active.window_open ?? true);
 
 const rows = computed(() =>
@@ -206,7 +207,7 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
                     </span>
                 </span>
             </button>
-            <div class="hidden items-center gap-2 rounded-lg border border-line px-2 py-1 sm:flex">
+            <div v-if="active.channel !== 'group'" class="hidden items-center gap-2 rounded-lg border border-line px-2 py-1 sm:flex">
                 <UiSwitch :model-value="aiOn" size="sm" @update:model-value="emit('toggle-ai')" />
                 <span class="text-xs font-medium text-fg-muted">IA</span>
             </div>

@@ -406,6 +406,20 @@ Route::middleware('auth')->group(function () {
         Route::delete('/pages/{page}', [\App\Http\Controllers\MetaPagesController::class, 'destroy'])->name('destroy');
     });
 
+    Route::middleware('can:whatsapp.manage')->prefix('groups')->name('groups.')->group(function () {
+        $c = \App\Http\Controllers\WhatsAppGroupsController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::post('/', [$c, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::put('/{group}', [$c, 'update'])->name('update');
+        Route::post('/{group}/sync', [$c, 'sync'])->middleware('throttle:20,1')->name('sync');
+        Route::post('/{group}/link', [$c, 'resetLink'])->name('link');
+        Route::post('/{group}/remove', [$c, 'removeParticipant'])->name('remove');
+        Route::post('/{group}/requests', [$c, 'answerRequest'])->name('requests');
+        Route::post('/{group}/invite', [$c, 'sendInvite'])->name('invite');
+        Route::get('/{group}/chat', [$c, 'chat'])->name('chat');
+        Route::delete('/{group}', [$c, 'destroy'])->name('destroy');
+    });
+
     Route::middleware('can:users.manage')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');

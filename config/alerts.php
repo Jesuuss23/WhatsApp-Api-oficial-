@@ -64,6 +64,12 @@ return [
             'roles' => ['Supervisor'],
             'channels' => ['panel'],
         ],
+        'group_event' => [
+            'label' => 'Grupo de WhatsApp: solicitud, suspensión o error',
+            'severity' => 'media',
+            'roles' => ['Supervisor'],
+            'channels' => ['panel', 'push'],
+        ],
         'ai_error' => [
             'label' => 'La IA no pudo responder',
             'severity' => 'alta',

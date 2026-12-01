@@ -155,7 +155,7 @@ class WhatsAppService
     /**
      * @param  array{type: string, link?: string, text?: string}|null  $header  cabecera con imagen/video/documento (link) o texto variable
      */
-    public function sendTemplate(string $to, string $templateName, string $languageCode = 'es', array $parameters = [], ?array $header = null): array
+    public function sendTemplate(string $to, string $templateName, string $languageCode = 'es', array $parameters = [], ?array $header = null, string $recipientType = 'individual'): array
     {
         $languagesToTry = array_unique([$languageCode, 'es', 'es_LA', 'es_PE', 'es_ES']);
 
@@ -185,7 +185,7 @@ class WhatsAppService
             }
 
             try {
-                return $this->send(['to' => $to, 'type' => 'template', 'template' => $template]);
+                return $this->send(['recipient_type' => $recipientType, 'to' => $to, 'type' => 'template', 'template' => $template]);
             } catch (WhatsAppApiException $e) {
                 if ($e->metaCode !== '132001') {
                     throw $e;
@@ -233,6 +233,26 @@ class WhatsAppService
                 ->timeout($timeout)
                 ->acceptJson()
                 ->post($this->config->baseUrl().$path, $body);
+        } catch (ConnectionException $e) {
+            throw WhatsAppApiException::connection($e);
+        }
+
+        if ($response->failed()) {
+            throw WhatsAppApiException::fromResponse($response);
+        }
+
+        return $response->json() ?? [];
+    }
+
+    protected function delete(string $path, array $body = [], int $timeout = 20): array
+    {
+        $this->ensureConfigured();
+
+        try {
+            $response = Http::withToken($this->config->accessToken)
+                ->timeout($timeout)
+                ->acceptJson()
+                ->send('DELETE', $this->config->baseUrl().$path, $body ? ['json' => $body] : []);
         } catch (ConnectionException $e) {
             throw WhatsAppApiException::connection($e);
         }

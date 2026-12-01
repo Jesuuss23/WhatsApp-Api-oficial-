@@ -49,7 +49,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
         Message::withoutTouching(fn () => $message->increment('send_attempts'));
 
         try {
-            if (! $message->contact->isWhatsApp()) {
+            if (! $message->contact->isWhatsApp() && ! $message->contact->isGroup()) {
                 $metaId = $this->sendByMessenger($message, $converter);
                 $this->markSent($message, $metaId, null);
 
@@ -59,13 +59,18 @@ class SendWhatsAppMessageJob implements ShouldQueue
             // Por la línea del chat: el cliente ve la respuesta en el mismo número al que escribió.
             $whatsapp = WhatsAppService::forConversation($message->conversation);
             $data = $message->outbound_payload ?? [];
+            $isGroup = $message->contact->isGroup();
+            if ($isGroup) {
+                $this->checkGroup($message, $data);
+            }
             $result = ($data['type'] ?? null) === 'template'
                 ? $whatsapp->sendTemplate(
-                    $message->contact->whatsapp_id,
+                    $isGroup ? $message->contact->channelUserId() : $message->contact->whatsapp_id,
                     (string) ($data['template']['name'] ?? ''),
                     (string) ($data['template']['language'] ?? 'es'),
                     (array) ($data['template']['params'] ?? []),
                     $data['template']['header'] ?? null,
+                    $isGroup ? 'group' : 'individual',
                 )
                 : $whatsapp->send($this->buildPayload($message, $converter));
         } catch (WhatsAppApiException $e) {
@@ -124,6 +129,21 @@ class SendWhatsAppMessageJob implements ShouldQueue
         return $result['message_id'] ?? null;
     }
 
+    /** Grupos: deben seguir activos y no aceptan botones ni listas. */
+    protected function checkGroup(Message $message, array $data): void
+    {
+        $group = $message->contact->group;
+        if (! $group || $group->status === 'deleted') {
+            throw new WhatsAppApiException('Este grupo ya no existe en WhatsApp.', 'group');
+        }
+        if ($group->status === 'suspended') {
+            throw new WhatsAppApiException('WhatsApp suspendió este grupo: no se pueden enviar mensajes hasta que lo libere.', 'group');
+        }
+        if (($data['type'] ?? null) === 'interactive') {
+            throw new WhatsAppApiException('Los grupos no admiten botones ni listas. Envía el texto como mensaje normal.', 'group');
+        }
+    }
+
     public function failed(?Throwable $e): void
     {
         $message = Message::find($this->messageId);
@@ -138,7 +158,10 @@ class SendWhatsAppMessageJob implements ShouldQueue
     protected function buildPayload(Message $message, MediaConverter $converter): array
     {
         $data = $message->outbound_payload ?? [];
-        $to = $message->contact->whatsapp_id;
+        $isGroup = $message->contact->isGroup();
+        // En un grupo el destino es el id del grupo y recipient_type «group».
+        $to = $isGroup ? $message->contact->channelUserId() : $message->contact->whatsapp_id;
+        $extra = $isGroup ? ['recipient_type' => 'group'] : [];
         $type = $data['type'] ?? 'text';
         $replyTo = $data['reply_to_meta_id'] ?? null;
 
@@ -147,7 +170,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
         }
 
         if ($type === 'text') {
-            return WhatsAppService::textPayload($to, (string) ($data['text'] ?? ''), $replyTo, (bool) ($data['preview_url'] ?? false));
+            return $extra + WhatsAppService::textPayload($to, (string) ($data['text'] ?? ''), $replyTo, (bool) ($data['preview_url'] ?? false));
         }
 
         $url = $data['media_url'] ?? null;
@@ -165,7 +188,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
             $url = asset('storage/'.$path);
         }
 
-        return WhatsAppService::mediaPayload($to, $type, $url, $data['caption'] ?? null, $data['filename'] ?? null, $replyTo);
+        return $extra + WhatsAppService::mediaPayload($to, $type, $url, $data['caption'] ?? null, $data['filename'] ?? null, $replyTo);
     }
 
     /**
@@ -175,7 +198,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
     {
         $alerts = app(AlertService::class);
 
-        if (in_array($code, ['190', '10', '200'], true) && $message->contact?->isWhatsApp()) {
+        if (in_array($code, ['190', '10', '200'], true) && ($message->contact?->isWhatsApp() || $message->contact?->isGroup())) {
             $alerts->send('whatsapp_token_invalid', 'WhatsApp rechazó el token de acceso', $reason, [
                 'url' => route('settings.whatsapp.edit', [], false),
                 'throttle_key' => 'token',

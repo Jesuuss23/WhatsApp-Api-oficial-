@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\MetaPage;
 use App\Models\WhatsAppAccount;
+use App\Models\WhatsAppGroup;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use App\Services\WhatsApp\MessageStatusService;
@@ -36,6 +37,11 @@ class WebhookService
                 $contacts = $value['contacts'] ?? [];
                 // Número del negocio que recibió el mensaje (con varias líneas, cada una tiene el suyo).
                 $line = WhatsAppAccount::byPhoneNumberId($value['metadata']['phone_number_id'] ?? null);
+
+                // Grupos: creación, quién entra o sale, solicitudes, cambios y suspensiones.
+                if (! empty($value['groups'])) {
+                    app(\App\Services\WhatsApp\GroupEvents::class)->apply($value['groups'], $line);
+                }
 
                 foreach ($value['messages'] ?? [] as $message) {
                     $contactInfo = collect($contacts)->firstWhere('wa_id', $message['from'] ?? null);
@@ -160,18 +166,32 @@ class WebhookService
             return;
         }
 
-        // Buscar o crear contacto
-        $contact = Contact::firstOrCreate(
-            ['whatsapp_id' => $from],
-            ['nombre_whatsapp' => $profileName, 'channel' => $channel]
-        );
-        if ($page && $contact->wasRecentlyCreated) {
-            // Messenger e Instagram no mandan el nombre en el aviso: se pide aparte.
-            \App\Jobs\FetchChannelProfileJob::dispatch($contact->id, $page->id);
-        }
+        // Mensaje dentro de un grupo: el chat es el del grupo y se guarda quién escribió.
+        $group = null;
+        if (! empty($message['group_id'])) {
+            $group = WhatsAppGroup::firstOrCreate(
+                ['group_id' => (string) $message['group_id']],
+                ['whatsapp_account_id' => $line?->id, 'subject' => 'Grupo', 'status' => 'active'],
+            );
+            $contact = $group->ensureContact();
+            if ($profileName && $from && ! $group->participantName($from)) {
+                $group->addParticipants([['wa_id' => $from, 'name' => $profileName]]);
+                $group->save();
+            }
+        } else {
+            // Buscar o crear contacto
+            $contact = Contact::firstOrCreate(
+                ['whatsapp_id' => $from],
+                ['nombre_whatsapp' => $profileName, 'channel' => $channel]
+            );
+            if ($page && $contact->wasRecentlyCreated) {
+                // Messenger e Instagram no mandan el nombre en el aviso: se pide aparte.
+                \App\Jobs\FetchChannelProfileJob::dispatch($contact->id, $page->id);
+            }
 
-        if ($profileName && empty($contact->nombre_whatsapp)) {
-            $contact->update(['nombre_whatsapp' => $profileName]);
+            if ($profileName && empty($contact->nombre_whatsapp)) {
+                $contact->update(['nombre_whatsapp' => $profileName]);
+            }
         }
 
         // Buscar conversación abierta o crear una
@@ -183,8 +203,9 @@ class WebhookService
         if (!$conversation) {
             $conversation = Conversation::create([
                 'contact_id'          => $contact->id,
-                'estado'              => 'bot',
-                'whatsapp_account_id' => $line?->id,
+                // En un grupo la IA y los flujos no responden: lo atiende el equipo.
+                'estado'              => $group ? 'humano' : 'bot',
+                'whatsapp_account_id' => $line?->id ?? $group?->whatsapp_account_id,
                 'meta_page_id'        => $page?->id,
             ]);
             $newConversation = true;
@@ -218,6 +239,8 @@ class WebhookService
         $messageData = [
             'conversation_id'     => $conversation->id,
             'contact_id'          => $contact->id,
+            'sender_wa_id'        => $group ? mb_substr((string) $from, 0, 32) : null,
+            'sender_name'         => $group ? ($profileName ?? $group->participantName($from)) : null,
             'whatsapp_account_id' => $line?->id,
             'user_id'             => null,
             'meta_message_id'     => $messageId,
@@ -344,7 +367,7 @@ class WebhookService
         // Flujos visuales: reanudan esperas o arrancan por palabra clave, anuncio, etc.
         // Si un flujo se hace cargo del mensaje, la IA no lo responde.
         // BAJA / ALTA y la nota de la encuesta las atiende el sistema; si no, flujos e IA.
-        $handledBySystem = isset($savedMessage) && app(\App\Services\Messaging\CustomerReplies::class)->handle($savedMessage, $conversation);
+        $handledBySystem = $group !== null || isset($savedMessage) && app(\App\Services\Messaging\CustomerReplies::class)->handle($savedMessage, $conversation);
         $handledByFlow = $handledBySystem || app(\App\Services\Flows\FlowTriggers::class)->incomingMessage($savedMessage, $newConversation);
 
         // Los archivos se descargan siempre; la IA responde (si está a cargo)
@@ -353,7 +376,7 @@ class WebhookService
         if (in_array($type, ['image', 'audio', 'video', 'document', 'sticker']) && !empty($mediaId)) {
             $jobs[] = new DownloadMetaMediaJob($savedMessage->id, $mediaId, $type);
         }
-        if ($conversation->estado === 'bot' && ! $handledByFlow) {
+        if ($conversation->estado === 'bot' && ! $handledByFlow && ! $group) {
             $jobs[] = (new \App\Jobs\ProcessAiResponseJob($conversation->id, $savedMessage->id))
                 ->delay(now()->addSeconds(\App\Models\AiSetting::current()->debounce_seconds));
         }

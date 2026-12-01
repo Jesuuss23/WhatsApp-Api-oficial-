@@ -20,7 +20,7 @@ export function useLines() {
     return { lines, multi, lineName, lineLabel };
 }
 
-export const CHANNELS = { whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram' };
+export const CHANNELS = { whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', group: 'Grupo de WhatsApp' };
 
 /** «+51987…» en WhatsApp; el nombre del canal en Messenger e Instagram (no hay teléfono). */
 export function contactHandle(conv) {

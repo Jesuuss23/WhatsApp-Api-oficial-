@@ -46,17 +46,28 @@ class Contact extends Model
         return $this->hasMany(Order::class);
     }
 
-    public const CHANNELS = ['whatsapp' => 'WhatsApp', 'messenger' => 'Messenger', 'instagram' => 'Instagram'];
+    public const CHANNELS = ['whatsapp' => 'WhatsApp', 'messenger' => 'Messenger', 'instagram' => 'Instagram', 'group' => 'Grupo'];
 
     public function isWhatsApp(): bool
     {
         return ($this->channel ?? 'whatsapp') === 'whatsapp';
     }
 
-    /** Id del cliente en Messenger o Instagram (sin el prefijo «fb:» o «ig:»). */
+    /** Chat de un grupo de WhatsApp (Groups API). */
+    public function isGroup(): bool
+    {
+        return $this->channel === 'group';
+    }
+
+    public function group(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(WhatsAppGroup::class);
+    }
+
+    /** Id en su canal, sin el prefijo «fb:», «ig:» o «grp:» (en un grupo, el id del grupo). */
     public function channelUserId(): string
     {
-        return $this->isWhatsApp() ? (string) $this->whatsapp_id : (string) preg_replace('/^(fb|ig):/', '', (string) $this->whatsapp_id);
+        return $this->isWhatsApp() ? (string) $this->whatsapp_id : (string) preg_replace('/^(fb|ig|grp):/', '', (string) $this->whatsapp_id);
     }
 
     /** Teléfono si es de WhatsApp; null en los demás canales. */
