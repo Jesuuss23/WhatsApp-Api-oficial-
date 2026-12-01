@@ -35,7 +35,12 @@ class TemplateController extends Controller
     public function send(Request $request, $conversationId, WhatsAppService $ws)
     {
         $conversation = Conversation::findOrFail($conversationId);
-        $to = $conversation->contact->whatsapp_id;
+        $contact = $conversation->contact;
+        if ($contact->isGroup() && ! $contact->group?->isLive()) {
+            return response()->json(['error' => 'Este grupo ya no existe en WhatsApp.'], 422);
+        }
+        // En un grupo el destino es el id del grupo.
+        $to = $contact->isGroup() ? $contact->channelUserId() : $contact->whatsapp_id;
         $ws = WhatsAppService::forConversation($conversation); // por la línea del chat
 
         $request->validate([
@@ -49,7 +54,9 @@ class TemplateController extends Controller
                 $to,
                 $request->template_name,
                 $request->language,
-                $request->parameters ?? []
+                $request->parameters ?? [],
+                null,
+                $contact->isGroup() ? 'group' : 'individual',
             );
 
             // Obtener el contenido real de la plantilla

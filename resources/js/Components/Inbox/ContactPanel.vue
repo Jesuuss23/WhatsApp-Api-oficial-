@@ -92,7 +92,8 @@ async function copyPhone() {
             <div class="flex flex-col items-center text-center">
                 <UiAvatar :name="active.contact_name" size="lg" />
                 <p class="mt-2 text-base font-semibold text-fg">{{ active.contact_name }}</p>
-                <p v-if="(active.channel ?? 'whatsapp') !== 'whatsapp'" class="mt-0.5 text-xs text-fg-subtle">Cliente de {{ active.channel === 'instagram' ? 'Instagram' : 'Messenger' }}</p>
+                <p v-if="active.channel === 'group'" class="mt-0.5 text-xs text-fg-subtle">Grupo de WhatsApp</p>
+                <p v-else-if="(active.channel ?? 'whatsapp') !== 'whatsapp'" class="mt-0.5 text-xs text-fg-subtle">Cliente de {{ active.channel === 'instagram' ? 'Instagram' : 'Messenger' }}</p>
                 <button v-else type="button" class="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-fg-subtle hover:text-fg" @click="copyPhone">
                     +{{ active.whatsapp_id }} <Copy class="h-3 w-3" />
                     <span v-if="copied" class="font-sans text-success">Copiado</span>
@@ -122,7 +123,8 @@ async function copyPhone() {
                         Etapa: <span class="font-semibold text-fg">{{ panel.stage.label }}</span><span v-if="panel.stage.by"> · {{ panel.stage.by === 'ia' ? 'IA' : 'asesor' }}</span>
                     </span>
                 </div>
-                <UiSwitch :model-value="aiOn" label="Responde la IA" :description="aiOn ? 'La IA contesta los mensajes nuevos.' : 'Solo responden los asesores.'" @update:model-value="emit('toggle-ai')" />
+                <p v-if="active.channel === 'group'" class="text-sm text-fg-muted">En los grupos responde el equipo: la IA y los flujos no intervienen.</p>
+                <UiSwitch v-else :model-value="aiOn" label="Responde la IA" :description="aiOn ? 'La IA contesta los mensajes nuevos.' : 'Solo responden los asesores.'" @update:model-value="emit('toggle-ai')" />
                 <div>
                     <label class="mb-1 block text-xs text-fg-muted" for="assignee">Asesor asignado</label>
                     <UiSelect id="assignee" :model-value="assignee" size="sm" @update:model-value="assign">
@@ -169,7 +171,7 @@ async function copyPhone() {
                 <p v-else class="flex items-center gap-2 text-xs text-fg-subtle"><ShoppingBag class="h-3.5 w-3.5" /> Todavía no compró.</p>
             </section>
 
-            <section class="space-y-1.5">
+            <section v-if="active.channel !== 'group'" class="space-y-1.5">
                 <h3 class="text-2xs font-semibold uppercase tracking-wide text-fg-subtle">Campañas</h3>
                 <UiSwitch :model-value="marketing" size="sm" label="Recibe promociones" @update:model-value="toggleMarketing" />
                 <p v-if="!marketing" class="flex items-start gap-1.5 text-2xs text-fg-subtle">

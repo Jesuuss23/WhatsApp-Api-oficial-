@@ -63,8 +63,10 @@ class HandleInertiaRequests extends Middleware
                 'lines' => fn () => rescue(fn () => \App\Models\WhatsAppAccount::lines()
                     ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'label' => $a->label(), 'is_default' => $a->is_default])->values(), [], false),
                 // Canales con algo conectado además de WhatsApp (para el filtro de la bandeja).
-                'channels' => fn () => rescue(fn () => \App\Models\MetaPage::where('is_active', true)->exists()
-                    ? ['whatsapp', 'messenger', 'instagram'] : ['whatsapp'], ['whatsapp'], false),
+                'channels' => fn () => rescue(fn () => array_merge(
+                    \App\Models\MetaPage::where('is_active', true)->exists() ? ['whatsapp', 'messenger', 'instagram'] : ['whatsapp'],
+                    \App\Models\WhatsAppGroup::whereNotNull('contact_id')->exists() ? ['group'] : [],
+                ), ['whatsapp'], false),
             ] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

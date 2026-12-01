@@ -41,6 +41,8 @@ class MessagePresenter
             'tipo' => $message->tipo,
             'from' => $message->direccion === 'incoming' ? 'contact' : 'agent',
             'sender' => $message->direccion === 'outgoing' ? self::senderLabel($message) : null,
+            // En un grupo: quién de los participantes escribió.
+            'author' => $message->direccion === 'incoming' && $message->sender_wa_id ? ($message->sender_name ?: '+'.$message->sender_wa_id) : null,
             'time' => $createdAt->format('H:i'),
             'date' => $createdAt->format('Y-m-d'),
             'date_label' => $createdAt->format('d/m/Y'),

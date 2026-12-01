@@ -13,7 +13,7 @@ class ContactController extends Controller
         $contacts = Contact::where('nombre_whatsapp', 'like', "%{$q}%")
                     ->orWhere('whatsapp_id', 'like', "%{$q}%")
                     ->limit(20)
-                    ->get(['id', 'whatsapp_id', 'nombre_whatsapp']);
+                    ->get(['id', 'whatsapp_id', 'nombre_whatsapp', 'channel']);
 
         return response()->json($contacts);
     }

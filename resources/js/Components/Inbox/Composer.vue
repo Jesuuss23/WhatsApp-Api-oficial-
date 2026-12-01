@@ -130,8 +130,8 @@ defineExpose({
 <template>
     <div class="safe-bottom shrink-0 border-t border-line bg-surface px-3 py-2.5">
         <div v-if="!windowOpen" class="mb-2 flex items-center gap-3 rounded-lg bg-warning-soft px-3 py-2 text-xs text-fg-muted">
-            <template v-if="channel === 'whatsapp'">
-                <span class="flex-1">Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviar una plantilla.</span>
+            <template v-if="channel === 'whatsapp' || channel === 'group'">
+                <span class="flex-1">{{ channel === 'group' ? 'Nadie del grupo escribió en las últimas 24 h.' : 'Pasaron más de 24 h desde el último mensaje del cliente.' }} WhatsApp solo permite enviar una plantilla.</span>
                 <UiButton size="xs" variant="secondary" :icon="FileText" @click="emit('template')">Plantilla</UiButton>
             </template>
             <span v-else class="flex-1">Pasaron más de 24 h desde el último mensaje del cliente. {{ channel === 'instagram' ? 'Instagram' : 'Messenger' }} no permite escribirle hasta que vuelva a escribir.</span>
@@ -164,7 +164,7 @@ defineExpose({
                     v-model="text"
                     rows="1"
                     class="ui-input max-h-40 min-h-[2.25rem] flex-1 resize-none py-2 leading-5"
-                    :placeholder="windowOpen ? 'Escribe un mensaje…' : channel === 'whatsapp' ? 'Ventana cerrada: usa una plantilla' : 'Ventana cerrada: espera a que el cliente escriba'"
+                    :placeholder="windowOpen ? 'Escribe un mensaje…' : channel === 'whatsapp' || channel === 'group' ? 'Ventana cerrada: usa una plantilla' : 'Ventana cerrada: espera a que el cliente escriba'"
                     aria-label="Mensaje"
                     @input="resize"
                     @keydown="onKeydown"

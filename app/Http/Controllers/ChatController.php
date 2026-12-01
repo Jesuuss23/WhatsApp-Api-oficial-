@@ -163,7 +163,7 @@ class ChatController extends Controller
                 'asignado_a' => $request->query('asignado_a'),
                 'no_leidos' => $request->boolean('no_leidos'),
                 'linea' => $request->integer('linea') ?: null,
-                'canal' => in_array($request->query('canal'), ['whatsapp', 'messenger', 'instagram'], true) ? $request->query('canal') : null,
+                'canal' => in_array($request->query('canal'), ['whatsapp', 'messenger', 'instagram', 'group'], true) ? $request->query('canal') : null,
             ],
         ];
     }
@@ -198,7 +198,7 @@ class ChatController extends Controller
             default => null,
         };
 
-        if (in_array($canal = $request->query('canal'), ['whatsapp', 'messenger', 'instagram'], true)) {
+        if (in_array($canal = $request->query('canal'), ['whatsapp', 'messenger', 'instagram', 'group'], true)) {
             $query->whereHas('contact', fn ($c) => $c->where('channel', $canal));
         }
 

@@ -12,6 +12,8 @@ const props = defineProps({
 const emit = defineEmits(['reply', 'forward', 'retry', 'transcribe', 'favorite', 'jump']);
 
 const mine = computed(() => props.msg.from === 'agent');
+// Mensaje de un participante de un grupo (en vivo llega con sender_name / sender_wa_id).
+const author = computed(() => (mine.value ? null : props.msg.author ?? (props.msg.sender_name || (props.msg.sender_wa_id ? '+' + props.msg.sender_wa_id : null))));
 const mapError = ref(false);
 
 function parts(text) {
@@ -69,6 +71,8 @@ const isSticker = computed(() => props.msg.tipo === 'sticker' && props.msg.attac
                     <Forward class="h-3.5 w-3.5" />
                 </button>
             </div>
+
+            <p v-if="author" class="mb-0.5 truncate text-xs font-semibold text-primary">{{ author }}</p>
 
             <!-- Cita -->
             <button

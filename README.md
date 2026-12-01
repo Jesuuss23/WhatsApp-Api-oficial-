@@ -64,6 +64,14 @@ En **Facebook e Instagram** se conecta una página de Facebook con su token de p
 
 Los mensajes entran a la misma bandeja, con la IA, los flujos, las etiquetas y el reparto de chats. Cada chat muestra su canal y se puede filtrar por canal. Las respuestas salen por la página del chat: los botones pasan a respuestas rápidas, y los archivos se envían como adjuntos. Messenger e Instagram no tienen plantillas y solo permiten responder dentro de las 24 horas desde el último mensaje del cliente, por eso las campañas y los avisos de pedidos siguen saliendo solo por WhatsApp.
 
+### Grupos de WhatsApp
+
+En «Configuración → Grupos de WhatsApp» se crean grupos desde el número oficial (Groups API de Meta). Requisitos y límites de WhatsApp: el número debe tener la insignia de cuenta oficial (OBA), cada grupo admite hasta 8 personas, se entra solo con el enlace de invitación (o con aprobación, si se activa) y el número no puede unirse a grupos de otros. WhatsApp cobra cada mensaje por cada persona del grupo que lo recibe.
+
+En el webhook de WhatsApp hay que suscribir además los campos `group_lifecycle_update`, `group_participants_update`, `group_settings_update` y `group_status_update`. Crear y eliminar un grupo lo confirma Meta por esos avisos; si alguno se pierde, el botón «Actualizar» trae de Meta los participantes, el enlace y las solicitudes.
+
+Cada grupo tiene su chat en la bandeja: los mensajes muestran quién del grupo escribió, la IA y los flujos no intervienen, y se puede responder con texto, archivos y plantillas aprobadas. Los grupos no admiten botones ni listas, ni editar o borrar mensajes; las campañas y los avisos de pedidos no salen a grupos. Desde la pantalla de grupos se copia o renueva el enlace, se envía a un cliente (dentro de su ventana de 24 horas), se aprueban solicitudes, se saca a participantes y se elimina el grupo.
+
 ## Roles y permisos
 
 Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Administrador**
@@ -341,6 +349,6 @@ errores, Redis, 2FA, conservación de datos; ver `docs/despliegue.md`), 10) avis
 campañas, 11) pedidos y stock con el otro sistema (ver `docs/contrato-pedidos.md`),
 12) IA medible: Claude con prompt caching, gasto en vivo con tope mensual, embudo y pruebas del prompt,
 13) reparto más eficiente: ruta sugerida, entregas sin señal y caja del día,
-14) más canales y equipo: reparto de chats por turno y carga (hecho); varios números de WhatsApp e
-Instagram y Messenger, pendientes.
+14) más canales y equipo: reparto de chats por turno y carga (hecho); varios números de WhatsApp,
+Instagram y Messenger (hecho), 15) grupos de WhatsApp con la Groups API (hecho).
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.
