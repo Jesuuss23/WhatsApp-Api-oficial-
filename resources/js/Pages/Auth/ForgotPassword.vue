@@ -10,7 +10,7 @@ const submit = () => form.post(route('password.email'));
 </script>
 
 <template>
-    <GuestLayout title="Recuperar contraseña" description="Te enviaremos un enlace para crear una contraseña nueva.">
+    <GuestLayout title="Recuperar contraseña" description="Escribe tu correo o tu correo de respaldo y te enviaremos un enlace para crear una contraseña nueva.">
         <Head title="Recuperar contraseña" />
         <UiAlert v-if="status" tone="success" class="mb-4">{{ status }}</UiAlert>
         <form class="space-y-4" @submit.prevent="submit">

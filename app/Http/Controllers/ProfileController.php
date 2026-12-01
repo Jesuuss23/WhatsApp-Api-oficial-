@@ -32,6 +32,16 @@ class ProfileController extends Controller
                 'current' => $d->id === $current,
             ]),
             'trustDays' => (int) config('security.trusted_device_days'),
+            'passkeys' => $user->passkeys()->latest()->get()->map(fn ($p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'authenticator' => $p->authenticator,
+                'created_at' => $p->created_at?->toIso8601String(),
+                'last_used_at' => $p->last_used_at?->toIso8601String(),
+            ]),
+            'backupEmail' => ['email' => $user->backup_email, 'verified' => (bool) $user->backup_email_verified_at],
+            'googleLinked' => (bool) $user->google_id,
+            'googleEnabled' => filled(config('services.google.client_id')),
             'allowedIps' => $user->isSuperAdmin() ? [
                 'list' => $ips->allowed(),
                 'current' => $request->ip(),
@@ -53,5 +63,14 @@ class ProfileController extends Controller
         $request->user()->save();
 
         return Redirect::route('profile.edit');
+    }
+
+    /** Desvincula la cuenta de Google: la próxima vez se vincula la que entre con el mismo correo. */
+    public function unlinkGoogle(Request $request): RedirectResponse
+    {
+        $request->user()->forceFill(['google_id' => null])->save();
+        \App\Support\Audit::log('auth.google_unlinked', $request->user());
+
+        return back()->with('success', 'Cuenta de Google desvinculada.');
     }
 }

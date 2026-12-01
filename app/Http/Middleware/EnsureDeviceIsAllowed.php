@@ -26,7 +26,7 @@ class EnsureDeviceIsAllowed
             return $next($request);
         }
 
-        if ($this->ips->blocks($user, $request)) {
+        if (! $request->session()->get('emergency_access') && $this->ips->blocks($user, $request)) {
             Audit::log('security.ip_blocked', $user, ['ip' => $request->ip()]);
 
             return $this->signOut($request, 'Tu cuenta solo puede entrar desde las redes autorizadas (oficina o VPN).');

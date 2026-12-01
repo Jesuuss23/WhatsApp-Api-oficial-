@@ -5,10 +5,12 @@ namespace App\Models;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\PasskeyAuthenticatable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements PasskeyUser
 {
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, PasskeyAuthenticatable;
 
     protected $fillable = [
         'name',
@@ -34,6 +36,7 @@ class User extends Authenticatable
         'remember_token',
         'two_factor_secret',
         'two_factor_recovery_codes',
+        'google_id',
     ];
 
     protected function casts(): array
@@ -49,6 +52,7 @@ class User extends Authenticatable
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
+            'backup_email_verified_at' => 'datetime',
             'chat_shift' => 'array',
             'max_open_chats' => 'integer',
             'chat_paused_at' => 'datetime',
@@ -147,6 +151,22 @@ class User extends Authenticatable
     public function pushSubscriptions()
     {
         return $this->hasMany(PushSubscription::class);
+    }
+
+    /** Correo de respaldo, solo si ya se confirmó. */
+    public function verifiedBackupEmail(): ?string
+    {
+        return $this->backup_email && $this->backup_email_verified_at ? $this->backup_email : null;
+    }
+
+    /** Los avisos de seguridad llegan también al correo de respaldo. */
+    public function routeNotificationForMail($notification = null): array|string|null
+    {
+        $backup = $this->verifiedBackupEmail();
+
+        return $backup && $notification instanceof \App\Notifications\SecurityNotice
+            ? [$this->email, $backup]
+            : $this->email;
     }
 
     public function trustedDevices()
