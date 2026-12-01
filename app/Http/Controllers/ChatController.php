@@ -246,6 +246,9 @@ class ChatController extends Controller
                 'nombre_whatsapp' => $contact->nombre_whatsapp,
                 'nombre_personalizado' => $contact->nombre_personalizado,
                 'created_at' => $contact->created_at?->toIso8601String(),
+                'marketing' => ! $contact->marketing_opt_out_at,
+                'opt_out_source' => $contact->opt_out_source,
+                'opt_out_at' => $contact->marketing_opt_out_at?->toIso8601String(),
             ],
             'stats' => [
                 'orders' => $contact->orders()->count(),
@@ -259,6 +262,7 @@ class ChatController extends Controller
                 'status' => $o->status,
                 'status_label' => $statuses[$o->status] ?? ucfirst(str_replace('_', ' ', $o->status)),
                 'details' => \Illuminate\Support\Str::limit((string) $o->order_details, 80),
+                'rating' => $o->rating,
                 'created_at' => $o->created_at?->toIso8601String(),
             ]),
             'notes' => $contact->notes()->with('user')->limit(30)->get()->map(fn ($n) => [

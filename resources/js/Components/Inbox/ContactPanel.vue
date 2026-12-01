@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { Copy, Pencil, Plus, ShieldOff, ShoppingBag, StickyNote, Trash2, X } from 'lucide-vue-next';
+import { Copy, Megaphone, Pencil, Plus, ShieldOff, ShoppingBag, Star, StickyNote, Trash2, X } from 'lucide-vue-next';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -61,6 +61,17 @@ async function anonymize() {
     if (typed !== 'ANONIMIZAR') return;
     await axios.post(route('contacts.anonymize', props.active.contact_id), { confirm: typed });
     router.visit(route('chat.index'));
+}
+
+const marketing = ref(props.panel?.contact?.marketing ?? true);
+watch(() => props.panel?.contact?.marketing, (v) => (marketing.value = v ?? true));
+async function toggleMarketing(value) {
+    marketing.value = value;
+    try {
+        await axios.put(route('contacts.marketing', props.active.contact_id), { subscribed: value });
+    } catch {
+        marketing.value = !value;
+    }
 }
 
 async function copyPhone() {
@@ -138,10 +149,22 @@ async function copyPhone() {
                             <UiBadge size="xs" :tone="statusOf(o.status).tone">{{ o.status_label }}</UiBadge>
                         </div>
                         <p class="mt-1 line-clamp-2 text-2xs text-fg-subtle">{{ o.details }}</p>
-                        <p class="mt-1 text-2xs text-fg-subtle">{{ relative(o.created_at) }}</p>
+                        <p class="mt-1 flex items-center gap-2 text-2xs text-fg-subtle">
+                            <span>{{ relative(o.created_at) }}</span>
+                            <span v-if="o.rating" :class="['ml-auto inline-flex items-center gap-0.5 font-medium', o.rating <= 2 ? 'text-danger' : 'text-warning']"><Star class="h-3 w-3 fill-current" />{{ o.rating }}/5</span>
+                        </p>
                     </li>
                 </ul>
                 <p v-else class="flex items-center gap-2 text-xs text-fg-subtle"><ShoppingBag class="h-3.5 w-3.5" /> Todavía no compró.</p>
+            </section>
+
+            <section class="space-y-1.5">
+                <h3 class="text-2xs font-semibold uppercase tracking-wide text-fg-subtle">Campañas</h3>
+                <UiSwitch :model-value="marketing" size="sm" label="Recibe promociones" @update:model-value="toggleMarketing" />
+                <p v-if="!marketing" class="flex items-start gap-1.5 text-2xs text-fg-subtle">
+                    <Megaphone class="mt-px h-3 w-3 shrink-0" />
+                    {{ panel?.contact?.opt_out_source === 'whatsapp' ? 'Pidió la baja escribiendo BAJA.' : 'Dado de baja desde el panel.' }} Sigue recibiendo los avisos de sus pedidos.
+                </p>
             </section>
 
             <section class="space-y-2">

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\InternalConversation;
-use App\Services\WhatsAppService;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -80,33 +79,8 @@ class DeliveryController extends Controller
             'delivered_at'            => now(),
         ]);
 
-        // Enviar mensaje al cliente
-        $contact = $order->contact;
-        $whatsapp = new WhatsAppService();
-        
-        if ($order->paymentMethod && $order->paymentMethod->type === 'efectivo') {
-            $mensaje = "✅ Tu pedido ha sido entregado. El pago en efectivo ha sido recibido. ¡Gracias por tu compra!";
-        } else {
-            $mensaje = "✅ Tu pedido ha sido entregado. ¡Gracias por tu compra!";
-        }
-
-        // Verificar ventana de 24 horas
-        $lastMessage = $order->conversation->messages()->latest()->first();
-        $canSendFree = $lastMessage && $lastMessage->created_at->diffInHours(now()) < 24;
-
-        try {
-            if ($canSendFree) {
-                $whatsapp->sendText($contact->whatsapp_id, $mensaje);
-            } else {
-                // Usar plantilla de entrega (debes tenerla aprobada en Meta)
-                $whatsapp->sendTemplate($contact->whatsapp_id, 'entrega_completada', 'es', [
-                    $order->client_name,
-                    $order->order_details,
-                ]);
-            }
-        } catch (\Exception $e) {
-            \Log::error("Error al enviar mensaje de entrega: " . $e->getMessage());
-        }
+        // El aviso al cliente y la encuesta salen solos al pasar a «entregado»
+        // (Configuración de Avisos automáticos), con plantilla si la ventana de 24 h está cerrada.
 
         return back()->with('success', 'Entrega confirmada.');
     }

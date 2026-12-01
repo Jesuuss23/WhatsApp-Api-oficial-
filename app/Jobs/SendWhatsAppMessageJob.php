@@ -57,6 +57,7 @@ class SendWhatsAppMessageJob implements ShouldQueue
                     (string) ($data['template']['name'] ?? ''),
                     (string) ($data['template']['language'] ?? 'es'),
                     (array) ($data['template']['params'] ?? []),
+                    $data['template']['header'] ?? null,
                 )
                 : $whatsapp->send($this->buildPayload($message, $converter));
         } catch (WhatsAppApiException $e) {

@@ -163,7 +163,8 @@ sudo crontab -u www-data -e
 ```
 
 Con eso corren: latido del sistema (cada minuto), flujos y etiquetas por inactividad, monitor de
-salud, copia de seguridad (3:00), limpieza por plazos de conservación (3:30) y prueba de
+salud, campañas, encuestas y recordatorios de carrito (cada minuto), lectura de plantillas de Meta
+(5:00), copia de seguridad (3:00), limpieza por plazos de conservación (3:30) y prueba de
 restauración (día 1 a las 4:00).
 
 ---

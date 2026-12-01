@@ -221,7 +221,9 @@ class WebhookService
 
         // Flujos visuales: reanudan esperas o arrancan por palabra clave, anuncio, etc.
         // Si un flujo se hace cargo del mensaje, la IA no lo responde.
-        $handledByFlow = app(\App\Services\Flows\FlowTriggers::class)->incomingMessage($savedMessage, $newConversation);
+        // BAJA / ALTA y la nota de la encuesta las atiende el sistema; si no, flujos e IA.
+        $handledBySystem = isset($savedMessage) && app(\App\Services\Messaging\CustomerReplies::class)->handle($savedMessage, $conversation);
+        $handledByFlow = $handledBySystem || app(\App\Services\Flows\FlowTriggers::class)->incomingMessage($savedMessage, $newConversation);
 
         // Los archivos se descargan siempre; la IA responde (si está a cargo)
         // tras unos segundos de espera para agrupar mensajes seguidos.

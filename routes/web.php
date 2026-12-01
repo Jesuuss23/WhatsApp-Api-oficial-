@@ -109,6 +109,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/chat/{id}/assign', [ChatController::class, 'assign'])->name('chat.assign');
         Route::post('/contacts/{contact}/notes', [\App\Http\Controllers\ContactNoteController::class, 'store'])->name('contacts.notes.store');
         Route::delete('/contact-notes/{note}', [\App\Http\Controllers\ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');
+        Route::put('/contacts/{contact}/marketing', [\App\Http\Controllers\Messaging\ContactMarketingController::class, 'update'])->name('contacts.marketing');
         Route::post('/contacts/{contact}/anonymize', [\App\Http\Controllers\ContactPrivacyController::class, 'anonymize'])
             ->middleware(['can:privacy.manage', 'throttle:10,1'])->name('contacts.anonymize');
         Route::post('/chat/{id}/send', [ChatController::class, 'send'])->name('chat.send');
@@ -319,6 +320,20 @@ Route::middleware('auth')->group(function () {
         Route::put('/info/{infoSource}', [InfoSourceController::class, 'update'])->name('info.update');
         Route::delete('/info/{infoSource}', [InfoSourceController::class, 'destroy'])->name('info.destroy');
         Route::post('/info/{infoSource}/test', [InfoSourceController::class, 'test'])->middleware('throttle:10,1')->name('info.test');
+    });
+
+    Route::middleware('can:campaigns.manage')->group(function () {
+        Route::get('/settings/customer-messages', [\App\Http\Controllers\Messaging\CustomerMessageController::class, 'edit'])->name('customer-messages.edit');
+        Route::put('/settings/customer-messages', [\App\Http\Controllers\Messaging\CustomerMessageController::class, 'update'])->name('customer-messages.update');
+        Route::post('/settings/whatsapp-templates/sync', [\App\Http\Controllers\Messaging\CustomerMessageController::class, 'syncTemplates'])
+            ->middleware('throttle:6,1')->name('whatsapp-templates.sync');
+
+        Route::post('/campaigns/preview', [\App\Http\Controllers\Messaging\CampaignController::class, 'preview'])->middleware('throttle:60,1')->name('campaigns.preview');
+        Route::post('/campaigns/{campaign}/launch', [\App\Http\Controllers\Messaging\CampaignController::class, 'launch'])->middleware('throttle:10,1')->name('campaigns.launch');
+        Route::post('/campaigns/{campaign}/pause', [\App\Http\Controllers\Messaging\CampaignController::class, 'pause'])->name('campaigns.pause');
+        Route::post('/campaigns/{campaign}/resume', [\App\Http\Controllers\Messaging\CampaignController::class, 'resume'])->name('campaigns.resume');
+        Route::post('/campaigns/{campaign}/cancel', [\App\Http\Controllers\Messaging\CampaignController::class, 'cancel'])->name('campaigns.cancel');
+        Route::resource('campaigns', \App\Http\Controllers\Messaging\CampaignController::class);
     });
 
     Route::middleware('can:system.manage')->prefix('settings/system')->name('system.')->group(function () {
