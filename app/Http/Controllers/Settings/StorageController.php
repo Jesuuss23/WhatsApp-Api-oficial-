@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Models\MediaFile;
+use App\Jobs\MigrateStorageFilesJob;
 use App\Models\StorageConfig;
+use App\Models\StorageMigration;
 use App\Services\Storage\MediaDisks;
 use App\Support\Audit;
 use Illuminate\Http\Request;
@@ -22,8 +24,12 @@ class StorageController extends Controller
         $counts = MediaFile::query()->selectRaw('storage_config_id, COUNT(*) as files, COALESCE(SUM(size), 0) as bytes')
             ->groupBy('storage_config_id')->get()->keyBy(fn ($r) => $r->storage_config_id ?? 'local');
 
+        $migration = StorageMigration::open()->latest('id')->first()
+            ?? StorageMigration::where('finished_at', '>=', now()->subDay())->latest('id')->first();
+
         return Inertia::render('Settings/Storage', [
             'providers' => StorageConfig::PROVIDERS,
+            'migration' => $migration?->toPanel(),
             'local' => ['files' => (int) ($counts['local']->files ?? 0), 'bytes' => (int) ($counts['local']->bytes ?? 0)],
             'configs' => StorageConfig::orderByDesc('is_active')->orderBy('name')->get()->map(fn (StorageConfig $c) => [
                 'id' => $c->id,
@@ -69,27 +75,105 @@ class StorageController extends Controller
         return $this->check($config, $disks, 'Conexión probada');
     }
 
-    public function activate(StorageConfig $config, MediaDisks $disks)
+    public function activate(Request $request, StorageConfig $config, MediaDisks $disks)
     {
+        $choice = $this->switchChoice($request);
+        if ($blocked = $this->blockedByOpenMigration()) {
+            return $blocked;
+        }
         if ($error = $disks->test($config)) {
             $config->update(['last_error' => $error]);
 
             return back()->with('error', "No se activó: {$error}");
         }
-        StorageConfig::activate($config);
         $config->update(['last_checked_at' => now(), 'last_error' => null]);
-        Audit::log('storage.activated', $config, ['name' => $config->name]);
 
-        return back()->with('success', "«{$config->name}» es ahora el almacenamiento activo.");
+        return $this->switchTo($config, $choice, $request);
     }
 
     /** Volver al disco del servidor (ninguna conexión activa). */
-    public function useLocal()
+    public function useLocal(Request $request)
     {
-        StorageConfig::activate(null);
-        Audit::log('storage.activated', null, ['name' => 'local']);
+        $choice = $this->switchChoice($request);
+        if ($blocked = $this->blockedByOpenMigration()) {
+            return $blocked;
+        }
 
-        return back()->with('success', 'Los archivos nuevos vuelven al disco del servidor.');
+        return $this->switchTo(null, $choice, $request);
+    }
+
+    public function pauseMigration(StorageMigration $migration)
+    {
+        if (in_array($migration->status, ['pending', 'running'], true)) {
+            $migration->update(['status' => 'paused']);
+            Audit::log('storage.migration_paused', $migration);
+        }
+
+        return back()->with('success', 'Migración en pausa. Los archivos ya movidos se quedan en su nuevo lugar.');
+    }
+
+    public function resumeMigration(StorageMigration $migration)
+    {
+        if ($migration->status === 'paused') {
+            $migration->update(['status' => $migration->started_at ? 'running' : 'pending']);
+            Audit::log('storage.migration_resumed', $migration);
+            MigrateStorageFilesJob::dispatch($migration->id);
+        }
+
+        return back()->with('success', 'Migración reanudada.');
+    }
+
+    public function cancelMigration(StorageMigration $migration)
+    {
+        if ($migration->isOpen()) {
+            $migration->update(['status' => 'cancelled', 'finished_at' => now()]);
+            Audit::log('storage.migration_cancelled', $migration);
+        }
+
+        return back()->with('success', 'Migración cancelada. Cada archivo sigue leyéndose desde donde quedó.');
+    }
+
+    /** @return array{mode: string, delete_source: bool} */
+    protected function switchChoice(Request $request): array
+    {
+        $data = $request->validate([
+            'mode' => ['required', Rule::in(['new_only', 'migrate'])],
+            'delete_source' => ['boolean'],
+        ], ['mode.required' => 'Elige qué hacer con los archivos que ya existen.']);
+
+        return ['mode' => $data['mode'], 'delete_source' => $data['mode'] === 'migrate' && (bool) ($data['delete_source'] ?? false)];
+    }
+
+    protected function blockedByOpenMigration()
+    {
+        return StorageMigration::open()->exists()
+            ? back()->with('error', 'Hay una migración de archivos en curso. Espera a que termine o cancélala antes de cambiar de almacenamiento.')
+            : null;
+    }
+
+    protected function switchTo(?StorageConfig $config, array $choice, Request $request)
+    {
+        $previous = StorageConfig::active();
+        $name = $config?->name ?? 'Disco del servidor';
+        StorageConfig::activate($config);
+        Audit::log('storage.activated', $config, ['name' => $name] + $choice);
+
+        if ($choice['mode'] === 'new_only') {
+            // La conexión anterior queda solo para leer lo que ya guardó.
+            $previous?->update(['read_only' => true]);
+
+            return back()->with('success', "Los archivos nuevos van a «{$name}». Los anteriores se siguen leyendo desde donde están.");
+        }
+
+        $migration = StorageMigration::create([
+            'target_storage_config_id' => $config?->id,
+            'target_name' => $name,
+            'delete_source' => $choice['delete_source'],
+            'user_id' => $request->user()->id,
+        ]);
+        MigrateStorageFilesJob::dispatch($migration->id);
+
+        return back()->with('success', "Los archivos nuevos van a «{$name}» y los existentes se están moviendo en segundo plano.");
     }
 
     public function destroy(StorageConfig $config)

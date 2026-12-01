@@ -85,7 +85,7 @@ class StorageConfigTest extends TestCase
         $config = StorageConfig::sole();
         $this->assertNotNull($config->last_error);
 
-        $this->actingAs($this->admin)->post(route('settings.storage.activate', $config))->assertSessionHas('error');
+        $this->actingAs($this->admin)->post(route('settings.storage.activate', $config), ['mode' => 'new_only'])->assertSessionHas('error');
         $this->assertNull(StorageConfig::active());
 
         $this->actingAs($this->admin)->post(route('settings.storage.store'), $this->r2(['endpoint' => '']))->assertSessionHasErrors('endpoint');
@@ -100,8 +100,8 @@ class StorageConfigTest extends TestCase
         $disks = app(MediaDisks::class);
         $this->assertSame(Storage::disk('public'), $disks->for(null), 'sin conexión activa: disco local');
 
-        $this->actingAs($this->admin)->post(route('settings.storage.activate', $r2))->assertSessionHas('success');
-        $this->actingAs($this->admin)->post(route('settings.storage.activate', $s3))->assertSessionHas('success');
+        $this->actingAs($this->admin)->post(route('settings.storage.activate', $r2), ['mode' => 'new_only'])->assertSessionHas('success');
+        $this->actingAs($this->admin)->post(route('settings.storage.activate', $s3), ['mode' => 'new_only'])->assertSessionHas('success');
         $this->assertSame([$s3->id], StorageConfig::where('is_active', true)->pluck('id')->all());
         $this->assertSame('us-east-1', $s3->fresh()->region);
 
@@ -110,7 +110,7 @@ class StorageConfigTest extends TestCase
         MediaFile::create(['storage_config_id' => $r2->id, 'file_path' => 'official/x.jpg', 'sha256_hash' => str_repeat('a', 64)]);
         $this->actingAs($this->admin)->delete(route('settings.storage.destroy', $r2))->assertSessionHas('error', fn ($m) => str_contains($m, '1 archivo'));
 
-        $this->actingAs($this->admin)->post(route('settings.storage.local'))->assertSessionHas('success');
+        $this->actingAs($this->admin)->post(route('settings.storage.local'), ['mode' => 'new_only'])->assertSessionHas('success');
         $this->assertNull(StorageConfig::active());
     }
 
