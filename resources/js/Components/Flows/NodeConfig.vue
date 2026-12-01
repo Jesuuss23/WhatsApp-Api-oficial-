@@ -9,8 +9,8 @@ const editor = inject('flowEditor');
 
 const d = computed(() => props.node.data);
 const t = computed(() => props.node.type);
-const input = 'w-full border border-gray-200 rounded-xl px-2.5 py-2 text-xs bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-60';
-const label = 'block font-bold text-gray-700 mb-1';
+const input = 'ui-input py-1.5 text-xs';
+const label = 'mb-1 block text-xs font-medium text-fg';
 
 const operators = {
     equals: 'es igual a', not_equals: 'no es igual a', contains: 'contiene', not_contains: 'no contiene',
@@ -96,7 +96,7 @@ async function upload(e) {
                         <option value="starts">El mensaje empieza con la palabra</option>
                         <option value="exact">El mensaje es exactamente la palabra</option>
                     </select>
-                    <p class="text-gray-500 mt-1">No distingue mayúsculas ni tildes.</p>
+                    <p class="mt-1 text-fg-subtle">No distingue mayúsculas ni tildes.</p>
                 </div>
             </template>
 
@@ -110,14 +110,14 @@ async function upload(e) {
                     <label :class="label">{{ d.event === 'scheduled' ? 'Enviar a contactos con estas etiquetas' : 'Etiquetas' }}</label>
                     <div class="flex flex-wrap gap-1.5">
                         <button v-for="tag in editor.tags" :key="tag.id" type="button" @click="toggleIn(ensureArray('tag_ids'), tag.id)"
-                                :class="['px-2 py-1 rounded-lg border font-bold', (d.tag_ids || []).includes(tag.id) ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-200 text-gray-600']">
+                                :class="['px-2 py-1 rounded-lg border font-medium', (d.tag_ids || []).includes(tag.id) ? 'bg-primary border-primary text-primary-fg' : 'border-line text-fg-muted']">
                             {{ tag.nombre }}
                         </button>
-                        <p v-if="!editor.tags.length" class="text-gray-500">Aún no hay etiquetas.</p>
+                        <p v-if="!editor.tags.length" class="text-fg-subtle">Aún no hay etiquetas.</p>
                     </div>
                 </div>
                 <label v-if="d.event === 'tag_added'" class="flex items-center gap-2">
-                    <input type="checkbox" v-model="d.include_existing" class="rounded h-4 w-4 text-blue-600" />
+                    <input type="checkbox" v-model="d.include_existing" class="ui-checkbox" />
                     Aplicar también a quienes ya tienen la etiqueta
                 </label>
             </template>
@@ -139,7 +139,7 @@ async function upload(e) {
             <div v-if="d.event === 'order_status'">
                 <label :class="label">Cuando el pedido pase a</label>
                 <label v-for="(name, key) in editor.catalog.orderStatuses" :key="key" class="flex items-center gap-2 py-0.5">
-                    <input type="checkbox" :checked="(d.statuses || []).includes(key)" @change="toggleIn(ensureArray('statuses'), key)" class="rounded h-4 w-4 text-blue-600" /> {{ name }}
+                    <input type="checkbox" :checked="(d.statuses || []).includes(key)" @change="toggleIn(ensureArray('statuses'), key)" class="ui-checkbox" /> {{ name }}
                 </label>
             </div>
 
@@ -162,19 +162,19 @@ async function upload(e) {
                 </div>
                 <div v-if="d.mode === 'weekly'" class="flex flex-wrap gap-1">
                     <button v-for="day in [1,2,3,4,5,6,7]" :key="day" type="button" @click="toggleIn(ensureArray('days'), day)"
-                            :class="['px-2 py-1 rounded-lg border font-bold', (d.days || []).includes(day) ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-200']">{{ weekdayNames[day].slice(0, 3) }}</button>
+                            :class="['px-2 py-1 rounded-lg border font-medium', (d.days || []).includes(day) ? 'bg-primary border-primary text-primary-fg' : 'border-line text-fg-muted']">{{ weekdayNames[day].slice(0, 3) }}</button>
                 </div>
                 <div>
                     <label :class="label">Máximo de contactos por envío</label>
                     <input v-model.number="d.max_contacts" type="number" min="1" :max="editor.catalog.limits.max_scheduled_audience" :class="input" placeholder="100" />
-                    <p class="text-amber-700 mt-1">Fuera de las 24 h de conversación, WhatsApp solo permite plantillas: usa «Enviar plantilla».</p>
+                    <p class="mt-1 text-warning">Fuera de las 24 h de conversación, WhatsApp solo permite plantillas: usa «Enviar plantilla».</p>
                 </div>
             </template>
 
             <div>
                 <label :class="label">No iniciar si la conversación está</label>
                 <label v-for="(name, key) in editor.catalog.conversationStatuses" :key="key" class="flex items-center gap-2 py-0.5">
-                    <input type="checkbox" :checked="(d.skip_states || []).includes(key)" @change="toggleIn(ensureArray('skip_states'), key)" class="rounded h-4 w-4 text-blue-600" /> {{ name }}
+                    <input type="checkbox" :checked="(d.skip_states || []).includes(key)" @change="toggleIn(ensureArray('skip_states'), key)" class="ui-checkbox" /> {{ name }}
                 </label>
             </div>
         </template>
@@ -184,13 +184,13 @@ async function upload(e) {
             <div>
                 <label :class="label">Mensaje</label>
                 <textarea v-model="d.text" rows="5" :class="input" placeholder="Hola {{nombre}}, …"></textarea>
-                <p class="text-gray-500 mt-1">Variables: <code v-for="v in variables" :key="v" class="mr-1 bg-gray-100 px-1 rounded" v-text="'{{' + v + '}}'"></code></p>
+                <p class="mt-1 text-fg-subtle">Variables: <code v-for="v in variables" :key="v" class="mr-1 rounded bg-subtle px-1 font-mono" v-text="'{{' + v + '}}'"></code></p>
             </div>
         </template>
 
         <template v-if="t === 'send_text'">
-            <div class="p-3 rounded-xl bg-amber-50 space-y-2">
-                <p class="text-amber-900">Si pasaron más de 24 h desde el último mensaje del cliente, WhatsApp solo acepta plantillas.</p>
+            <div class="space-y-2 rounded-lg bg-warning-soft p-3">
+                <p class="text-fg-muted">Si pasaron más de 24 h desde el último mensaje del cliente, WhatsApp solo acepta plantillas.</p>
                 <label :class="label">Plantilla de respaldo (opcional)</label>
                 <input v-model="d.fallback_template" :class="input" list="flow-templates" placeholder="nombre_de_plantilla" />
             </div>
@@ -219,9 +219,9 @@ async function upload(e) {
             <div>
                 <label :class="label">Archivo</label>
                 <input type="file" @change="upload" class="text-xs" />
-                <p v-if="uploading" class="text-gray-500 mt-1">Subiendo…</p>
-                <p v-if="uploadError" class="text-red-600 mt-1">{{ uploadError }}</p>
-                <p v-if="d.path" class="text-emerald-700 mt-1">✓ {{ d.filename || d.path }}</p>
+                <p v-if="uploading" class="mt-1 text-fg-subtle">Subiendo…</p>
+                <p v-if="uploadError" class="mt-1 text-danger">{{ uploadError }}</p>
+                <p v-if="d.path" class="mt-1 text-success">✓ {{ d.filename || d.path }}</p>
             </div>
             <div>
                 <label :class="label">Tipo</label>
@@ -242,9 +242,9 @@ async function upload(e) {
                 <label :class="label">Botones (máximo 3, hasta 20 letras)</label>
                 <div v-for="(b, i) in d.buttons" :key="b.id" class="flex gap-1">
                     <input v-model="b.title" maxlength="20" :class="input" />
-                    <button type="button" @click="d.buttons.splice(i, 1)" class="px-2 text-red-600 font-bold">✕</button>
+                    <button type="button" @click="d.buttons.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
                 </div>
-                <button v-if="d.buttons.length < 3" type="button" @click="d.buttons.push({ id: uid('b'), title: '' })" class="text-blue-600 font-bold">+ Agregar botón</button>
+                <button v-if="d.buttons.length < 3" type="button" @click="d.buttons.push({ id: uid('b'), title: '' })" class="font-medium text-primary hover:underline">+ Agregar botón</button>
             </div>
         </template>
 
@@ -261,14 +261,14 @@ async function upload(e) {
             </div>
             <div class="space-y-2">
                 <label :class="label">Opciones (máximo 10)</label>
-                <div v-for="(r, i) in d.rows" :key="r.id" class="space-y-1 p-2 rounded-xl border border-gray-100">
+                <div v-for="(r, i) in d.rows" :key="r.id" class="space-y-1 rounded-lg border border-line p-2">
                     <div class="flex gap-1">
                         <input v-model="r.title" maxlength="24" :class="input" placeholder="Título" />
-                        <button type="button" @click="d.rows.splice(i, 1)" class="px-2 text-red-600 font-bold">✕</button>
+                        <button type="button" @click="d.rows.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
                     </div>
                     <input v-model="r.description" maxlength="72" :class="input" placeholder="Descripción (opcional)" />
                 </div>
-                <button v-if="d.rows.length < 10" type="button" @click="d.rows.push({ id: uid('r'), title: '', description: '' })" class="text-blue-600 font-bold">+ Agregar opción</button>
+                <button v-if="d.rows.length < 10" type="button" @click="d.rows.push({ id: uid('r'), title: '', description: '' })" class="font-medium text-primary hover:underline">+ Agregar opción</button>
             </div>
         </template>
 
@@ -339,10 +339,10 @@ async function upload(e) {
             </div>
             <div v-else>
                 <label v-for="r in editor.roles" :key="r" class="flex items-center gap-2 py-0.5">
-                    <input type="checkbox" :checked="(d.roles || []).includes(r)" @change="toggleIn(ensureArray('roles'), r)" class="rounded h-4 w-4 text-blue-600" /> {{ r }}
+                    <input type="checkbox" :checked="(d.roles || []).includes(r)" @change="toggleIn(ensureArray('roles'), r)" class="ui-checkbox" /> {{ r }}
                 </label>
             </div>
-            <label class="flex items-center gap-2"><input type="checkbox" v-model="d.take_over" class="rounded h-4 w-4 text-blue-600" /> Pausar la IA (atiende el asesor)</label>
+            <label class="flex items-center gap-2"><input type="checkbox" v-model="d.take_over" class="ui-checkbox" /> Pausar la IA (atiende el asesor)</label>
         </template>
 
         <template v-if="t === 'set_status'">
@@ -379,7 +379,7 @@ async function upload(e) {
         <div v-if="t === 'payment_link'">
             <label :class="label">Mensaje (vacío = el configurado en IA)</label>
             <textarea v-model="d.text" rows="3" :class="input" placeholder="Paga aquí S/ {monto}: {link}"></textarea>
-            <p class="text-gray-500 mt-1">Usa {monto}, {link}, {horas} y {pedido}. Sale por «Error» si no hay pedido pendiente o Culqi está apagado.</p>
+            <p class="mt-1 text-fg-subtle">Usa {monto}, {link}, {horas} y {pedido}. Sale por «Error» si no hay pedido pendiente o Culqi está apagado.</p>
         </div>
 
         <template v-if="t === 'http_request'">
@@ -394,9 +394,9 @@ async function upload(e) {
                 <div v-for="(h, i) in ensureArray('headers')" :key="i" class="flex gap-1">
                     <input v-model="h.key" :class="input" placeholder="Authorization" />
                     <input v-model="h.value" :class="input" placeholder="Bearer …" />
-                    <button type="button" @click="d.headers.splice(i, 1)" class="px-2 text-red-600 font-bold">✕</button>
+                    <button type="button" @click="d.headers.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
                 </div>
-                <button type="button" @click="ensureArray('headers').push({ key: '', value: '' })" class="text-blue-600 font-bold">+ Encabezado</button>
+                <button type="button" @click="ensureArray('headers').push({ key: '', value: '' })" class="font-medium text-primary hover:underline">+ Encabezado</button>
             </div>
             <div v-if="d.method !== 'GET'">
                 <label :class="label">Cuerpo (JSON)</label>
@@ -405,7 +405,7 @@ async function upload(e) {
             <div>
                 <label :class="label">Guardar la respuesta en la variable</label>
                 <input v-model="d.save_as" :class="input" placeholder="crm" />
-                <p class="text-gray-500 mt-1">Luego úsala como <code v-text="'{{var.crm.campo}}'"></code>. No se permiten direcciones internas.</p>
+                <p class="mt-1 text-fg-subtle">Luego úsala como <code v-text="'{{var.crm.campo}}'"></code>. No se permiten direcciones internas.</p>
             </div>
         </template>
 
@@ -417,12 +417,12 @@ async function upload(e) {
                     <option value="any">Al menos una regla</option>
                 </select>
             </div>
-            <div v-for="(rule, i) in d.rules" :key="i" class="p-2 rounded-xl border border-gray-100 space-y-1">
+            <div v-for="(rule, i) in d.rules" :key="i" class="space-y-1 rounded-lg border border-line p-2">
                 <div class="flex gap-1">
                     <select v-model="rule.field" @change="rule.operator = rule.field === 'etiqueta' ? 'has_tag' : 'contains'" :class="input">
                         <option v-for="(name, key) in fieldOptions" :key="key" :value="key">{{ name }}</option>
                     </select>
-                    <button type="button" @click="d.rules.splice(i, 1)" class="px-2 text-red-600 font-bold">✕</button>
+                    <button type="button" @click="d.rules.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
                 </div>
                 <input v-if="rule.field === 'var'" v-model="rule.var" :class="input" placeholder="nombre de la variable" />
                 <select v-model="rule.operator" :class="input">
@@ -435,7 +435,7 @@ async function upload(e) {
                 </select>
                 <input v-else-if="!['is_empty', 'not_empty'].includes(rule.operator)" v-model="rule.value" :class="input" placeholder="valor (varios separados por coma en «contiene»)" />
             </div>
-            <button type="button" @click="d.rules.push({ field: 'mensaje', operator: 'contains', value: '' })" class="text-blue-600 font-bold">+ Agregar regla</button>
+            <button type="button" @click="d.rules.push({ field: 'mensaje', operator: 'contains', value: '' })" class="font-medium text-primary hover:underline">+ Agregar regla</button>
         </template>
 
         <template v-if="t === 'switch'">
@@ -446,10 +446,10 @@ async function upload(e) {
                 </select>
                 <input v-if="d.field === 'var'" v-model="d.var" :class="input + ' mt-1'" placeholder="nombre de la variable" />
             </div>
-            <div v-for="(c, i) in d.cases" :key="c.id" class="p-2 rounded-xl border border-gray-100 space-y-1">
+            <div v-for="(c, i) in d.cases" :key="c.id" class="space-y-1 rounded-lg border border-line p-2">
                 <div class="flex gap-1">
                     <input v-model="c.label" :class="input" placeholder="Nombre de la ruta" />
-                    <button type="button" @click="d.cases.splice(i, 1)" class="px-2 text-red-600 font-bold">✕</button>
+                    <button type="button" @click="d.cases.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
                 </div>
                 <div class="flex gap-1">
                     <select v-model="c.operator" :class="input">
@@ -458,8 +458,8 @@ async function upload(e) {
                     <input v-model="c.value" :class="input" placeholder="valor" />
                 </div>
             </div>
-            <button type="button" @click="d.cases.push({ id: uid('c'), operator: 'contains', value: '', label: '' })" class="text-blue-600 font-bold">+ Agregar ruta</button>
-            <p class="text-gray-500">Se toma la primera ruta que coincide; si ninguna, sale por «Ninguna».</p>
+            <button type="button" @click="d.cases.push({ id: uid('c'), operator: 'contains', value: '', label: '' })" class="font-medium text-primary hover:underline">+ Agregar ruta</button>
+            <p class="text-fg-subtle">Se toma la primera ruta que coincide; si ninguna, sale por «Ninguna».</p>
         </template>
 
         <template v-if="t === 'set_variable'">
@@ -476,15 +476,15 @@ async function upload(e) {
         <div v-if="t === 'business_hours'" class="space-y-1">
             <label :class="label">Horario (hora de Lima)</label>
             <div v-for="day in d.days" :key="day.day" class="flex items-center gap-2">
-                <label class="flex items-center gap-1 w-24"><input type="checkbox" v-model="day.enabled" class="rounded h-4 w-4 text-blue-600" /> {{ weekdayNames[day.day] }}</label>
+                <label class="flex items-center gap-1 w-24"><input type="checkbox" v-model="day.enabled" class="ui-checkbox" /> {{ weekdayNames[day.day] }}</label>
                 <input v-model="day.from" type="time" :disabled="!day.enabled" :class="input" />
                 <input v-model="day.to" type="time" :disabled="!day.enabled" :class="input" />
             </div>
         </div>
 
-        <div v-if="!readonly && t !== 'trigger'" class="flex justify-between pt-3 border-t border-gray-100">
-            <button type="button" @click="emit('duplicate')" class="font-bold text-gray-600">Duplicar</button>
-            <button type="button" @click="emit('remove')" class="font-bold text-red-600">Eliminar paso</button>
+        <div v-if="!readonly && t !== 'trigger'" class="flex justify-between border-t border-line pt-3">
+            <button type="button" @click="emit('duplicate')" class="font-medium text-fg-muted">Duplicar</button>
+            <button type="button" @click="emit('remove')" class="font-medium text-danger">Eliminar paso</button>
         </div>
     </fieldset>
 </template>

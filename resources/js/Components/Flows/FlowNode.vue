@@ -17,28 +17,32 @@ const multi = computed(() => outs.value.length > 1);
 </script>
 
 <template>
-    <div :class="['w-60 rounded-2xl bg-white shadow-sm border-2 text-xs transition',
-                  selected ? 'border-blue-500 shadow-md' : (hasError ? 'border-red-400' : meta.ring),
-                  visited ? 'ring-4 ring-emerald-300' : '']">
-        <Handle v-if="type !== 'trigger'" type="target" :position="Position.Left" class="!w-3 !h-3 !bg-slate-400 !border-2 !border-white" />
+    <div
+        :class="[
+            'w-60 rounded-xl border-2 bg-surface text-xs shadow-sm transition',
+            selected ? 'border-primary shadow-pop' : hasError ? 'border-danger/70' : meta.ring,
+            visited ? 'ring-4 ring-success/40' : '',
+        ]"
+    >
+        <Handle v-if="type !== 'trigger'" type="target" :position="Position.Left" class="!h-3 !w-3 !border-2 !border-surface !bg-fg-subtle" />
 
-        <div class="flex items-center gap-2 px-3 py-2 border-b border-gray-100">
-            <span :class="['h-7 w-7 rounded-lg flex items-center justify-center text-sm text-white shrink-0', meta.color]">{{ meta.icon }}</span>
+        <div class="flex items-center gap-2 border-b border-line px-3 py-2">
+            <span :class="['flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', meta.color]"><component :is="meta.icon" class="h-4 w-4" /></span>
             <div class="min-w-0">
-                <p class="font-bold text-gray-900 truncate">{{ label }}</p>
-                <p v-if="type === 'trigger'" class="text-[10px] uppercase tracking-wide text-violet-600 font-bold">Inicio</p>
+                <p class="truncate font-semibold text-fg">{{ label }}</p>
+                <p v-if="type === 'trigger'" class="text-[10px] font-semibold uppercase tracking-wide text-accent">Inicio</p>
             </div>
-            <span v-if="hasError" class="ml-auto text-red-500 font-bold" title="Falta completar">!</span>
+            <span v-if="hasError" class="ml-auto font-bold text-danger" title="Falta completar">!</span>
         </div>
 
-        <p class="px-3 py-2 text-gray-600 break-words leading-snug">{{ text }}</p>
+        <p class="break-words px-3 py-2 leading-snug text-fg-muted">{{ text }}</p>
 
-        <div v-if="multi" class="border-t border-gray-100 py-1">
-            <div v-for="key in outs" :key="key" class="relative flex justify-end items-center pr-4 py-1">
-                <span :class="['truncate max-w-[12rem] font-semibold', key === 'error' || key === 'no' || key === 'timeout' ? 'text-gray-500' : 'text-gray-700']">{{ outputLabel(node, key) }}</span>
-                <Handle :id="key" type="source" :position="Position.Right" class="!w-3 !h-3 !bg-blue-500 !border-2 !border-white" style="top: 50%" />
+        <div v-if="multi" class="border-t border-line py-1">
+            <div v-for="key in outs" :key="key" class="relative flex items-center justify-end py-1 pr-4">
+                <span :class="['max-w-[12rem] truncate font-medium', ['error', 'no', 'timeout'].includes(key) ? 'text-fg-subtle' : 'text-fg']">{{ outputLabel(node, key) }}</span>
+                <Handle :id="key" type="source" :position="Position.Right" class="!h-3 !w-3 !border-2 !border-surface !bg-primary" style="top: 50%" />
             </div>
         </div>
-        <Handle v-else id="next" type="source" :position="Position.Right" class="!w-3 !h-3 !bg-blue-500 !border-2 !border-white" />
+        <Handle v-else id="next" type="source" :position="Position.Right" class="!h-3 !w-3 !border-2 !border-surface !bg-primary" />
     </div>
 </template>

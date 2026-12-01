@@ -1,22 +1,21 @@
 <script setup>
+import { usePage } from '@inertiajs/vue3';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
-import { Link } from '@inertiajs/vue3';
+defineProps({ title: { type: String, default: null }, description: { type: String, default: null } });
+const page = usePage();
 </script>
 
 <template>
-    <div
-        class="flex min-h-screen flex-col items-center bg-gray-100 pt-6 sm:justify-center sm:pt-0"
-    >
-        <div>
-            <Link href="/">
-                <ApplicationLogo class="h-20 w-20 fill-current text-gray-500" />
-            </Link>
+    <div class="flex min-h-[100dvh] flex-col items-center justify-center bg-canvas px-4 py-10">
+        <div class="mb-6 flex items-center gap-2.5">
+            <ApplicationLogo class="h-10 w-10" />
+            <span class="text-lg font-semibold tracking-tight text-fg">{{ page.props.appName || 'WhatsApp CRM' }}</span>
         </div>
-
-        <div
-            class="mt-6 w-full overflow-hidden bg-white px-6 py-4 shadow-md sm:max-w-md sm:rounded-lg"
-        >
-            <slot />
+        <div class="w-full max-w-sm rounded-2xl border border-line bg-surface p-6 shadow-card sm:p-8">
+            <h1 v-if="title" class="text-lg font-semibold text-fg">{{ title }}</h1>
+            <p v-if="description" class="mt-1 text-sm text-fg-subtle">{{ description }}</p>
+            <div :class="title || description ? 'mt-6' : ''"><slot /></div>
         </div>
+        <p class="mt-6 text-xs text-fg-subtle">Acceso solo para el equipo. Las cuentas las crea un administrador.</p>
     </div>
 </template>

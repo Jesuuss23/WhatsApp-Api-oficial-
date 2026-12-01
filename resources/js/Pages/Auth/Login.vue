@@ -1,100 +1,31 @@
 <script setup>
-import Checkbox from '@/Components/Checkbox.vue';
-import GuestLayout from '@/Layouts/GuestLayout.vue';
-import InputError from '@/Components/InputError.vue';
-import InputLabel from '@/Components/InputLabel.vue';
-import PrimaryButton from '@/Components/PrimaryButton.vue';
-import TextInput from '@/Components/TextInput.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Lock, Mail } from 'lucide-vue-next';
+import GuestLayout from '@/Layouts/GuestLayout.vue';
+import { UiAlert, UiButton, UiCheckbox, UiField, UiInput } from '@/Components/ui';
 
-defineProps({
-    canResetPassword: {
-        type: Boolean,
-    },
-    status: {
-        type: String,
-    },
-});
+defineProps({ canResetPassword: Boolean, status: String });
 
-const form = useForm({
-    email: '',
-    password: '',
-    remember: false,
-});
-
-const submit = () => {
-    form.post(route('login'), {
-        onFinish: () => form.reset('password'),
-    });
-};
+const form = useForm({ email: '', password: '', remember: false });
+const submit = () => form.post(route('login'), { onFinish: () => form.reset('password') });
 </script>
 
 <template>
-    <GuestLayout>
-        <Head title="Log in" />
-
-        <div v-if="status" class="mb-4 text-sm font-medium text-green-600">
-            {{ status }}
-        </div>
-
-        <form @submit.prevent="submit">
-            <div>
-                <InputLabel for="email" value="Email" />
-
-                <TextInput
-                    id="email"
-                    type="email"
-                    class="mt-1 block w-full"
-                    v-model="form.email"
-                    required
-                    autofocus
-                    autocomplete="username"
-                />
-
-                <InputError class="mt-2" :message="form.errors.email" />
-            </div>
-
-            <div class="mt-4">
-                <InputLabel for="password" value="Password" />
-
-                <TextInput
-                    id="password"
-                    type="password"
-                    class="mt-1 block w-full"
-                    v-model="form.password"
-                    required
-                    autocomplete="current-password"
-                />
-
-                <InputError class="mt-2" :message="form.errors.password" />
-            </div>
-
-            <div class="mt-4 block">
-                <label class="flex items-center">
-                    <Checkbox name="remember" v-model:checked="form.remember" />
-                    <span class="ms-2 text-sm text-gray-600"
-                        >Remember me</span
-                    >
-                </label>
-            </div>
-
-            <div class="mt-4 flex items-center justify-end">
-                <Link
-                    v-if="canResetPassword"
-                    :href="route('password.request')"
-                    class="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                >
-                    Forgot your password?
-                </Link>
-
-                <PrimaryButton
-                    class="ms-4"
-                    :class="{ 'opacity-25': form.processing }"
-                    :disabled="form.processing"
-                >
-                    Log in
-                </PrimaryButton>
-            </div>
+    <GuestLayout title="Iniciar sesión" description="Entra con tu correo y contraseña.">
+        <Head title="Iniciar sesión" />
+        <UiAlert v-if="status" tone="success" class="mb-4">{{ status }}</UiAlert>
+        <form class="space-y-4" @submit.prevent="submit">
+            <UiField label="Correo" for="email" :error="form.errors.email">
+                <UiInput id="email" v-model="form.email" :icon="Mail" type="email" required autofocus autocomplete="username" />
+            </UiField>
+            <UiField label="Contraseña" for="password" :error="form.errors.password">
+                <template #aside>
+                    <Link v-if="canResetPassword" :href="route('password.request')" class="text-xs font-medium text-primary hover:underline">¿La olvidaste?</Link>
+                </template>
+                <UiInput id="password" v-model="form.password" :icon="Lock" type="password" required autocomplete="current-password" />
+            </UiField>
+            <UiCheckbox v-model="form.remember" label="Mantener la sesión iniciada" />
+            <UiButton type="submit" variant="primary" size="lg" block :loading="form.processing">Entrar</UiButton>
         </form>
     </GuestLayout>
 </template>

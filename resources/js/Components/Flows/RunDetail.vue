@@ -2,6 +2,9 @@
 import axios from 'axios';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { MessageCircle, Route, X } from 'lucide-vue-next';
+import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
 
 const props = defineProps({ runId: Number, showFlowLink: { type: Boolean, default: true } });
 const emit = defineEmits(['close']);
@@ -11,13 +14,13 @@ const error = ref(null);
 let timer = null;
 
 const statusLabels = {
-    running: ['En curso', 'bg-blue-100 text-blue-800'],
-    waiting: ['Esperando', 'bg-amber-100 text-amber-800'],
-    completed: ['Terminado', 'bg-emerald-100 text-emerald-800'],
-    failed: ['Falló', 'bg-red-100 text-red-700'],
-    cancelled: ['Cancelado', 'bg-slate-200 text-slate-700'],
+    running: ['En curso', 'info'],
+    waiting: ['Esperando', 'warning'],
+    completed: ['Terminado', 'success'],
+    failed: ['Falló', 'danger'],
+    cancelled: ['Cancelado', 'neutral'],
 };
-const stepStyle = { ok: 'bg-emerald-500', waiting: 'bg-amber-400', error: 'bg-red-500' };
+const stepStyle = { ok: 'bg-success', waiting: 'bg-warning', error: 'bg-danger' };
 
 async function load() {
     clearTimeout(timer);
@@ -43,50 +46,52 @@ function cancel() {
 </script>
 
 <template>
-    <div class="fixed inset-0 z-50 bg-black/40 flex justify-end" @click.self="emit('close')">
-        <div class="w-full max-w-md h-full bg-white shadow-xl overflow-y-auto text-xs">
-            <div class="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-start justify-between gap-3">
-                <div v-if="run">
-                    <p class="font-bold text-gray-900 text-sm">Ejecución #{{ run.id }} <span v-if="run.is_test" class="text-amber-600">(prueba)</span></p>
-                    <p class="text-gray-500">{{ run.flow.name }}<span v-if="run.version"> · v{{ run.version }}</span> · {{ run.contact }}</p>
-                </div>
-                <p v-else class="text-gray-500">Cargando…</p>
-                <button @click="emit('close')" class="text-gray-400 hover:text-gray-700 text-lg leading-none">✕</button>
-            </div>
-
-            <div v-if="error" class="p-5 text-red-600">{{ error }}</div>
-
-            <div v-if="run" class="p-5 space-y-4">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span :class="['px-2 py-0.5 rounded-md font-bold', (statusLabels[run.status] || [])[1]]">{{ (statusLabels[run.status] || [run.status])[0] }}</span>
-                    <span class="text-gray-500">{{ run.started_at }} · {{ run.steps_count }} pasos · {{ run.messages_sent }} mensajes</span>
-                </div>
-                <p v-if="run.status === 'waiting' && run.wait_until" class="text-amber-800 bg-amber-50 rounded-xl p-3">Continúa el {{ run.wait_until }} o cuando el cliente responda.</p>
-                <p v-if="run.error" class="text-red-700 bg-red-50 rounded-xl p-3">{{ run.error }}</p>
-
-                <ol class="relative border-l-2 border-gray-100 ml-2 space-y-3">
-                    <li v-for="s in run.steps" :key="s.id" class="ml-4">
-                        <span :class="['absolute -left-[7px] mt-1 h-3 w-3 rounded-full ring-2 ring-white', stepStyle[s.status] || 'bg-gray-300']"></span>
-                        <div class="flex justify-between gap-2">
-                            <p class="font-bold text-gray-900">{{ s.label }}</p>
-                            <span class="text-gray-400 shrink-0">{{ s.at }}</span>
-                        </div>
-                        <p v-if="s.output && s.output !== 'next'" class="text-blue-700">→ salida «{{ s.output }}»</p>
-                        <p v-if="s.detail" :class="s.status === 'error' ? 'text-red-600' : 'text-gray-600'">{{ s.detail }}</p>
-                    </li>
-                </ol>
-
-                <div v-if="run.variables && Object.keys(run.variables).length" class="bg-gray-50 rounded-xl p-3">
-                    <p class="font-bold text-gray-700 mb-1">Variables</p>
-                    <pre class="whitespace-pre-wrap break-all text-[11px] text-gray-700">{{ JSON.stringify(run.variables, null, 2) }}</pre>
+    <Teleport to="body">
+        <div class="fixed inset-0 z-[70] flex justify-end bg-overlay/40" @click.self="emit('close')">
+            <div class="h-full w-full max-w-md overflow-y-auto border-l border-line bg-surface text-sm shadow-pop">
+                <div class="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4">
+                    <div v-if="run">
+                        <p class="font-semibold text-fg">Ejecución #{{ run.id }} <UiBadge v-if="run.is_test" tone="warning" size="xs">prueba</UiBadge></p>
+                        <p class="text-xs text-fg-subtle">{{ run.flow.name }}<span v-if="run.version"> · v{{ run.version }}</span> · {{ run.contact }}</p>
+                    </div>
+                    <p v-else class="text-fg-subtle">Cargando…</p>
+                    <UiButton size="sm" variant="ghost" icon-only :icon="X" aria-label="Cerrar" @click="emit('close')" />
                 </div>
 
-                <div class="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
-                    <Link v-if="showFlowLink" :href="route('flows.edit', { flow: run.flow.id, run: run.id })" class="px-3 py-2 rounded-xl border border-gray-200 font-bold hover:bg-gray-50">Ver ruta en el lienzo</Link>
-                    <Link :href="route('chat.show', run.conversation_id)" class="px-3 py-2 rounded-xl border border-gray-200 font-bold hover:bg-gray-50">Abrir chat</Link>
-                    <button v-if="active" @click="cancel" class="px-3 py-2 rounded-xl bg-red-50 text-red-700 font-bold">Cancelar</button>
+                <div v-if="error" class="p-5 text-danger">{{ error }}</div>
+
+                <div v-if="run" class="space-y-4 p-5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <UiBadge :tone="(statusLabels[run.status] || [])[1] || 'neutral'" dot>{{ (statusLabels[run.status] || [run.status])[0] }}</UiBadge>
+                        <span class="text-xs text-fg-subtle">{{ run.started_at }} · {{ run.steps_count }} pasos · {{ run.messages_sent }} mensajes</span>
+                    </div>
+                    <p v-if="run.status === 'waiting' && run.wait_until" class="rounded-lg bg-warning-soft p-3 text-xs text-fg-muted">Continúa el {{ run.wait_until }} o cuando el cliente responda.</p>
+                    <p v-if="run.error" class="rounded-lg bg-danger-soft p-3 text-xs text-danger">{{ run.error }}</p>
+
+                    <ol class="relative ml-2 space-y-3 border-l-2 border-line">
+                        <li v-for="s in run.steps" :key="s.id" class="ml-4">
+                            <span :class="['absolute -left-[7px] mt-1 h-3 w-3 rounded-full ring-2 ring-surface', stepStyle[s.status] || 'bg-line-strong']"></span>
+                            <div class="flex justify-between gap-2">
+                                <p class="font-medium text-fg">{{ s.label }}</p>
+                                <span class="shrink-0 text-xs text-fg-subtle">{{ s.at }}</span>
+                            </div>
+                            <p v-if="s.output && s.output !== 'next'" class="text-xs text-info">→ salida «{{ s.output }}»</p>
+                            <p v-if="s.detail" :class="['text-xs', s.status === 'error' ? 'text-danger' : 'text-fg-muted']">{{ s.detail }}</p>
+                        </li>
+                    </ol>
+
+                    <div v-if="run.variables && Object.keys(run.variables).length" class="rounded-lg bg-subtle p-3">
+                        <p class="mb-1 text-xs font-semibold text-fg">Variables</p>
+                        <pre class="whitespace-pre-wrap break-all font-mono text-[11px] text-fg-muted">{{ JSON.stringify(run.variables, null, 2) }}</pre>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2 border-t border-line pt-3">
+                        <UiButton v-if="showFlowLink" size="sm" :icon="Route" :href="route('flows.edit', { flow: run.flow.id, run: run.id })">Ver ruta en el lienzo</UiButton>
+                        <UiButton size="sm" :icon="MessageCircle" :href="route('chat.show', run.conversation_id)">Abrir chat</UiButton>
+                        <UiButton v-if="active" size="sm" variant="danger-soft" @click="cancel">Cancelar</UiButton>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+    </Teleport>
 </template>

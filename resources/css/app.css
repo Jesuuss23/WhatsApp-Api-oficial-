@@ -181,3 +181,37 @@
         padding-bottom: env(safe-area-inset-bottom);
     }
 }
+
+/* Lienzo de flujos (Vue Flow) con los colores del sistema en claro y oscuro. */
+.vue-flow .vue-flow__edge-path {
+    stroke: rgb(var(--c-fg-subtle));
+}
+.vue-flow .vue-flow__edge.selected .vue-flow__edge-path {
+    stroke: rgb(var(--c-primary));
+}
+.vue-flow .vue-flow__arrowhead polyline {
+    stroke: rgb(var(--c-fg-subtle));
+    fill: rgb(var(--c-fg-subtle));
+}
+.vue-flow .vue-flow__controls {
+    @apply overflow-hidden rounded-lg border border-line shadow-sm;
+}
+.vue-flow .vue-flow__controls-button {
+    @apply border-line bg-surface text-fg-muted hover:bg-subtle;
+}
+.vue-flow .vue-flow__controls-button svg {
+    fill: currentColor;
+}
+.vue-flow .vue-flow__minimap {
+    @apply overflow-hidden rounded-xl border border-line;
+    background: rgb(var(--c-surface));
+}
+.vue-flow .vue-flow__minimap-mask {
+    fill: rgb(var(--c-canvas) / 0.7);
+}
+.vue-flow .vue-flow__minimap-node {
+    fill: rgb(var(--c-line-strong));
+}
+.vue-flow .vue-flow__connection-path {
+    stroke: rgb(var(--c-primary));
+}
