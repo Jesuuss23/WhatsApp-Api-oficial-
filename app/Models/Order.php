@@ -43,6 +43,12 @@ class Order extends Model
     ];
 
     /** ¿Se cobra en la puerta (efectivo o contra entrega)? */
+    /** Enlace del comprobante de pago (se agrega con ->append('payment_proof_url') donde se muestra). */
+    public function getPaymentProofUrlAttribute(): ?string
+    {
+        return \App\Support\MediaStore::url($this->payment_proof_photo);
+    }
+
     public function paysOnDelivery(): bool
     {
         return in_array($this->paymentMethod?->type, \App\Services\Ai\AiToolbox::CASH_TYPES, true);

@@ -87,7 +87,7 @@ class InternalChatController extends Controller
             'sender_id'       => $msg->sender_id,
             'sender_name'     => $msg->sender->name ?? 'Usuario',
             'time'            => $msg->created_at->format('H:i'),
-            'attachment_url'  => $msg->attachment_path ? asset('storage/' . $msg->attachment_path) : null,
+            'attachment_url'  => \App\Support\MediaStore::url($msg->attachment_path),
             'mime_type'       => $msg->mime_type,
         ]);
 
@@ -117,7 +117,7 @@ class InternalChatController extends Controller
         $mimeType = null;
         if ($request->hasFile('attachment')) {
             $file = $request->file('attachment');
-            $attachmentPath = $file->store('internal_chat_uploads', 'public');
+            $attachmentPath = \App\Support\MediaStore::putUpload($file, \App\Support\MediaStore::APP, 'internal-chat');
             $mimeType = $file->getMimeType();
         }
 

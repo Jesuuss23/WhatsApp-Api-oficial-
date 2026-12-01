@@ -40,7 +40,7 @@ class PaymentController extends Controller
                 'refunded_amount' => $p->refunded_amount,
                 'external_id' => $p->external_id,
                 'mode' => $p->mode,
-                'proof_url' => $p->proof_path ? asset('storage/'.$p->proof_path) : null,
+                'proof_url' => \App\Support\MediaStore::url($p->proof_path),
                 'failure_message' => $p->failure_message,
                 'reviewer' => $p->reviewer?->nombre,
                 'refundable' => $p->isChargeRefundable(),

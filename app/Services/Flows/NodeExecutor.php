@@ -147,7 +147,7 @@ class NodeExecutor
         $caption = filled($d['caption'] ?? null) ? FlowContext::render($d['caption'], $ctx) : null;
 
         if (filled($d['path'] ?? null)) {
-            if (! Storage::disk('public')->exists($d['path'])) {
+            if (! \App\Support\MediaStore::exists($d['path'])) {
                 return NodeResult::fail('El archivo del nodo ya no existe.');
             }
             $this->messenger->file($conversation, $type, $d['path'], $d['filename'] ?? null, $caption, 'automation');

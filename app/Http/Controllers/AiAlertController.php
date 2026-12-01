@@ -19,7 +19,8 @@ class AiAlertController extends Controller
         $alerts = AiAlert::with(['conversation.contact', 'order.paymentMethod'])
             ->orderBy('is_resolved', 'asc')
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->get()
+            ->each(fn ($alert) => $alert->order?->append('payment_proof_url'));
 
         return Inertia::render('AiAlerts/Index', [
             'alerts' => $alerts,

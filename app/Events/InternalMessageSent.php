@@ -39,7 +39,7 @@ class InternalMessageSent implements ShouldBroadcast
             'sender_id'       => $data->sender_id,
             'sender_name'     => $data->sender->name,
             'time'            => $data->created_at->format('H:i'),
-            'attachment_url'  => $data->attachment_path ? asset('storage/' . $data->attachment_path) : null,
+            'attachment_url'  => \App\Support\MediaStore::url($data->attachment_path),
             'mime_type'       => $data->mime_type,
         ];
     }

@@ -105,7 +105,7 @@ Al activar otra conexión (o volver al disco del servidor) se elige:
 - **Solo archivos nuevos:** la conexión anterior queda en modo lectura y sus archivos se siguen sirviendo desde ahí.
 - **Mover también los existentes:** un trabajo en segundo plano (`MigrateStorageFilesJob`, necesita `php artisan queue:work`) copia cada archivo, calcula el SHA-256 de la copia y solo si coincide con el original cambia la conexión del archivo. Una copia que no coincide se descarta y el original sigue en uso. Si se marcó «borrar originales», cada original se borra recién después de verificar su copia. Trabaja por tandas de 45 segundos, muestra el avance y los archivos con error en el panel, y se puede pausar, reanudar o cancelar. Mientras hay una migración abierta no se puede cambiar de conexión otra vez.
 
-Pendiente: pasar al mismo sistema los archivos de respuestas rápidas, pagos, pedidos, chat interno y secciones de IA, que por ahora siguen en el disco local.
+Todo el sistema usa este almacenamiento: además del chat, las respuestas rápidas, los QR de métodos de pago, los comprobantes de pago, las fotos de entrega, el chat interno, los recursos de IA y los archivos de los flujos. Los nuevos van en `app/<módulo>/` dentro de la conexión activa, también por contenido. Un archivo se borra solo si ninguna tabla lo usa (incluidos los nodos de los flujos), y la migración y `media:register` incluyen los archivos antiguos de todos estos módulos. Las rutas antiguas guardadas como `/storage/...` se siguen leyendo bien.
 
 ## Roles y permisos
 

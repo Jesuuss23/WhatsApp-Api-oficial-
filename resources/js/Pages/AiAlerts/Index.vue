@@ -57,11 +57,6 @@ function formatTime(value) {
     return new Date(value).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-function storageUrl(path) {
-    if (!path) return '';
-    if (path.startsWith('http')) return path;
-    return encodeURI('/storage' + (path.startsWith('/') ? path : '/' + path));
-}
 </script>
 
 <template>
@@ -96,8 +91,8 @@ function storageUrl(path) {
                     </div>
 
                     <div v-if="alert.order?.payment_proof_photo" class="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[auto,1fr]">
-                        <a :href="storageUrl(alert.order.payment_proof_photo)" target="_blank" rel="noopener" class="block w-full max-w-[200px]">
-                            <img :src="storageUrl(alert.order.payment_proof_photo)" alt="Comprobante de pago" loading="lazy" class="max-h-48 w-full rounded-md border border-line bg-white object-contain p-1" />
+                        <a :href="alert.order.payment_proof_url" target="_blank" rel="noopener" class="block w-full max-w-[200px]">
+                            <img :src="alert.order.payment_proof_url" alt="Comprobante de pago" loading="lazy" class="max-h-48 w-full rounded-md border border-line bg-white object-contain p-1" />
                         </a>
                         <dl class="space-y-1.5 self-center text-sm">
                             <div class="flex justify-between gap-3 border-b border-line pb-1.5"><dt class="text-fg-subtle">Total del pedido</dt><dd class="font-medium tabular-nums text-fg">{{ money(alert.order.total) }}</dd></div>

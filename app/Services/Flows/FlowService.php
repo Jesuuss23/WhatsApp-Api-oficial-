@@ -160,7 +160,7 @@ class FlowService
             }
 
             if ($step->attachment_path) {
-                $mime = Storage::disk('public')->exists($step->attachment_path) ? (string) Storage::disk('public')->mimeType($step->attachment_path) : '';
+                $mime = \App\Support\MediaStore::exists($step->attachment_path) ? (string) \App\Support\MediaStore::disk($step->attachment_path)->mimeType($step->attachment_path) : '';
                 $connect("file{$step->step_order}", 'send_media', [
                     'media_type' => str_starts_with($mime, 'image/') ? 'image' : 'document',
                     'path' => $step->attachment_path,
