@@ -29,6 +29,7 @@ class OrderObserver implements ShouldHandleEventsAfterCommit
 
         CampaignService::attributeOrder($order);
         app(OrderSync::class)->orderCreated($order);
+        app(\App\Services\Integrations\Webhooks::class)->orderCreated($order);
     }
 
     /** Cambio de estado o pago confirmado: flujos, stock, envío al otro sistema y aviso al cliente. */
@@ -44,6 +45,7 @@ class OrderObserver implements ShouldHandleEventsAfterCommit
             app(StockService::class)->statusChanged($order);
             app(OrderSync::class)->orderStatusChanged($order);
             app(CustomerNotifier::class)->orderStatusChanged($order);
+            app(\App\Services\Integrations\Webhooks::class)->orderStatusChanged($order);
         }
     }
 }

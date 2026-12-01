@@ -57,6 +57,7 @@ return [
         'privacy.manage'       => [],
         'system.manage'        => [],
         'storage.manage'       => [], // conexiones S3 / R2
+        'api.manage'           => [], // tokens de la API pública y webhooks salientes
         'whatsapp.manage'      => [],
         'personal_whatsapp.manage' => [], // servidor Evolution (URL y API key)
     ],

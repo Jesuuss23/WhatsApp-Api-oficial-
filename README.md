@@ -147,6 +147,8 @@ Todos los usuarios tienen acceso a su perfil y al chat interno.
 - Entrar con Google (opcional, `GOOGLE_CLIENT_ID`): solo para usuarios que ya existen; sigue pidiendo el código.
 - Correo de respaldo confirmado: recibe los avisos de seguridad y sirve para recuperar la contraseña.
 - Acceso de emergencia desde el servidor: `php artisan security:emergency-access correo` (un uso, 15 min).
+- API pública `/api/v1` con tokens por integración (solo se guarda su hash, con permisos y vencimiento),
+  cuerpos validados con esquemas JSON y webhooks salientes firmados con HMAC-SHA256. Ver `docs/api.md`.
 
 En producción usa `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y HTTPS.
 Recomendado en Nginx: no ejecutar PHP dentro de `public/storage`.

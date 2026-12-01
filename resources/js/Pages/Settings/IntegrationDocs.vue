@@ -29,7 +29,7 @@ const json = (v) => JSON.stringify(v, null, 2);
     <AuthenticatedLayout :title="title">
         <PageHeader :title="title" description="Para quien programa el otro sistema: qué enviamos, qué aceptamos y en qué formato. Todo es JSON en UTF-8.">
             <UiButton :href="route(backRoute)" :icon="ArrowLeft" size="sm">Volver</UiButton>
-            <UiButton :href="route('integrations.docs.download', doc)" external :icon="Download" size="sm">Descargar (.md)</UiButton>
+            <UiButton :href="doc === 'api' ? route('settings.api.docs.download') : route('integrations.docs.download', doc)" external :icon="Download" size="sm">Descargar (.md)</UiButton>
         </PageHeader>
 
         <div class="mb-6 grid gap-4 lg:grid-cols-2">

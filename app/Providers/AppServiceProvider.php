@@ -44,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->registerPermissions();
         $this->registerRateLimiters();
+        $this->registerWebhookEvents();
 
         \Illuminate\Support\Facades\Event::listen(\Laravel\Passkeys\Events\PasskeyRegistered::class, fn ($e) => \App\Support\Audit::log('passkey.registered', $e->user, ['name' => $e->passkey->name]));
 
@@ -69,8 +70,31 @@ class AppServiceProvider extends ServiceProvider
         }
     }
 
+    /** Webhooks salientes (Configuración → API e integraciones). Sin destinos no cuestan nada. */
+    protected function registerWebhookEvents(): void
+    {
+        $webhooks = fn () => app(\App\Services\Integrations\Webhooks::class);
+
+        \App\Models\Contact::created(fn ($contact) => $webhooks()->contactCreated($contact));
+        \App\Models\Message::created(function ($message) use ($webhooks) {
+            if ($message->direccion === 'incoming') {
+                $webhooks()->messageReceived($message);
+            }
+        });
+        \App\Models\Conversation::updated(function ($conversation) use ($webhooks) {
+            if ($conversation->wasChanged('estado') && $conversation->estado === 'cerrada') {
+                $webhooks()->conversationClosed($conversation);
+            }
+        });
+    }
+
     protected function registerRateLimiters(): void
     {
+        // API pública: por token (integración), no por IP.
+        RateLimiter::for('api', function (Request $request) {
+            return Limit::perMinute((int) config('api.rate_limit', 120))->by('api:'.(($user = $request->user()) && method_exists($user, 'currentAccessToken') ? $user->currentAccessToken()?->id : $request->ip()));
+        });
+
         RateLimiter::for('webhooks', function (Request $request) {
             return Limit::perMinute(600)->by($request->ip());
         });
