@@ -54,6 +54,8 @@ Route::middleware('throttle:webhooks')->group(function () {
     Route::post('/webhook/meta', [WhatsAppController::class, 'receiveMessage'])->middleware('meta.signature')->name('webhooks.meta');
     Route::post('/webhook/culqi/{token}', CulqiWebhookController::class)->name('webhooks.culqi');
     Route::post('/webhook/catalog/{source}', CatalogWebhookController::class)->name('webhooks.catalog');
+    // WhatsApp personal por QR (Evolution API): URL secreta por número, aparte de Meta.
+    Route::post('/webhook/evolution/{token}', \App\Http\Controllers\Evolution\EvolutionWebhookController::class)->name('webhooks.evolution');
     Route::post('/webhook/orders', \App\Http\Controllers\Orders\OrderStatusWebhookController::class)->name('webhooks.orders');
 });
 
@@ -404,6 +406,18 @@ Route::middleware('auth')->group(function () {
         Route::put('/pages/{page}', [\App\Http\Controllers\MetaPagesController::class, 'update'])->name('update');
         Route::post('/pages/{page}/test', [\App\Http\Controllers\MetaPagesController::class, 'test'])->middleware('throttle:10,1')->name('test');
         Route::delete('/pages/{page}', [\App\Http\Controllers\MetaPagesController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::middleware('can:personal_whatsapp')->prefix('personal-whatsapp')->name('personal-whatsapp.')->group(function () {
+        $c = \App\Http\Controllers\Evolution\PersonalWhatsAppController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::put('/server', [$c, 'saveServer'])->middleware('can:personal_whatsapp.manage')->name('server');
+        Route::post('/', [$c, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{account}/qr', [$c, 'qr'])->middleware('throttle:40,1')->name('qr');
+        Route::post('/{account}/refresh', [$c, 'refresh'])->middleware('throttle:20,1')->name('refresh');
+        Route::put('/{account}', [$c, 'update'])->name('update');
+        Route::post('/{account}/logout', [$c, 'logout'])->name('logout');
+        Route::delete('/{account}', [$c, 'destroy'])->name('destroy');
     });
 
     Route::middleware('can:whatsapp.manage')->prefix('groups')->name('groups.')->group(function () {

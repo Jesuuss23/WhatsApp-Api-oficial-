@@ -1,6 +1,6 @@
 import {
     ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
-    LineChart, Megaphone, MessageCircle, MessageCircleHeart, MessageSquareHeart, Server, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
+    LineChart, Megaphone, MessageCircle, QrCode, MessageCircleHeart, MessageSquareHeart, Server, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
     CalendarClock, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
 } from 'lucide-vue-next';
 
@@ -56,6 +56,7 @@ export const sections = [
             { label: 'Conexión WhatsApp', route: 'settings.whatsapp.edit', match: 'settings.whatsapp.*', icon: Smartphone, can: 'whatsapp.manage' },
             { label: 'Facebook e Instagram', route: 'settings.meta.edit', match: 'settings.meta.*', icon: MessageCircleHeart, can: 'whatsapp.manage' },
             { label: 'Grupos de WhatsApp', route: 'groups.index', match: 'groups.*', icon: UsersRound, can: 'whatsapp.manage' },
+            { label: 'WhatsApp personal (QR)', route: 'personal-whatsapp.index', match: 'personal-whatsapp.*', icon: QrCode, can: 'personal_whatsapp' },
             { label: 'Pasarela Culqi', route: 'settings.culqi.edit', match: 'settings.culqi.*', icon: CreditCard, can: 'payments.manage' },
             { label: 'Reglas de alertas', route: 'settings.alerts.edit', match: 'settings.alerts.*', icon: Settings2, can: 'alerts.manage' },
             { label: 'Usuarios', route: 'admin.users.index', match: 'admin.users.*', icon: Users, can: 'users.manage' },

@@ -23,6 +23,8 @@ return [
         'alerts'               => ['Supervisor', 'Asesor'],
         'files'                => ['Supervisor', 'Asesor'],
         'chat.routing'         => ['Supervisor'],
+        // WhatsApp personal por QR: vincular números propios y usar los asignados.
+        'personal_whatsapp'    => ['Supervisor', 'Asesor'],
 
         // Logística
         'delivery'             => ['Supervisor', 'Repartidor'],
@@ -49,6 +51,7 @@ return [
         'system.manage'        => [],
         'users.manage'         => [],
         'whatsapp.manage'      => [],
+        'personal_whatsapp.manage' => [], // servidor Evolution (URL y API key)
     ],
 
 ];
