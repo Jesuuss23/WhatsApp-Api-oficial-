@@ -5,9 +5,12 @@ namespace App\Services\Ai;
 use App\Models\AiAlert;
 use App\Models\DeliveryZone;
 use App\Models\IaSection;
+use App\Models\InfoSource;
 use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
+use App\Services\Catalog\InfoSourceService;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -21,10 +24,34 @@ class AiToolbox
 
     public static function definitions(): array
     {
+        $tools = self::baseDefinitions();
+
+        $sources = InfoSource::where('is_active', true)->orderBy('name')->get(['name', 'description', 'needs_query']);
+        if ($sources->isNotEmpty()) {
+            $list = $sources->map(fn ($s) => "- {$s->name}: {$s->description}".($s->needs_query ? ' (requiere consulta)' : ''))->implode("\n");
+            $tools[] = [
+                'name' => 'consultar_fuente',
+                'description' => "Consulta información actualizada de otro sistema del negocio. Fuentes disponibles:\n{$list}\nÚsala cuando el cliente pregunte por algo que cubre una fuente; no inventes esa información.",
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'fuente' => ['type' => 'string', 'enum' => $sources->pluck('name')->values()->all()],
+                        'consulta' => ['type' => 'string', 'description' => 'Dato a consultar, por ejemplo el número de pedido. Opcional según la fuente.'],
+                    ],
+                    'required' => ['fuente'],
+                ],
+            ];
+        }
+
+        return $tools;
+    }
+
+    private static function baseDefinitions(): array
+    {
         return [
             [
                 'name' => 'buscar_productos',
-                'description' => 'Busca productos del catálogo con su precio y unidad. Sin consulta devuelve las secciones disponibles. Úsala siempre antes de mencionar un producto o precio.',
+                'description' => 'Busca productos del catálogo con su precio, unidad y stock. Sin consulta devuelve las secciones disponibles. Úsala siempre antes de mencionar un producto, precio o disponibilidad.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -157,6 +184,7 @@ class AiToolbox
                 'registrar_comprobante' => $this->registerProof($ctx, $args['notas'] ?? null),
                 'derivar_a_asesor' => $this->handoff($ctx, $args),
                 'crear_alerta' => $this->alert($ctx, $args),
+                'consultar_fuente' => $this->infoSource($ctx, (string) ($args['fuente'] ?? ''), $args['consulta'] ?? null),
                 default => ['error' => "Herramienta desconocida: {$name}"],
             };
         } catch (\Throwable $e) {
@@ -195,9 +223,11 @@ class AiToolbox
             }
         }
 
-        // Productos activos que no están en ninguna sección.
+        // Productos activos que no están en ninguna sección (incluye el catálogo externo).
         Product::where('activo', true)->get()->each(function ($product) use (&$found, $needle) {
-            if (! isset($found[$product->id]) && str_contains(self::normalize($product->nombre), $needle)) {
+            $matches = str_contains(self::normalize($product->nombre), $needle)
+                || ($product->categoria && str_contains(self::normalize($product->categoria), $needle));
+            if (! isset($found[$product->id]) && $matches) {
                 $found[$product->id] = $this->presentProduct($product, null);
             }
         });
@@ -214,14 +244,24 @@ class AiToolbox
 
     private function presentProduct(Product $product, ?string $section): array
     {
-        return array_filter([
+        $data = array_filter([
             'product_id' => $product->id,
             'nombre' => $product->nombre,
             'precio' => (float) $product->precio,
             'unidad' => $product->unidad,
-            'seccion' => $section,
+            'seccion' => $section ?? $product->categoria,
             'descripcion' => $product->descripcion,
         ], fn ($v) => $v !== null && $v !== '');
+
+        if ($product->tracksStock()) {
+            $data['stock'] = (float) $product->stock;
+            $data['disponible'] = $product->stock > 0;
+            if ($product->stock <= 0) {
+                $data['nota'] = 'Agotado: no lo ofrezcas ni lo incluyas en un pedido.';
+            }
+        }
+
+        return $data;
     }
 
     private function delivery(string $district): array
@@ -396,6 +436,11 @@ class AiToolbox
             }
             if ($product->unidad === 'unidad' && floor($qty) != $qty) {
                 return ['error' => "{$product->nombre} se vende por unidad: la cantidad debe ser un número entero."];
+            }
+            if ($product->tracksStock() && $qty > $product->stock) {
+                return ['error' => $product->stock > 0
+                    ? "Solo hay {$product->stock} ".($product->unidad === 'kilo' ? 'kg' : 'unidades')." de {$product->nombre}. Ofrece esa cantidad o una alternativa."
+                    : "{$product->nombre} está agotado. Ofrece una alternativa."];
             }
 
             $unit = round((float) $product->precio, 2);
@@ -637,6 +682,34 @@ class AiToolbox
     }
 
     // ---------------------------------------------------------------------
+
+    private function infoSource(TurnContext $ctx, string $name, ?string $query): array
+    {
+        $source = InfoSource::where('is_active', true)->where('name', $name)->first();
+        if (! $source) {
+            return ['error' => "No existe la fuente «{$name}»."];
+        }
+
+        $limits = config('catalog.info');
+        if (++$ctx->infoCalls > $limits['max_calls_per_turn']) {
+            return ['error' => 'Ya consultaste suficientes fuentes en este turno. Responde con lo que tienes.'];
+        }
+        if ($ctx->conversation && ! $ctx->simulation) {
+            $key = "info-source-calls:{$ctx->conversation->id}";
+            Cache::add($key, 0, now()->addHour());
+            if (Cache::increment($key) > $limits['max_calls_per_conversation_hour']) {
+                return ['error' => 'Se alcanzó el límite de consultas de esta conversación. Deriva a un asesor si hace falta.'];
+            }
+        }
+
+        try {
+            $result = app(InfoSourceService::class)->fetch($source, $query);
+        } catch (\RuntimeException $e) {
+            return ['error' => "La fuente «{$name}» no respondió ({$e->getMessage()}). Dile al cliente que lo verificarás o deriva a un asesor; no inventes la respuesta."];
+        }
+
+        return ['fuente' => $result['name'], 'datos' => $result['content']];
+    }
 
     private function findZone(string $district): ?DeliveryZone
     {

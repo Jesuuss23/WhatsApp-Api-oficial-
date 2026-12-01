@@ -414,27 +414,7 @@ class NodeExecutor
     /** Evita llamadas a la red interna del servidor (SSRF). */
     public static function unsafeUrl(string $url): ?string
     {
-        $parts = parse_url($url);
-        if (! $parts || ! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) || empty($parts['host'])) {
-            return 'La URL no es válida.';
-        }
-
-        $host = trim($parts['host'], '[]');
-        if (in_array(strtolower($host), ['localhost'], true) || str_ends_with(strtolower($host), '.local') || str_ends_with(strtolower($host), '.internal')) {
-            return 'No se permiten direcciones internas.';
-        }
-
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
-        if (! $ips) {
-            return 'No se pudo resolver el dominio.';
-        }
-        foreach ($ips as $ip) {
-            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-                return 'No se permiten direcciones internas.';
-            }
-        }
-
-        return null;
+        return \App\Support\OutboundUrl::problem($url);
     }
 
     // ------------------------------------------------------------------

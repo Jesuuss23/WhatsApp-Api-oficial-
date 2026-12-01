@@ -20,6 +20,9 @@ class TurnContext
 
     public ?int $orderId = null;
 
+    /** Consultas a fuentes de información en este turno. */
+    public int $infoCalls = 0;
+
     public function __construct(
         public readonly ?Conversation $conversation,
         public readonly bool $simulation = false,

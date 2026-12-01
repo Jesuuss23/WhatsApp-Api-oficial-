@@ -11,6 +11,9 @@ use App\Http\Controllers\Alerts\PushSubscriptionController;
 use App\Http\Controllers\AiPromptController;
 use App\Http\Controllers\AiSettingController;
 use App\Http\Controllers\AudioController;
+use App\Http\Controllers\Catalog\CatalogSourceController;
+use App\Http\Controllers\Catalog\CatalogWebhookController;
+use App\Http\Controllers\Catalog\InfoSourceController;
 use App\Http\Controllers\Flows\FlowController;
 use App\Http\Controllers\Flows\FlowRunController;
 use App\Http\Controllers\ChatController;
@@ -47,6 +50,7 @@ Route::middleware('throttle:webhooks')->group(function () {
     Route::post('/webhook/whatsapp', [WhatsAppController::class, 'receiveMessage'])
         ->middleware('meta.signature');
     Route::post('/webhook/culqi/{token}', CulqiWebhookController::class)->name('webhooks.culqi');
+    Route::post('/webhook/catalog/{source}', CatalogWebhookController::class)->name('webhooks.catalog');
 });
 
 /*
@@ -298,6 +302,21 @@ Route::middleware('auth')->group(function () {
         Route::put('/', [AlertSettingsController::class, 'update'])->name('update');
         Route::post('/test', [AlertSettingsController::class, 'test'])->middleware('throttle:10,1')->name('test');
         Route::post('/health', [AlertSettingsController::class, 'runHealth'])->middleware('throttle:6,1')->name('health');
+    });
+
+    Route::middleware('can:catalog.manage')->prefix('settings/catalog')->name('catalog.')->group(function () {
+        Route::get('/', [CatalogSourceController::class, 'index'])->name('index');
+        Route::post('/sources', [CatalogSourceController::class, 'store'])->name('sources.store');
+        Route::put('/sources/{source}', [CatalogSourceController::class, 'update'])->name('sources.update');
+        Route::delete('/sources/{source}', [CatalogSourceController::class, 'destroy'])->name('sources.destroy');
+        Route::post('/sources/{source}/test', [CatalogSourceController::class, 'test'])->middleware('throttle:10,1')->name('sources.test');
+        Route::post('/sources/{source}/sync', [CatalogSourceController::class, 'sync'])->middleware('throttle:6,1')->name('sources.sync');
+        Route::post('/sources/{source}/rotate-webhook', [CatalogSourceController::class, 'rotateWebhook'])->name('sources.rotate-webhook');
+        Route::post('/sources/{source}/reveal-webhook', [CatalogSourceController::class, 'revealWebhook'])->name('sources.reveal-webhook');
+        Route::post('/info', [InfoSourceController::class, 'store'])->name('info.store');
+        Route::put('/info/{infoSource}', [InfoSourceController::class, 'update'])->name('info.update');
+        Route::delete('/info/{infoSource}', [InfoSourceController::class, 'destroy'])->name('info.destroy');
+        Route::post('/info/{infoSource}/test', [InfoSourceController::class, 'test'])->middleware('throttle:10,1')->name('info.test');
     });
 
     Route::middleware('can:whatsapp.manage')->prefix('settings/whatsapp')->name('settings.whatsapp.')->group(function () {

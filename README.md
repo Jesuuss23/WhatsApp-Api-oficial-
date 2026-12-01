@@ -122,6 +122,28 @@ Necesita un worker de colas activo (`php artisan queue:work`).
   webhook, cola de trabajos y llaves de Culqi. Una falla crítica avisa sin depender de la cola.
 - Para el canal de correo configura `MAIL_*` en `.env`.
 
+## Catálogo externo y fuentes de información
+
+En **Configuración → Catálogo externo** se conecta el endpoint JSON de otro sistema (inventario,
+tienda web) para que sus productos lleguen solos, con precio, stock, categoría e imagen:
+
+- Autenticación sin clave, con token Bearer o con una cabecera propia; los secretos se guardan cifrados.
+- Mapeo de campos configurable (admite rutas con punto) y paginación por `next` / `next_page_url` / `links.next`.
+- Sincronización programada (`php artisan catalog:sync`, la ejecuta el scheduler cada minuto según la
+  frecuencia de cada conexión), manual desde el panel, o por **webhook firmado** con HMAC-SHA256.
+- Los productos externos aparecen marcados y son de solo lectura. La IA solo ofrece los que tienen
+  stock y no cotiza más de lo disponible.
+- Si el endpoint cae, viene vacío o con demasiados errores, se mantiene el último catálogo bueno y se
+  genera la alerta `catalog_sync_failed`.
+
+En la misma pantalla, las **fuentes de información** son URLs que la IA consulta cuando el cliente
+pregunta (horarios, estado de un pedido en el otro sistema, preguntas frecuentes), con caché por
+fuente, recorte de tamaño y límites por turno y por conversación.
+
+El contrato que debe implementar el otro sistema está en [`docs/contrato-catalogo.md`](docs/contrato-catalogo.md).
+Si el otro sistema está en la red interna, activa `CATALOG_ALLOW_PRIVATE_HOSTS=true` (por defecto se
+bloquean direcciones privadas para evitar SSRF).
+
 ## Flujos visuales
 
 - **Flujos** (menú superior): lienzo para arrastrar y conectar pasos, con zoom, minimapa,
@@ -182,5 +204,6 @@ y audita dependencias en cada PR.
 
 El plan de renovación está dividido en fases: 1) cimientos y seguridad, 2) conexión WhatsApp
 configurable y mensajería fiable, 3) motor de IA propio sin n8n, 4) pagos con Culqi,
-5) alertas instantáneas, 6) editor visual de flujos, 7) rediseño visual, 8) catálogo externo.
+5) alertas instantáneas, 6) editor visual de flujos, 7) rediseño visual, 8) catálogo externo y
+fuentes de información (ver `docs/contrato-catalogo.md`).
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.

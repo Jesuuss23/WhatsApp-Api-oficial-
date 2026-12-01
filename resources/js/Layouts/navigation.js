@@ -1,5 +1,5 @@
 import {
-    Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CreditCard, FileClock, FolderOpen, LayoutDashboard,
+    Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, LayoutDashboard,
     LineChart, MessageCircle, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
     Tags, Target, Truck, Users, Workflow, Zap,
 } from 'lucide-vue-next';
@@ -35,6 +35,7 @@ export const sections = [
         label: 'Negocio',
         items: [
             { label: 'Productos', route: 'admin.products.index', match: 'admin.products.*', icon: Boxes, can: 'products.manage' },
+            { label: 'Catálogo externo', route: 'catalog.index', match: 'catalog.*', icon: CloudDownload, can: 'catalog.manage' },
             { label: 'Pagos', route: 'payments.index', match: 'payments.*', icon: Receipt, can: 'payments' },
             { label: 'Reportes', route: 'reports.index', match: 'reports.*', icon: LineChart, can: 'reports' },
             { label: 'Etiquetas', route: 'tags.index', match: 'tags.*', icon: Tags, can: 'tags.manage' },
