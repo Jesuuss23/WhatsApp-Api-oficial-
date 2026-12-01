@@ -92,7 +92,15 @@ Los archivos se guardan por su contenido: el mismo archivo subido o recibido var
 
 En «Configuración → Almacenamiento» el administrador agrega conexiones compatibles con S3 (Amazon S3, Cloudflare R2 u otro compatible). Las llaves se guardan cifradas y cada conexión se prueba de verdad: sube, lee y borra un archivo pequeño. Solo una conexión está activa; sin ninguna, se usa el disco del servidor. Cada archivo queda anotado en `media_files` con la conexión donde se guardó y su huella sha256, y se lee siempre desde esa conexión aunque después se active otra, así los chats anteriores no se rompen. Si el bucket no es público, los enlaces son firmados y vencen en 1 hora. No se puede eliminar una conexión que todavía tiene archivos.
 
-Estado: la conexión activa ya se puede configurar y probar; los archivos del chat empiezan a guardarse en ella en la siguiente etapa (lectura por `media_files`), y luego llega la migración de archivos existentes en segundo plano.
+Los archivos del chat (recibidos, enviados, galería, conversiones de audio y video, WhatsApp personal) se guardan en la conexión activa y se leen por su ruta: el registro dice en qué conexión está cada uno, y una ruta sin registro es un archivo antiguo del disco local. Si el mismo contenido ya existe en cualquier conexión, se reutiliza en vez de subirlo otra vez.
+
+- En el panel, un archivo de un bucket privado se muestra por `/media/f/{id}`, que redirige a un enlace firmado nuevo (así un chat abierto por horas no se queda con enlaces vencidos).
+- A Meta se le da un enlace firmado por 1 hora para que descargue el archivo al enviarlo.
+- ffmpeg y la transcripción de audios trabajan con una copia temporal que se borra al terminar, aunque algo falle.
+- Borrar un mensaje o un archivo del gestor solo borra el archivo del almacenamiento si ningún otro mensaje lo comparte.
+- `php artisan media:register` anota en el registro los archivos antiguos del disco local con su huella (se puede correr varias veces). Lo necesitará la migración de archivos existentes.
+
+Pendiente: la migración de archivos existentes a otra conexión en segundo plano, y pasar al mismo sistema los archivos de respuestas rápidas, pagos, pedidos, chat interno y secciones de IA, que por ahora siguen en el disco local.
 
 ## Roles y permisos
 

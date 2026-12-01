@@ -2,6 +2,7 @@
 
 namespace App\Services\Storage;
 
+use App\Models\MediaFile;
 use App\Models\StorageConfig;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +23,11 @@ class MediaDisks
 
     /** @var array<int, StorageConfig|null> */
     protected array $configs = [];
+
+    /** @var array<string, MediaFile|null> ruta => registro (null = archivo antiguo del disco local) */
+    protected array $files = [];
+
+    protected ?bool $hasConnections = null;
 
     public function for(StorageConfig|int|null $config): Filesystem
     {
@@ -78,10 +84,54 @@ class MediaDisks
         return Storage::build($config->diskConfig());
     }
 
+    /**
+     * El registro de un archivo por su ruta. Mientras no exista ninguna
+     * conexión S3 / R2 todo está en el disco local y no se consulta nada.
+     */
+    public function file(string $path): ?MediaFile
+    {
+        if (! $this->hasConnections()) {
+            return null;
+        }
+        if (! array_key_exists($path, $this->files)) {
+            $this->files[$path] = MediaFile::with('storageConfig')->where('file_path', $path)->first();
+        }
+
+        return $this->files[$path];
+    }
+
+    /** Carga de una vez los registros de varias rutas (listas de mensajes, galería). */
+    public function preload(iterable $paths): void
+    {
+        if (! $this->hasConnections()) {
+            return;
+        }
+        $missing = collect($paths)->filter()->unique()->reject(fn ($p) => array_key_exists($p, $this->files))->values();
+        if ($missing->isEmpty()) {
+            return;
+        }
+        $found = MediaFile::with('storageConfig')->whereIn('file_path', $missing)->get()->keyBy('file_path');
+        foreach ($missing as $path) {
+            $this->files[$path] = $found[$path] ?? null;
+        }
+    }
+
+    public function remember(MediaFile $file): void
+    {
+        $this->files[$file->file_path] = $file;
+    }
+
+    public function hasConnections(): bool
+    {
+        return $this->hasConnections ??= StorageConfig::query()->exists();
+    }
+
     public function forget(): void
     {
         $this->built = [];
         $this->configs = [];
+        $this->files = [];
+        $this->hasConnections = null;
     }
 
     protected function resolve(StorageConfig|int|null $config): ?StorageConfig

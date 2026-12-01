@@ -338,16 +338,15 @@ class ChatController extends Controller
             }
         } elseif (! empty($validated['file_url'])) {
             // Solo archivos de nuestro propio almacenamiento (galería del servidor).
-            $prefix = rtrim(asset('storage'), '/').'/';
-            $path = str_starts_with($validated['file_url'], $prefix) ? substr($validated['file_url'], strlen($prefix)) : null;
+            $path = \App\Support\MediaStore::pathFromUrl($validated['file_url']);
 
-            if (! $path || str_contains($path, '..') || ! Storage::disk('public')->exists($path)) {
+            if (! $path || ! \App\Support\MediaStore::exists($path)) {
                 return response()->json(['message' => 'El archivo seleccionado no existe.'], 422);
             }
 
             $data += [
                 'media_path' => $path,
-                'mime_type'  => Storage::disk('public')->mimeType($path) ?: null,
+                'mime_type'  => \App\Support\MediaStore::file($path)?->mime_type ?: (\App\Support\MediaStore::disk($path)->mimeType($path) ?: null),
                 'filename'   => basename($path),
                 'caption'    => $validated['message'] ?? null,
             ];

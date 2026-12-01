@@ -79,6 +79,8 @@ Route::prefix('pagar/{token}')->name('pay.')->middleware('throttle:30,1')->group
 Route::redirect('/', '/dashboard');
 
 Route::middleware('auth')->group(function () {
+    // Archivo en un bucket privado: redirige a un enlace firmado nuevo.
+    Route::get('/media/f/{mediaFile}', [MediaController::class, 'file'])->middleware('throttle:600,1')->name('media.file');
 
     Route::get('/dashboard', \App\Http\Controllers\DashboardController::class)->name('dashboard');
     Route::get('/dashboard/ai-spend', [\App\Http\Controllers\DashboardController::class, 'aiSpendJson'])->name('dashboard.ai-spend');

@@ -92,7 +92,7 @@ class ConversationTranscript
 
     private static function imagePayload(string $path): ?array
     {
-        $disk = Storage::disk('public');
+        $disk = \App\Support\MediaStore::disk($path);
         if (! $disk->exists($path) || $disk->size($path) > self::MAX_IMAGE_BYTES) {
             return null;
         }

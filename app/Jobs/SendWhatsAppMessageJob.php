@@ -185,7 +185,8 @@ class SendWhatsAppMessageJob implements ShouldQueue
                 $message->attachments()->update(['ruta_archivo' => $path, 'mime_type' => $mime]);
             }
 
-            $url = asset('storage/'.$path);
+            // Meta descarga el archivo: enlace firmado por 1 hora si está en un bucket privado.
+            $url = \App\Support\MediaStore::externalUrl($path, 60);
         }
 
         return $extra + WhatsAppService::mediaPayload($to, $type, $url, $data['caption'] ?? null, $data['filename'] ?? null, $replyTo);

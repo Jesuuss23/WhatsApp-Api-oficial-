@@ -54,7 +54,7 @@ class MessagePresenter
                 'tipo_archivo' => $message->tipo,
                 'ruta' => $attachment->ruta_archivo,
                 'mime_type' => $attachment->mime_type,
-                'url' => $attachment->ruta_archivo ? asset('storage/'.$attachment->ruta_archivo) : null,
+                'url' => MediaStore::url($attachment->ruta_archivo),
                 'filename' => $attachment->nombre_original ?: basename((string) $attachment->ruta_archivo),
             ] : null,
             'location' => $message->location ? [

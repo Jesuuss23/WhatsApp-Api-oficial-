@@ -66,10 +66,11 @@ class ContactAnonymizer
     {
         $count = 0;
         $query->select(['id', 'ruta_archivo'])->chunkById(500, function ($rows) use (&$count) {
-            foreach ($rows as $row) {
-                $count += self::deletePublicFile($row->ruta_archivo);
-            }
             MessageAttachment::whereIn('id', $rows->pluck('id'))->delete();
+            // Después de borrar las filas: el archivo se borra solo si otro chat no lo comparte.
+            foreach ($rows->pluck('ruta_archivo')->unique() as $path) {
+                $count += self::deletePublicFile($path);
+            }
         });
 
         return $count;
@@ -86,6 +87,6 @@ class ContactAnonymizer
             return 0;
         }
 
-        return Storage::disk('public')->delete($relative) ? 1 : 0;
+        return \App\Support\MediaStore::release($relative) ? 1 : 0;
     }
 }

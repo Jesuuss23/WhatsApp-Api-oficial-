@@ -35,17 +35,29 @@ class MediaController extends Controller
         $files = $query->with('message')
             ->orderByDesc('id')
             ->limit(50)
-            ->get()
-            ->map(function ($attachment) {
+            ->get();
+        \App\Support\MediaStore::preload($files->pluck('ruta_archivo'));
+        $files = $files->map(function ($attachment) {
                 return [
                     'id'   => $attachment->id,
                     'tipo' => $attachment->message->tipo ?? 'image',
-                    'url'  => asset('storage/' . $attachment->ruta_archivo),
+                    'url'  => \App\Support\MediaStore::url($attachment->ruta_archivo),
                     'ruta' => $attachment->ruta_archivo,
                 ];
             });
 
         return response()->json($files);
+    }
+
+    /**
+     * Archivo guardado en un bucket privado (S3 / R2): redirige a un enlace
+     * firmado de pocos minutos. Los archivos locales no pasan por aquí.
+     */
+    public function file(\App\Models\MediaFile $mediaFile)
+    {
+        abort_if($mediaFile->isLocal(), 404);
+
+        return redirect()->away($mediaFile->url(10));
     }
 
     /**
@@ -74,7 +86,7 @@ class MediaController extends Controller
         $path = \App\Support\MediaStore::putUpload($file, \App\Support\MediaStore::OFFICIAL, $folder);
         
         return response()->json([
-            'url'  => asset('storage/' . $path),
+            'url'  => \App\Support\MediaStore::url($path),
             'ruta' => $path,
             'tipo' => $mimeType,
         ]);
@@ -119,7 +131,7 @@ class MediaController extends Controller
             ->map(function ($sticker) {
                 return [
                     'id'    => $sticker->id,
-                    'url'   => asset('storage/' . $sticker->ruta_archivo),
+                    'url'   => \App\Support\MediaStore::url($sticker->ruta_archivo),
                     'ruta'  => $sticker->ruta_archivo,
                     'nombre'=> $sticker->nombre,
                 ];

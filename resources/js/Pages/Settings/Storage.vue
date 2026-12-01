@@ -65,8 +65,7 @@ function act(name, config, confirmText = null) {
 
         <div class="mx-auto max-w-4xl space-y-4">
             <UiAlert tone="info">
-                Los archivos nuevos se guardan en la conexión activa. Los que ya existen se siguen leyendo desde donde se guardaron, así que cambiar de conexión no rompe los chats anteriores.
-                Por ahora los archivos del chat se siguen guardando en el disco del servidor; la conexión activa empieza a recibirlos en la próxima actualización.
+                Los archivos nuevos del chat se guardan en la conexión activa. Los que ya existen se siguen leyendo desde donde se guardaron, así que cambiar de conexión no rompe los chats anteriores.
             </UiAlert>
 
             <!-- Disco del servidor (siempre disponible, fallback) -->
