@@ -7,6 +7,7 @@ use App\Models\AiSetting;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Tag;
+use App\Services\Ai\AiBudget;
 use App\Services\Ai\AiEngine;
 use App\Services\Ai\AiException;
 use App\Services\Ai\AiToolbox;
@@ -81,6 +82,14 @@ class ProcessAiResponseJob implements ShouldQueue
             }
 
             if ($this->handoffByLimit($conversation, $settings, $batch, $messenger)) {
+                return;
+            }
+
+            // Tope mensual de gasto alcanzado con la acción «pausar»: atiende un asesor.
+            if (AiBudget::isPaused($settings)) {
+                $this->handoff($conversation, $settings, $messenger, 'presupuesto_ia', 'media', $batch,
+                    'La IA está pausada porque se llegó al tope de gasto del mes.', 'handoff', 'presupuesto');
+
                 return;
             }
 
@@ -183,8 +192,9 @@ class ProcessAiResponseJob implements ShouldQueue
             return false;
         }
 
-        $this->handoff($conversation, $settings, $messenger, 'derivacion_humana', 'media', $batch,
-            "El cliente usó la palabra clave \"{$hit}\" y se derivó a un asesor.");
+        $upset = in_array($hit, ['reclamo', 'queja', 'denuncia', 'estafa', 'libro de reclamaciones'], true);
+        $this->handoff($conversation, $settings, $messenger, 'derivacion_humana', $upset ? 'alta' : 'media', $batch,
+            "El cliente usó la palabra clave \"{$hit}\" y se derivó a un asesor.", 'handoff', $upset ? 'molesto' : 'pide_persona');
 
         return true;
     }
@@ -213,7 +223,7 @@ class ProcessAiResponseJob implements ShouldQueue
         $conversation->contact->tags()->syncWithoutDetaching([$tag->id]);
 
         $this->handoff($conversation, $settings, $messenger, 'limite_intercambios', 'baja', $batch,
-            "La IA llegó al límite de {$settings->max_ai_replies} mensajes sin cerrar la venta. Se etiquetó como Lead Frío.");
+            "La IA llegó al límite de {$settings->max_ai_replies} mensajes sin cerrar la venta. Se etiquetó como Lead Frío.", 'handoff', 'sin_cierre');
 
         return true;
     }
@@ -223,7 +233,7 @@ class ProcessAiResponseJob implements ShouldQueue
         Log::error("IA sin respuesta en la conversación {$conversation->id}: {$error}");
 
         $this->handoff($conversation, $settings, $messenger, 'error_ia', 'alta', $this->pendingBatch(),
-            "La IA no pudo responder ({$error}). Atiende al cliente manualmente.", 'fallback');
+            "La IA no pudo responder ({$error}). Atiende al cliente manualmente.", 'fallback', 'error_ia');
     }
 
     private function handoff(
@@ -235,12 +245,14 @@ class ProcessAiResponseJob implements ShouldQueue
         Collection $batch,
         string $context,
         string $messageKey = 'handoff',
+        ?string $reason = null,
     ): void {
         $conversation->update(['estado' => 'humano']);
 
         AiAlert::create([
             'conversation_id' => $conversation->id,
             'type' => $type,
+            'reason' => $reason,
             'severity' => $severity,
             'key_message' => $batch->pluck('texto_cuerpo')->filter()->implode("\n") ?: '[Mensaje sin texto]',
             'ai_context' => mb_substr($context, 0, 2000),

@@ -15,7 +15,7 @@ class AiPromptVersion extends Model
         'style' => 'Estilo de los mensajes',
     ];
 
-    protected $fillable = ['version', 'sections', 'note', 'created_by'];
+    protected $fillable = ['version', 'sections', 'note', 'created_by', 'test_run_id'];
 
     protected $casts = ['sections' => 'array'];
 
@@ -24,18 +24,30 @@ class AiPromptVersion extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public static function createNext(array $sections, ?string $note, ?int $userId): self
+    public function testRun()
+    {
+        return $this->belongsTo(AiTestRun::class, 'test_run_id');
+    }
+
+    /** Secciones normalizadas (mismas claves y sin espacios sobrantes). */
+    public static function clean(array $sections): array
     {
         $clean = [];
         foreach (array_keys(self::SECTIONS) as $key) {
             $clean[$key] = trim((string) ($sections[$key] ?? ''));
         }
 
+        return $clean;
+    }
+
+    public static function createNext(array $sections, ?string $note, ?int $userId, ?int $testRunId = null): self
+    {
         return static::create([
             'version' => (int) static::max('version') + 1,
-            'sections' => $clean,
+            'sections' => self::clean($sections),
             'note' => $note,
             'created_by' => $userId,
+            'test_run_id' => $testRunId,
         ]);
     }
 

@@ -100,6 +100,31 @@ La IA vive dentro del sistema (sin n8n):
 
 Necesita un worker de colas activo (`php artisan queue:work`).
 
+### Gasto y rendimiento de la IA
+
+- **Claude es el proveedor por defecto** (Sonnet 5.5; Opus 5.5 y Haiku 5.5 se eligen en el panel).
+  En los modelos de la familia 5 no se envía temperatura: se usa el **esfuerzo de razonamiento**
+  (bajo por defecto). Si Claude declina responder, el servidor de Anthropic reintenta con otro
+  modelo (`fallbacks: "default"`, Opus y Sonnet); si aun así declina, la IA deriva a un asesor.
+- **Prompt caching**: las herramientas y la parte fija del prompt (identidad, secciones, reglas)
+  llevan marca de caché; los datos del cliente van después y la hora se agrega al último mensaje,
+  así el prompt no cambia entre mensajes. El historial usa la caché automática. Dentro de un turno
+  se reenvía el razonamiento firmado de Claude sin cambios y la última vuelta conserva las
+  herramientas con `tool_choice: none`. Cada turno guarda los tokens leídos y escritos en caché.
+- **Gasto**: el costo de cada turno se calcula con los precios de lista del modelo (o los que fijes
+  en el panel, incluida la caché). El inicio muestra el gasto del mes en vivo (se refresca cada
+  15 s), el costo por respuesta, por venta y el porcentaje leído de caché. Con un **tope mensual**
+  se avisa al llegar al porcentaje elegido y al tope (alerta `ai_budget`); con la acción «pausar»
+  los chats nuevos pasan a un asesor hasta subir el tope o empezar el mes (hora de Lima).
+- **Reportes → Rendimiento de la IA**: embudo saludo → cotización → pedido → pago → entrega para la
+  IA y para asesores, conversión semanal de la IA (8 semanas), motivos de derivación (la IA elige de
+  una lista fija: precio, sin cobertura, sin stock, molesto, pide persona, pedido especial, otro) y
+  motivos de pérdida, y costo por venta. La ficha del chat muestra la etapa de cada conversación.
+- **Conversaciones de prueba** (en Prompt y simulador): mensajes del cliente y lo que se espera
+  (herramientas que debe o no usar, textos que debe o no decir, largo máximo). Si hay pruebas
+  activas, el prompt se prueba antes de publicarse; si alguna falla o no se corrió, se avisa y solo
+  se publica confirmando. Cada versión guarda el resultado de su prueba.
+
 ## Pagos con Culqi
 
 - **Herramientas → Pasarela Culqi** (solo administrador): llaves de prueba y de producción (las
@@ -266,5 +291,6 @@ configurable y mensajería fiable, 3) motor de IA propio sin n8n, 4) pagos con C
 5) alertas instantáneas, 6) editor visual de flujos, 7) rediseño visual, 8) catálogo externo y
 fuentes de información (ver `docs/contrato-catalogo.md`), 9) listo para producción (copias,
 errores, Redis, 2FA, conservación de datos; ver `docs/despliegue.md`), 10) avisos al cliente y
-campañas, 11) pedidos y stock con el otro sistema (ver `docs/contrato-pedidos.md`).
+campañas, 11) pedidos y stock con el otro sistema (ver `docs/contrato-pedidos.md`),
+12) IA medible: Claude con prompt caching, gasto en vivo con tope mensual, embudo y pruebas del prompt.
 El prompt que usaba n8n se conserva como referencia en `docs/referencia/`.

@@ -241,6 +241,11 @@ php artisan up
 
 `queue:restart` hace que los workers terminen su trabajo actual y carguen el código nuevo.
 
+**Al pasar a la versión con Claude (plan 12):** si el `.env` tiene `ANTHROPIC_API_KEY` y en el panel
+no se guardó una llave propia, la migración cambia el proveedor a Claude (Sonnet 5.5) sola. Si usas
+una llave guardada en el panel, cámbialo a mano en **Configuración de IA → Motor de IA** y pega la
+llave de Anthropic. Después fija el tope mensual de gasto en la misma pantalla.
+
 ---
 
 ## 9. Restaurar una copia a mano

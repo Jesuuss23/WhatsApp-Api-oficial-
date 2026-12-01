@@ -9,7 +9,7 @@ class AiTurn extends Model
     protected $fillable = [
         'conversation_id', 'is_simulation', 'prompt_version_id', 'provider', 'model',
         'trigger_message_ids', 'input', 'tool_calls', 'reply', 'status', 'error',
-        'input_tokens', 'output_tokens', 'cost', 'duration_ms',
+        'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost', 'duration_ms',
     ];
 
     protected $casts = [

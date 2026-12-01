@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\AiPromptVersion;
 use App\Models\AiSetting;
+use App\Models\AiTestCase;
 use App\Models\AiTurn;
 use App\Services\Ai\AiEngine;
+use App\Services\Ai\AiTestRunner;
+use App\Services\Ai\AiToolbox;
 use App\Services\Ai\TurnContext;
 use App\Support\Audit;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /**
@@ -20,12 +24,16 @@ class AiPromptController extends Controller
     {
         $settings = AiSetting::current();
         $active = $settings->activePrompt;
+        $sections = $active?->sections ?? AiPromptVersion::defaults();
 
         return Inertia::render('AiSettings/Prompt', [
             'sectionTitles' => AiPromptVersion::SECTIONS,
-            'sections' => $active?->sections ?? AiPromptVersion::defaults(),
+            'sections' => $sections,
             'activeVersionId' => $active?->id,
-            'versions' => AiPromptVersion::with('author:id,nombre')
+            'testCases' => AiTestCase::orderBy('id')->get()->map(fn ($c) => AiTestController::present($c)),
+            'latestRun' => AiTestController::presentRun(AiTestRunner::latestFor($sections)),
+            'tools' => collect(AiToolbox::definitions())->map(fn ($t) => ['value' => $t['name'], 'label' => $t['name']])->values(),
+            'versions' => AiPromptVersion::with(['author:id,nombre', 'testRun:id,passed,failed'])
                 ->latest('version')
                 ->take(50)
                 ->get()
@@ -36,6 +44,7 @@ class AiPromptController extends Controller
                     'author' => $v->author?->nombre,
                     'created_at' => $v->created_at->format('d/m/Y H:i'),
                     'sections' => $v->sections,
+                    'tests' => $v->testRun ? ['passed' => $v->testRun->passed, 'failed' => $v->testRun->failed] : null,
                 ]),
             'engine' => [
                 'provider' => $settings->provider,
@@ -49,12 +58,29 @@ class AiPromptController extends Controller
     {
         $validated = $this->validateSections($request) + $request->validate([
             'note' => ['nullable', 'string', 'max:200'],
+            'confirm_failing' => ['sometimes', 'boolean'],
         ]);
 
-        $version = AiPromptVersion::createNext($validated['sections'], $validated['note'] ?? null, $request->user()->id);
+        // Con conversaciones de prueba activas, el prompt se prueba antes de publicarse.
+        $run = null;
+        if (AiTestCase::active()->exists()) {
+            $run = AiTestRunner::latestFor($validated['sections']);
+            if ((! $run || ! $run->ok()) && ! $request->boolean('confirm_failing')) {
+                throw ValidationException::withMessages(['tests' => $run
+                    ? "{$run->failed} de ".($run->passed + $run->failed).' conversaciones de prueba fallan con este prompt.'
+                    : 'Este prompt todavía no se probó con las conversaciones de prueba.']);
+            }
+        }
+
+        $version = AiPromptVersion::createNext($validated['sections'], $validated['note'] ?? null, $request->user()->id, $run?->id);
+        $run?->update(['prompt_version_id' => $version->id]);
         AiSetting::current()->update(['active_prompt_version_id' => $version->id]);
 
-        Audit::log('ai_prompt.published', $version, ['version' => $version->version]);
+        Audit::log('ai_prompt.published', $version, [
+            'version' => $version->version,
+            'tests' => $run ? "{$run->passed}/".($run->passed + $run->failed) : null,
+            'published_with_failures' => $run && ! $run->ok() || ($run === null && AiTestCase::active()->exists()),
+        ]);
 
         return back()->with('success', "Prompt guardado como versión {$version->version}. La IA ya lo usa desde el próximo mensaje.");
     }
@@ -148,6 +174,8 @@ class AiPromptController extends Controller
                 'tool_calls' => $t->tool_calls,
                 'input_tokens' => $t->input_tokens,
                 'output_tokens' => $t->output_tokens,
+                'cache_read_tokens' => $t->cache_read_tokens,
+                'cache_write_tokens' => $t->cache_write_tokens,
                 'cost' => $t->cost,
                 'duration_ms' => $t->duration_ms,
             ]);
@@ -155,6 +183,7 @@ class AiPromptController extends Controller
         return Inertia::render('AiSettings/Turns', [
             'turns' => $turns,
             'filter' => $filter,
+            'spend' => \App\Services\Ai\AiBudget::summary(),
         ]);
     }
 

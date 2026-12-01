@@ -18,6 +18,7 @@ use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Ai\AiEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
@@ -366,6 +367,92 @@ class AiEngineTest extends TestCase
         $this->assertStringContainsString('Cuy entero', $last['content'][0]['content']);
     }
 
+    public function test_claude_requests_use_prompt_caching_and_no_sampling_params(): void
+    {
+        AiSetting::current()->update(['provider' => 'anthropic', 'api_key' => 'sk-ant-test', 'model' => null, 'ai_effort' => 'low']);
+
+        $thinking = ['type' => 'thinking', 'thinking' => '', 'signature' => 'sig-abc'];
+        Http::fake([
+            'api.anthropic.com/*' => Http::sequence()
+                ->push(['content' => [$thinking, ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'metodos_pago', 'input' => []]], 'stop_reason' => 'tool_use',
+                    'usage' => ['input_tokens' => 50, 'output_tokens' => 30, 'cache_creation_input_tokens' => 3000, 'cache_read_input_tokens' => 0]])
+                ->push(['content' => [['type' => 'text', 'text' => 'Aceptamos Yape.']], 'stop_reason' => 'end_turn',
+                    'usage' => ['input_tokens' => 80, 'output_tokens' => 20, 'cache_creation_input_tokens' => 120, 'cache_read_input_tokens' => 3000]]),
+            'graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.'.uniqid('', true)]]]),
+        ]);
+
+        $this->runJob($this->incoming('cómo pago'));
+
+        $requests = Http::recorded(fn (Request $r) => str_contains($r->url(), 'anthropic'))->map(fn ($p) => $p[0])->values();
+        $first = $requests[0]->data();
+        $second = $requests[1]->data();
+
+        // Sin temperatura en la familia 5; esfuerzo bajo y respaldo automático.
+        $this->assertArrayNotHasKey('temperature', $first);
+        $this->assertSame(['effort' => 'low'], $first['output_config']);
+        $this->assertSame('default', $first['fallbacks']);
+        $this->assertSame('server-side-fallback-2026-07-01', $requests[0]->header('anthropic-beta')[0]);
+
+        // Parte estable con marca de caché, cliente después, caché automática del historial.
+        $this->assertSame(['type' => 'ephemeral'], $first['system'][0]['cache_control']);
+        $this->assertStringContainsString('Reglas del sistema', $first['system'][0]['text']);
+        $this->assertStringNotContainsString('Fecha y hora', $first['system'][0]['text']);
+        $this->assertArrayNotHasKey('cache_control', $first['system'][1]);
+        $this->assertStringContainsString('Este cliente', $first['system'][1]['text']);
+        $this->assertSame(['type' => 'ephemeral'], $first['cache_control']);
+        $this->assertStringContainsString('Fecha y hora actual', collect($first['messages'])->last()['content'][0]['text']);
+
+        // Misma cabecera en las dos vueltas y el razonamiento firmado vuelve sin cambios.
+        $this->assertSame($first['system'], $second['system']);
+        $this->assertSame($first['tools'], $second['tools']);
+        $assistant = $second['messages'][count($second['messages']) - 2];
+        $this->assertSame('assistant', $assistant['role']);
+        $this->assertSame($thinking, $assistant['content'][0]);
+        $this->assertStringContainsString('"input":{}', json_encode($second['messages']));
+
+        $turn = AiTurn::sole();
+        $this->assertSame(3000, $turn->cache_read_tokens);
+        $this->assertSame(3120, $turn->cache_write_tokens);
+        // Sonnet 5.5: 130 entrada x 2 + 50 salida x 10 + 3000 leídos x 0.10 + 3120 escritos x 2.5 (por millón)
+        $this->assertEqualsWithDelta((130 * 2 + 50 * 10 + 3000 * 0.10 + 3120 * 2.5) / 1_000_000, $turn->cost, 0.0000001);
+    }
+
+    public function test_last_round_keeps_the_tools_but_forces_a_text_reply(): void
+    {
+        AiSetting::current()->update(['provider' => 'anthropic', 'api_key' => 'sk-ant-test', 'model' => null]);
+        $loop = ['content' => [['type' => 'tool_use', 'id' => 'toolu_x', 'name' => 'metodos_pago', 'input' => []]], 'stop_reason' => 'tool_use', 'usage' => ['input_tokens' => 1, 'output_tokens' => 1]];
+        $sequence = Http::sequence();
+        for ($i = 1; $i < AiEngine::MAX_ROUNDS; $i++) {
+            $sequence->push($loop);
+        }
+        $sequence->push(['content' => [['type' => 'text', 'text' => 'Listo.']], 'stop_reason' => 'end_turn', 'usage' => ['input_tokens' => 1, 'output_tokens' => 1]]);
+        Http::fake(['api.anthropic.com/*' => $sequence, 'graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.'.uniqid('', true)]]])]);
+
+        $this->runJob($this->incoming('hola'));
+
+        $requests = Http::recorded(fn (Request $r) => str_contains($r->url(), 'anthropic'))->map(fn ($p) => $p[0]->data())->values();
+        $this->assertCount(AiEngine::MAX_ROUNDS, $requests);
+        $this->assertArrayNotHasKey('tool_choice', $requests[0]);
+        $this->assertSame(['type' => 'none'], $requests->last()['tool_choice']);
+        $this->assertSame($requests[0]['tools'], $requests->last()['tools']);
+    }
+
+    public function test_claude_refusal_hands_off_to_an_agent(): void
+    {
+        AiSetting::current()->update(['provider' => 'anthropic', 'api_key' => 'sk-ant-test', 'model' => 'claude-haiku-5-5']);
+        Http::fake([
+            'api.anthropic.com/*' => Http::response(['content' => [], 'stop_reason' => 'refusal', 'usage' => ['input_tokens' => 10, 'output_tokens' => 0]]),
+            'graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.'.uniqid('', true)]]]),
+        ]);
+
+        $this->runJob($this->incoming('hola'));
+
+        $request = Http::recorded(fn (Request $r) => str_contains($r->url(), 'anthropic'))->first()[0];
+        $this->assertArrayNotHasKey('fallbacks', $request->data());   // Haiku no tiene respaldo en el servidor
+        $this->assertSame('humano', $this->conversation->fresh()->estado);
+        $this->assertSame('error_ia', AiAlert::sole()->reason);
+    }
+
     // ------------------------------------------------------------------
     // Prompt versionado y simulador
     // ------------------------------------------------------------------
@@ -501,7 +588,8 @@ class AiEngineTest extends TestCase
 
         $settings = AiSetting::current();
         $this->assertTrue($settings->is_global_active);
-        $this->assertSame('openai', $settings->provider);
+        $this->assertSame('anthropic', $settings->provider);
+        $this->assertSame('claude-sonnet-5-5', $settings->resolvedModel());
         $this->assertSame(8, $settings->debounce_seconds);
     }
 

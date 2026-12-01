@@ -31,7 +31,31 @@ class DashboardController extends Controller
             'delivery' => $can('delivery') ? fn () => $this->deliveryStats($user->id, $today) : null,
             'waiting' => $can('chat') ? fn () => $this->waitingChats() : [],
             'recentOrders' => $can('orders') ? fn () => $this->recentOrders() : [],
+            'aiSpend' => ($can('ai.manage') || $can('reports')) ? fn () => self::aiSpend() : null,
         ]);
+    }
+
+    /** Gasto de la IA para la tarjeta del inicio (se refresca sola cada pocos segundos). */
+    public function aiSpendJson(Request $request)
+    {
+        $abilities = $request->user()->abilities();
+        abort_unless(in_array('ai.manage', $abilities, true) || in_array('reports', $abilities, true), 403);
+
+        return response()->json(self::aiSpend());
+    }
+
+    public static function aiSpend(): array
+    {
+        $summary = \App\Services\Ai\AiBudget::summary();
+        $sales = Order::where('seller_type', 'ia')
+            ->where('created_at', '>=', \App\Services\Ai\AiBudget::monthStart())
+            ->whereNotIn('status', ['cancelado', 'rechazado'])
+            ->count();
+
+        return $summary + [
+            'ai_sales_month' => $sales,
+            'cost_per_sale' => $sales ? round($summary['month'] / $sales, 4) : null,
+        ];
     }
 
     private function greeting(): string

@@ -13,8 +13,12 @@ class OpenAiDriver implements AiDriver
 
     public function __construct(private string $apiKey) {}
 
-    public function chat(string $system, array $messages, array $tools, array $options): AiResponse
+    public function chat(string|array $system, array $messages, array $tools, array $options): AiResponse
     {
+        if (is_array($system)) {
+            $system = implode("\n\n", array_filter([$system['stable'] ?? '', $system['dynamic'] ?? '']));
+        }
+
         $payload = [
             'model' => $options['model'],
             'temperature' => $options['temperature'] ?? 0.4,
@@ -34,6 +38,9 @@ class OpenAiDriver implements AiDriver
                     'parameters' => $t['parameters'],
                 ],
             ], $tools);
+            if (! empty($options['final'])) {
+                $payload['tool_choice'] = 'none';
+            }
         }
 
         try {
@@ -59,11 +66,15 @@ class OpenAiDriver implements AiDriver
             ];
         }
 
+        // OpenAI cachea solo y cuenta lo cacheado dentro de prompt_tokens.
+        $cached = (int) $response->json('usage.prompt_tokens_details.cached_tokens', 0);
+
         return new AiResponse(
             $message['content'] ?? null,
             $calls,
-            (int) $response->json('usage.prompt_tokens', 0),
+            max(0, (int) $response->json('usage.prompt_tokens', 0) - $cached),
             (int) $response->json('usage.completion_tokens', 0),
+            $cached,
         );
     }
 

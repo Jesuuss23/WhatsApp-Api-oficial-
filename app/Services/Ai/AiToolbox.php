@@ -149,7 +149,11 @@ class AiToolbox
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'motivo' => ['type' => 'string'],
+                        'motivo' => [
+                            'type' => 'string',
+                            'enum' => AiAlert::AI_REASONS,
+                            'description' => 'precio: le parece caro o pide descuento; sin_cobertura: no llegamos a su zona; sin_stock: no hay lo que busca; molesto: reclamo o enojo; pide_persona: quiere hablar con alguien; pedido_especial: algo fuera del catálogo o que no puedes resolver; otro.',
+                        ],
                         'resumen' => ['type' => 'string', 'description' => 'Qué quiere el cliente y qué datos ya dio, para que el asesor no vuelva a preguntar.'],
                         'severidad' => ['type' => 'string', 'enum' => ['baja', 'media', 'alta', 'critica']],
                     ],
@@ -574,6 +578,7 @@ class AiToolbox
                         'conversation_id' => $conversation->id,
                         'order_id' => $order->id,
                         'type' => 'pago_revision',
+                        'reason' => 'pago',
                         'severity' => 'alta',
                         'key_message' => $ctx->latestCustomerText ?: 'Pedido contra entrega',
                         'ai_context' => 'Pedido contra entrega registrado por la IA. Total S/ '.number_format($quote['total'], 2).'. '.($args['resumen'] ?? ''),
@@ -630,6 +635,7 @@ class AiToolbox
                 'conversation_id' => $ctx->conversation->id,
                 'order_id' => $order->id,
                 'type' => 'pago_revision',
+                'reason' => 'pago',
                 'severity' => 'alta',
                 'key_message' => $ctx->latestCustomerText ?: '[Comprobante de pago]',
                 'ai_context' => 'El cliente envió su comprobante. Total del pedido S/ '.number_format($order->total, 2).'.'.($notes ? ' Lectura de la IA: '.$notes : ''),
@@ -655,7 +661,8 @@ class AiToolbox
     private function handoff(TurnContext $ctx, array $args): array
     {
         $ctx->handedOff = true;
-        $ctx->event('Derivado a un asesor: '.($args['motivo'] ?? ''));
+        $reason = in_array($args['motivo'] ?? null, AiAlert::AI_REASONS, true) ? $args['motivo'] : 'otro';
+        $ctx->event('Derivado a un asesor: '.AiAlert::REASONS[$reason]);
 
         if (! $ctx->simulation) {
             $ctx->conversation->update(['estado' => 'humano']);
@@ -663,9 +670,10 @@ class AiToolbox
                 'conversation_id' => $ctx->conversation->id,
                 'order_id' => $ctx->orderId,
                 'type' => 'derivacion_humana',
-                'severity' => self::severity($args['severidad'] ?? 'media'),
+                'reason' => $reason,
+                'severity' => self::severity($args['severidad'] ?? ($reason === 'molesto' ? 'alta' : 'media')),
                 'key_message' => $ctx->latestCustomerText ?: '[Mensaje sin texto]',
-                'ai_context' => trim(($args['motivo'] ?? '')."\n\nResumen: ".($args['resumen'] ?? '')),
+                'ai_context' => trim(AiAlert::REASONS[$reason]."\n\nResumen: ".($args['resumen'] ?? '')),
                 'is_resolved' => false,
             ]);
         }

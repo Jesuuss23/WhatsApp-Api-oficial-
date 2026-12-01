@@ -317,7 +317,7 @@ class CulqiPaymentsTest extends TestCase
 
     public function test_ai_sends_the_payment_link(): void
     {
-        AiSetting::current()->update(['api_key' => 'sk-test', 'debounce_seconds' => 0]);
+        AiSetting::current()->update(['provider' => 'openai', 'api_key' => 'sk-test', 'debounce_seconds' => 0]);
         $this->fakeCulqi([
             'api.openai.com/*' => Http::sequence()
                 ->push(['choices' => [['message' => ['content' => null, 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'enviar_link_pago', 'arguments' => '{}']]]]]]])
