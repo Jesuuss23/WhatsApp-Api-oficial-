@@ -112,7 +112,7 @@ function submit() {
                                 <td><UiBadge :tone="user.activo ? 'success' : 'neutral'" dot>{{ user.activo ? 'Activo' : 'Inactivo' }}</UiBadge></td>
                                 <td><UiBadge v-if="user.two_factor" tone="success" size="xs" :icon="ShieldCheck">Activa</UiBadge><span v-else class="text-xs text-fg-subtle">No</span></td>
                                 <td class="whitespace-nowrap text-right text-fg-subtle">{{ user.ultima_conexion || 'Nunca' }}</td>
-                                <td class="text-right"><UiButton size="xs" variant="ghost" icon-only :icon="Pencil" aria-label="Editar" @click="openEditModal(user)" /></td>
+                                <td class="text-right"><UiButton v-if="user.editable" size="xs" variant="ghost" icon-only :icon="Pencil" aria-label="Editar" @click="openEditModal(user)" /><span v-else class="text-2xs text-fg-subtle" title="Solo el Superadministrador edita administradores">Solo lectura</span></td>
                             </tr>
                         </tbody>
                     </UiTable>
@@ -120,7 +120,7 @@ function submit() {
 
                 <ul class="divide-y divide-line md:hidden">
                     <li v-for="user in visible" :key="user.id">
-                        <button type="button" class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-subtle" @click="openEditModal(user)">
+                        <button type="button" class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-subtle disabled:cursor-default disabled:hover:bg-transparent" :disabled="!user.editable" @click="openEditModal(user)">
                             <UiAvatar :name="fullName(user)" />
                             <div class="min-w-0 flex-1">
                                 <p class="truncate font-medium text-fg">{{ fullName(user) }}</p>

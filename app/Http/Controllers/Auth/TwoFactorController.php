@@ -141,8 +141,10 @@ class TwoFactorController extends Controller
     }
 
     /** El administrador lo restablece cuando alguien pierde el celular. */
-    public function reset(User $user)
+    public function reset(\Illuminate\Http\Request $request, User $user)
     {
+        // Un Administrador no puede quitarle el segundo factor a un administrador (sería una vía para tomar su cuenta).
+        abort_unless($request->user()->canManageUser($user), 403, 'Solo el Superadministrador puede restablecer el segundo factor de un administrador.');
         $this->clear($user);
         Audit::log('two_factor.reset', $user);
 

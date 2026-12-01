@@ -6,51 +6,57 @@
 |--------------------------------------------------------------------------
 |
 | Cada permiso indica qué roles (por nombre, tabla `roles`) pueden usarlo.
-| El rol definido en `super_role` tiene acceso total sin necesidad de
-| aparecer en la lista. Las rutas usan el middleware `can:<permiso>` y el
+| El rol definido en `super_role` (Superadministrador) tiene acceso total
+| sin necesidad de aparecer en la lista. «Administrador» lleva la gestión
+| diaria; lo crítico (conexiones, seguridad, datos, sistema) queda solo
+| para el Superadministrador. Las rutas usan el middleware `can:<permiso>` y el
 | menú del panel recibe la lista de permisos del usuario.
 |
 */
 
 return [
 
-    'super_role' => 'Administrador',
+    'super_role' => 'Superadministrador',
+
+    // Gestión diaria: no puede crear ni editar administradores (ver User::manageableRoles).
+    'admin_role' => 'Administrador',
 
     'abilities' => [
         // Atención al cliente
-        'chat'                 => ['Supervisor', 'Asesor'],
-        'orders'               => ['Supervisor', 'Asesor'],
-        'alerts'               => ['Supervisor', 'Asesor'],
-        'files'                => ['Supervisor', 'Asesor'],
-        'chat.routing'         => ['Supervisor'],
+        'chat'                 => ['Administrador', 'Supervisor', 'Asesor'],
+        'orders'               => ['Administrador', 'Supervisor', 'Asesor'],
+        'alerts'               => ['Administrador', 'Supervisor', 'Asesor'],
+        'files'                => ['Administrador', 'Supervisor', 'Asesor'],
+        'chat.routing'         => ['Administrador', 'Supervisor'],
         // WhatsApp personal por QR: vincular números propios y usar los asignados.
-        'personal_whatsapp'    => ['Supervisor', 'Asesor'],
+        'personal_whatsapp'    => ['Administrador', 'Supervisor', 'Asesor'],
 
         // Logística
-        'delivery'             => ['Supervisor', 'Repartidor'],
-        'delivery.settle'      => ['Supervisor'],
+        'delivery'             => ['Administrador', 'Supervisor', 'Repartidor'],
+        'delivery.settle'      => ['Administrador', 'Supervisor'],
 
         // Catálogo
-        'products.manage'      => ['Supervisor', 'Almacén'],
+        'products.manage'      => ['Administrador', 'Supervisor', 'Almacén'],
 
-        // Configuración y gestión
-        'reports'              => ['Supervisor'],
-        'payments'             => ['Supervisor'],
-        'ai.manage'            => ['Supervisor'],
-        'automations.manage'   => ['Supervisor'],
-        'tags.manage'          => ['Supervisor'],
-        'quick-replies.manage' => ['Supervisor'],
-        'campaigns.manage'     => ['Supervisor'],
+        // Gestión diaria
+        'reports'              => ['Administrador', 'Supervisor'],
+        'payments'             => ['Administrador', 'Supervisor'],
+        'ai.manage'            => ['Administrador', 'Supervisor'],
+        'automations.manage'   => ['Administrador', 'Supervisor'],
+        'tags.manage'          => ['Administrador', 'Supervisor'],
+        'quick-replies.manage' => ['Administrador', 'Supervisor'],
+        'campaigns.manage'     => ['Administrador', 'Supervisor'],
+        'alerts.manage'        => ['Administrador'],
+        'users.manage'         => ['Administrador'], // equipo: no puede tocar administradores
 
-        // Solo administrador
-        'alerts.manage'        => [],
-        'catalog.manage'       => [],
-        'contacts.export'      => [],
-        'payments.manage'      => [],
+        // Solo Superadministrador: accesos críticos y configuración global
+        'admins.manage'        => [], // crear y editar Administradores y Superadministradores
+        'catalog.manage'       => [], // credenciales del catálogo externo y del sistema de pedidos
+        'contacts.export'      => [], // sacar datos de clientes del sistema
+        'payments.manage'      => [], // llaves de Culqi
         'privacy.manage'       => [],
         'system.manage'        => [],
         'storage.manage'       => [], // conexiones S3 / R2
-        'users.manage'         => [],
         'whatsapp.manage'      => [],
         'personal_whatsapp.manage' => [], // servidor Evolution (URL y API key)
     ],

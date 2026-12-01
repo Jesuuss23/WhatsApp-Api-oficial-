@@ -14,8 +14,10 @@ use Inertia\Inertia;
 
 class UserController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $me = $request->user();
+        $manageable = $me->manageableRoles();
         $users = User::with('rol')
             ->orderBy('created_at', 'desc')
             ->get()
@@ -29,11 +31,13 @@ class UserController extends Controller
                 'activo'          => $user->activo,
                 'two_factor'      => $user->hasTwoFactor(),
                 'ultima_conexion' => $user->ultima_conexion?->diffForHumans(),
+                // Un Administrador ve a los administradores pero no puede editarlos.
+                'editable'        => $manageable->contains('id', $user->rol_id),
             ]);
 
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
-            'roles' => Role::orderBy('nombre')->get(['id', 'nombre']),
+            'roles' => $manageable,
         ]);
     }
 
@@ -44,8 +48,8 @@ class UserController extends Controller
             'apellido' => ['required', 'string', 'max:100'],
             'email'    => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', Password::defaults()],
-            'rol_id'   => ['required', 'exists:roles,id'],
-        ]);
+            'rol_id'   => ['required', Rule::in($request->user()->manageableRoles()->pluck('id')->all())],
+        ], ['rol_id.in' => 'No puedes asignar ese rol. Solo el Superadministrador crea administradores.']);
 
         $user = User::create([
             'name'     => $validated['nombre'].' '.$validated['apellido'],
@@ -67,6 +71,8 @@ class UserController extends Controller
 
     public function update(Request $request, User $user)
     {
+        abort_unless($request->user()->canManageUser($user) || $user->is($request->user()), 403, 'Solo el Superadministrador puede editar administradores.');
+
         $validated = $request->validate([
             'nombre'   => ['required', 'string', 'max:100'],
             'apellido' => ['required', 'string', 'max:100'],
@@ -75,6 +81,9 @@ class UserController extends Controller
             'rol_id'   => ['required', 'exists:roles,id'],
             'activo'   => ['required', 'boolean'],
         ]);
+        if ((int) $validated['rol_id'] !== (int) $user->rol_id && ! $request->user()->manageableRoles()->contains('id', (int) $validated['rol_id'])) {
+            return back()->withErrors(['rol_id' => 'No puedes asignar ese rol. Solo el Superadministrador crea administradores.']);
+        }
 
         // Un administrador no puede quitarse a sí mismo el acceso por error.
         if ($user->is($request->user()) && (! $validated['activo'] || (int) $validated['rol_id'] !== (int) $user->rol_id)) {

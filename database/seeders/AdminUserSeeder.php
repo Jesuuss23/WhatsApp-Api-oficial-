@@ -31,7 +31,7 @@ class AdminUserSeeder extends Seeder
             'name'     => 'Administrador Principal',
             'email'    => $email,
             'password' => $password,
-            'rol_id'   => Role::where('nombre', 'Administrador')->value('id'),
+            'rol_id'   => Role::where('nombre', 'Superadministrador')->value('id'),
             'activo'   => true,
         ]);
 

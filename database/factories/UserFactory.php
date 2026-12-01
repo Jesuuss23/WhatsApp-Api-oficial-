@@ -48,7 +48,7 @@ class UserFactory extends Factory
 
         // Los roles que exigen segundo factor ya lo traen configurado; para
         // probar la activación se usa ->withoutTwoFactor().
-        if (in_array($nombre, (array) config('security.two_factor_roles'), true)) {
+        if ($nombre === config('permissions.super_role') || in_array($nombre, (array) config('security.two_factor_roles'), true)) {
             $state += [
                 'two_factor_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
                 'two_factor_recovery_codes' => ['AAAAA-BBBBB', 'CCCCC-DDDDD'],
@@ -64,7 +64,14 @@ class UserFactory extends Factory
         return $this->state(fn () => ['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null]);
     }
 
+    /** Superadministrador: acceso total. */
     public function admin(): static
+    {
+        return $this->role('Superadministrador');
+    }
+
+    /** Administrador: gestión diaria, sin accesos críticos. */
+    public function administrator(): static
     {
         return $this->role('Administrador');
     }

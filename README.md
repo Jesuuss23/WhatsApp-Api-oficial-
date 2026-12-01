@@ -109,13 +109,14 @@ Todo el sistema usa este almacenamiento: además del chat, las respuestas rápid
 
 ## Roles y permisos
 
-Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Administrador**
+Los permisos se definen en `config/permissions.php` (permiso → roles). El rol **Superadministrador**
 tiene acceso total. Las rutas usan `can:<permiso>`, el menú se adapta a los permisos del usuario
 y los canales de tiempo real son privados (`routes/channels.php`).
 
 | Rol | Acceso |
 |---|---|
-| Administrador | Todo, incluidos usuarios y exportación |
+| Superadministrador | Todo. Solo él: conexiones de WhatsApp y Evolution, almacenamiento, Culqi, catálogo externo y sistema de pedidos, exportar contactos, privacidad, sistema, y crear o editar administradores |
+| Administrador | Gestión diaria: chats, pedidos, reportes, IA, flujos, campañas, etiquetas, comandos, reparto, reglas de alertas y el equipo (crear y editar supervisores, asesores, repartidores y almacén) |
 | Supervisor | Chats, pedidos, alertas, reportes, IA, flujos, etiquetas, comandos, productos, rutas y caja del reparto, turnos de chats |
 | Asesor | Chats, pedidos, alertas, archivos |
 | Repartidor | Su ruta y sus entregas (también sin señal) |
@@ -133,8 +134,9 @@ Todos los usuarios tienen acceso a su perfil y al chat interno.
 - Subidas limitadas a tipos seguros (sin HTML, SVG ni scripts).
 - Registro de auditoría (`audit_logs`) de usuarios, configuración de IA, pagos y exportaciones.
 
-- Segundo factor (TOTP) obligatorio para los roles de `TWO_FACTOR_ROLES` (por defecto Administrador
-  y Supervisor), con 8 códigos de recuperación; un administrador puede restablecerlo desde Usuarios.
+- Segundo factor (TOTP) obligatorio para los roles de `TWO_FACTOR_ROLES` (por defecto Superadministrador,
+  Administrador y Supervisor; el Superadministrador siempre, aunque no figure), con 8 códigos de
+  recuperación. Se restablece desde Usuarios; el de un administrador solo lo restablece el Superadministrador.
 
 En producción usa `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y HTTPS.
 Recomendado en Nginx: no ejecutar PHP dentro de `public/storage`.

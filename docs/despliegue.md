@@ -111,7 +111,7 @@ AWS_ENDPOINT=https://<cuenta>.r2.cloudflarestorage.com
 AWS_USE_PATH_STYLE_ENDPOINT=true
 
 # Segundo factor obligatorio para estos roles
-TWO_FACTOR_ROLES=Administrador,Supervisor
+TWO_FACTOR_ROLES=Superadministrador,Administrador,Supervisor
 
 # Opcional: Sentry además del registro interno de errores
 SENTRY_LARAVEL_DSN=
