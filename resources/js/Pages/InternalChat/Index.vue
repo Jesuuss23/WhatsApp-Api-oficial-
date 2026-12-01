@@ -1,95 +1,65 @@
 <script setup>
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ref, computed, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import { Search, Users } from 'lucide-vue-next';
 import echo from '@/echo';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { PageHeader, UiAvatar, UiCard, UiEmpty, UiInput } from '@/Components/ui';
 
-const props = defineProps({
-    users: Array,
+const props = defineProps({ users: Array });
+const page = usePage();
+const query = ref('');
+const users = ref([...props.users]);
+
+const filtered = computed(() => {
+    const q = query.value.toLowerCase();
+    return q ? users.value.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)) : users.value;
 });
 
-const searchQuery = ref('');
-const users = ref([...props.users]); // copia reactiva
-
-// Filtrar usuarios según búsqueda
-const filteredUsers = computed(() => {
-    if (!searchQuery.value) return users.value;
-    const q = searchQuery.value.toLowerCase();
-    return users.value.filter(
-        user =>
-            user.name.toLowerCase().includes(q) ||
-            user.email.toLowerCase().includes(q)
-    );
-});
-
+const channel = 'internal-inbox.' + page.props.auth.user.id;
 onMounted(() => {
-    echo.private('internal-inbox.' + usePage().props.auth.user.id)
-        .listen('.conversation.updated', (data) => {
-            const index = users.value.findIndex(u => u.id === data.user_id);
-            if (index !== -1) {
-                // Actualizar propiedades
-                users.value[index].last_message = data.last_message;
-                users.value[index].last_time = data.last_time;
-                users.value[index].last_timestamp = data.last_timestamp;
-                users.value[index].unread_count = data.unread_count;
-            }
-            // Reordenar por último timestamp
+    try {
+        echo.private(channel).listen('.conversation.updated', (data) => {
+            const u = users.value.find((x) => x.id === data.user_id);
+            if (u) Object.assign(u, { last_message: data.last_message, last_time: data.last_time, last_timestamp: data.last_timestamp, unread_count: data.unread_count });
             users.value.sort((a, b) => (b.last_timestamp || 0) - (a.last_timestamp || 0));
         });
+    } catch {
+        /* sin tiempo real */
+    }
+});
+onBeforeUnmount(() => {
+    try {
+        echo.leave(channel);
+    } catch {
+        /* nada */
+    }
 });
 </script>
 
 <template>
-    <Head title="Chats Internos" />
-    <AuthenticatedLayout>
-        <div class="py-6">
-            <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-4 border-b">
-                        <h2 class="text-lg font-semibold">Chats Internos</h2>
-                        <input
-                            v-model="searchQuery"
-                            type="text"
-                            placeholder="Buscar usuario..."
-                            class="w-full border rounded-full px-4 py-2 mt-3 text-sm focus:outline-none focus:ring focus:border-blue-300"
-                        />
-                    </div>
-
-                    <ul role="list" class="divide-y divide-gray-200">
-                        <li v-for="user in filteredUsers" :key="user.id" class="hover:bg-gray-50">
-                            <Link
-                                :href="route('internal-chat.show', user.id)"
-                                class="flex items-center space-x-4 p-4"
-                            >
-                                <div class="flex-shrink-0">
-                                    <div class="h-10 w-10 rounded-full bg-gray-300 flex items-center justify-center text-white font-bold">
-                                        {{ user.name.charAt(0).toUpperCase() }}
-                                    </div>
-                                </div>
-                                <div class="flex-1 min-w-0">
-                                    <div class="flex justify-between items-center">
-                                        <p class="text-sm font-medium text-gray-900 truncate">
-                                            {{ user.name }}
-                                        </p>
-                                        <span v-if="user.last_time" class="text-xs text-gray-500">{{ user.last_time }}</span>
-                                    </div>
-                                    <p class="text-xs text-gray-500 truncate">
-                                        {{ user.last_message || 'Sin mensajes' }}
-                                    </p>
-                                </div>
-                                <span v-if="user.unread_count > 0"
-                                      class="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                                    {{ user.unread_count }}
+    <AuthenticatedLayout title="Equipo">
+        <div class="mx-auto max-w-2xl">
+            <PageHeader title="Chat del equipo" description="Mensajes internos entre asesores, repartidores y supervisores." />
+            <UiCard flush>
+                <div class="border-b border-line p-3"><UiInput v-model="query" :icon="Search" type="search" placeholder="Buscar persona" /></div>
+                <ul v-if="filtered.length" class="divide-y divide-line">
+                    <li v-for="u in filtered" :key="u.id">
+                        <Link :href="route('internal-chat.show', u.id)" class="flex items-center gap-3 px-4 py-3 hover:bg-subtle">
+                            <UiAvatar :name="u.name" />
+                            <span class="min-w-0 flex-1">
+                                <span class="flex items-baseline justify-between gap-2">
+                                    <span :class="['truncate text-sm text-fg', u.unread_count ? 'font-semibold' : 'font-medium']">{{ u.name }}</span>
+                                    <span v-if="u.last_time" class="shrink-0 text-2xs text-fg-subtle">{{ u.last_time }}</span>
                                 </span>
-                            </Link>
-                        </li>
-                    </ul>
-
-                    <div v-if="filteredUsers.length === 0" class="p-8 text-center text-gray-500">
-                        No se encontraron usuarios.
-                    </div>
-                </div>
-            </div>
+                                <span class="block truncate text-xs text-fg-subtle">{{ u.last_message || 'Sin mensajes' }}</span>
+                            </span>
+                            <span v-if="u.unread_count" class="rounded-full bg-primary px-1.5 text-2xs font-semibold text-primary-fg">{{ u.unread_count }}</span>
+                        </Link>
+                    </li>
+                </ul>
+                <UiEmpty v-else :icon="Users" compact title="Nadie con ese nombre" />
+            </UiCard>
         </div>
     </AuthenticatedLayout>
 </template>

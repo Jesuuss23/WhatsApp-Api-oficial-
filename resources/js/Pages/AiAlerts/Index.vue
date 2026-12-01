@@ -1,239 +1,142 @@
-<template>
-    <AuthenticatedLayout>
-        <div class="p-4 sm:p-6 max-w-5xl mx-auto space-y-6 bg-gray-50/50 min-h-screen">
-            
-            <!-- Encabezado Principal -->
-            <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <h1 class="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-                        <span>🚨</span> Centro de Alertas e Insights de IA
-                    </h1>
-                    <p class="text-xs sm:text-sm text-gray-500 mt-0.5">Monitoreo en tiempo real de comprobantes, reclamos y oportunidades de cierre.</p>
-                </div>
-                
-                <!-- Badge de Contador -->
-                <div class="flex items-center justify-start sm:justify-end">
-                    <span class="bg-red-50 text-red-700 text-xs font-bold px-3 py-1.5 rounded-xl border border-red-200/80 shadow-2xs flex items-center gap-1.5">
-                        <span class="h-2 w-2 rounded-full bg-red-600 animate-pulse"></span>
-                        <span>{{ alerts.filter(a => !a.is_resolved).length }} Alertas Pendientes</span>
-                    </span>
-                </div>
-            </div>
-
-            <!-- Sin Alertas (Estado Vacío) -->
-            <div v-if="alerts.length === 0" class="bg-white p-10 sm:p-14 rounded-2xl border border-gray-100 text-center space-y-3 shadow-2xs">
-                <div class="h-16 w-16 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto text-3xl">
-                    ✨
-                </div>
-                <h3 class="font-bold text-gray-900 text-base">Todo marcha perfecto</h3>
-                <p class="text-xs text-gray-500 max-w-sm mx-auto">No hay alertas críticas ni pagos pendientes de verificación en este momento.</p>
-            </div>
-
-            <!-- Lista de Tarjetas de Alertas -->
-            <div class="space-y-4">
-                <div 
-                    v-for="alert in alerts" 
-                    :key="alert.id" 
-                    :class="[
-                        alert.is_resolved ? 'opacity-60 bg-gray-50/80 border-gray-300' : 
-                        alert.type === 'pago_revision' ? 'bg-amber-50/40 border-amber-500' :
-                        alert.type === 'riesgo_reclamo' ? 'bg-red-50/40 border-red-500' : 'bg-emerald-50/40 border-emerald-500',
-                        'border-l-4 rounded-2xl p-4 sm:p-5 shadow-2xs bg-white transition-all space-y-3 relative border border-gray-100'
-                    ]"
-                >
-                    <!-- Cabecera de la Tarjeta -->
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <!-- Badges según Tipo -->
-                            <span v-if="alert.type === 'pago_revision'" class="bg-amber-500 text-white text-[10px] uppercase font-bold px-2.5 py-1 rounded-lg shadow-2xs">
-                                💳 Validación de Comprobante
-                            </span>
-                            <span v-else-if="alert.type === 'riesgo_reclamo'" class="bg-red-600 text-white text-[10px] uppercase font-bold px-2.5 py-1 rounded-lg shadow-2xs">
-                                🛑 IAPause - Riesgo de Reclamo
-                            </span>
-                            <span v-else class="bg-emerald-600 text-white text-[10px] uppercase font-bold px-2.5 py-1 rounded-lg shadow-2xs">
-                                🎯 Oportunidad de Venta
-                            </span>
-
-                            <span class="text-xs text-gray-400 font-mono font-medium">🕒 {{ formatTime(alert.created_at) }}</span>
-                        </div>
-
-                        <!-- Enlace directo al Chat de WhatsApp -->
-                        <Link 
-                            :href="route('chat.show', alert.conversation_id)" 
-                            class="inline-flex items-center justify-center bg-gray-900 hover:bg-gray-800 active:bg-black text-white text-xs font-bold px-3.5 py-1.5 rounded-xl transition shadow-2xs gap-1.5 self-start sm:self-auto"
-                        >
-                            <span>💬 Ir al Chat</span>
-                            <span>&rarr;</span>
-                        </Link>
-                    </div>
-
-                    <!-- Cita Literal del Cliente -->
-                    <div class="bg-gray-50/80 p-3 rounded-xl border border-gray-200/60 space-y-1">
-                        <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Mensaje o evidencia clave del cliente:</p>
-                        <p class="text-xs font-bold text-gray-900 font-mono leading-relaxed">"{{ alert.key_message }}"</p>
-                    </div>
-
-                    <!-- Análisis y Contexto de la IA -->
-                    <div class="text-xs space-y-1 bg-white p-3 rounded-xl border border-gray-100 shadow-2xs">
-                        <p class="font-bold text-gray-800 flex items-center gap-1">
-                            <span>🧠</span> <span>Contexto / Análisis IA:</span>
-                        </p>
-                        <p class="text-gray-600 leading-relaxed">{{ alert.ai_context }}</p>
-                    </div>
-
-                    <!-- CASO ESPECIAL: Comprobante Adjunto de Yape/Plin (Adaptable para móvil) -->
-                    <div v-if="alert.order && alert.order.payment_proof_photo" class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-50/50 p-3.5 rounded-xl border border-gray-200/80">
-                        <div class="flex flex-col items-start">
-                            <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">Comprobante Enviado:</p>
-                            
-                            <!-- Imagen Optimizada para Móvil y Desktop -->
-                            <a :href="getStorageUrl(alert.order.payment_proof_photo)" target="_blank" class="block w-full max-w-[220px]">
-                                <img 
-                                    :src="getStorageUrl(alert.order.payment_proof_photo)" 
-                                    alt="Comprobante de pago"
-                                    loading="lazy"
-                                    class="w-full h-auto max-h-48 object-contain rounded-xl border border-gray-200 bg-white p-1 shadow-2xs hover:opacity-95 transition" 
-                                />
-                            </a>
-                        </div>
-                        
-                        <div class="text-xs space-y-1.5 self-center bg-white p-3 rounded-xl border border-gray-100 shadow-2xs w-full">
-                            <p class="flex justify-between items-center border-b border-gray-100 pb-1">
-                                <span class="font-bold text-gray-600">Monto Detectado:</span> 
-                                <span class="font-mono text-emerald-600 font-bold text-sm">S/ {{ alert.order.total }}</span>
-                            </p>
-                            <p class="flex justify-between items-center border-b border-gray-100 pb-1">
-                                <span class="font-bold text-gray-600">Fecha:</span> 
-                                <span class="text-gray-800 font-medium">{{ new Date(alert.order.created_at).toLocaleDateString('es-PE') }}</span>
-                            </p>
-                            <p class="flex justify-between items-center">
-                                <span class="font-bold text-gray-600">Método:</span> 
-                                <span class="text-gray-800 font-medium">{{ alert.order.payment_method ? alert.order.payment_method.title : 'Yape / Plin' }}</span>
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Si el pago es en efectivo -->
-                    <template v-if="alert.order?.payment_method?.type === 'efectivo'">
-                        <div class="bg-emerald-50/80 p-3 rounded-xl border border-emerald-200 text-xs space-y-1">
-                            <p><span class="font-bold text-emerald-800">Método de pago:</span> Efectivo (contra entrega)</p>
-                            <p><span class="font-bold text-emerald-800">Monto a cobrar:</span> <strong class="text-emerald-700 font-mono text-xs">S/ {{ alert.order.total }}</strong></p>
-                        </div>
-                    </template>
-
-                    <!-- Acciones Rápidas del Asesor -->
-                    <div v-if="!alert.is_resolved" class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-gray-100">
-                        
-                        <template v-if="alert.type === 'pago_revision'">
-                            <!-- Si es efectivo, solo aprobar -->
-                            <template v-if="alert.order?.payment_method?.type === 'efectivo'">
-                                <button @click="openAssignModal(alert.order)" 
-                                        class="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-2xs">
-                                    🟢 Aprobar y Enviar a Delivery
-                                </button>
-                            </template>
-                            <!-- Si no, mostrar revisión de comprobante -->
-                            <template v-else>
-                                <button @click="rejectPayment(alert.id)" 
-                                        class="bg-red-50 hover:bg-red-100 text-red-700 font-bold px-3.5 py-2 rounded-xl text-xs transition border border-red-200/60">
-                                    🔴 Rechazar Comprobante
-                                </button>
-                                <button @click="openAssignModal(alert.order)"
-                                        class="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-2xs">
-                                    🟢 Aprobar y Enviar a Delivery
-                                </button>
-                            </template>
-                        </template>
-
-                        <template v-else>
-                            <button @click="resolveAlert(alert.id)" 
-                                    class="bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-4 py-2 rounded-xl text-xs transition">
-                                ✅ Marcar como Atendido
-                            </button>
-                        </template>
-
-                        <button @click="openOrderModal(alert.order)" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3.5 py-2 rounded-xl text-xs border border-blue-200/60 transition">
-                            📋 Ver Orden
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Modal de Orden (solo lectura) -->
-            <OrderCardModal 
-                v-if="showOrderModal"
-                :is-open="showOrderModal" 
-                :existing-order="selectedOrder"
-                :read-only="true"
-                :payment-methods="paymentMethods"
-                @close="showOrderModal = false" 
-            />
-
-            <!-- Modal Asignar Delivery -->
-            <AssignDeliveryModal 
-                v-if="showAssignModal"
-                :order="selectedOrderForAssign"
-                @close="showAssignModal = false"
-            />
-        </div>
-    </AuthenticatedLayout>
-</template>
-
 <script setup>
+import { computed, ref } from 'vue';
+import { router } from '@inertiajs/vue3';
+import { AlertOctagon, Banknote, Brain, CheckCheck, ClipboardList, Clock, CreditCard, MessageSquare, PartyPopper, Target, Truck, XCircle } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Link, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
 import OrderCardModal from '@/Components/OrderCardModal.vue';
 import AssignDeliveryModal from '@/Components/AssignDeliveryModal.vue';
-
-const showAssignModal = ref(false);
-const selectedOrderForAssign = ref(null);
-
-const openAssignModal = (order) => {
-    selectedOrderForAssign.value = order;
-    showAssignModal.value = true;
-};
+import { PageHeader, UiBadge, UiButton, UiCard, UiEmpty, UiTabs } from '@/Components/ui';
+import { money } from '@/lib/format';
 
 const props = defineProps({
     alerts: Array,
     paymentMethods: Array,
 });
 
-const form = useForm({});
+const kinds = {
+    pago_revision: { label: 'Validar comprobante', tone: 'warning', icon: CreditCard, bar: 'border-l-warning' },
+    riesgo_reclamo: { label: 'Riesgo de reclamo · IA en pausa', tone: 'danger', icon: AlertOctagon, bar: 'border-l-danger' },
+    default: { label: 'Oportunidad de venta', tone: 'success', icon: Target, bar: 'border-l-success' },
+};
+const kindOf = (a) => kinds[a.type] || kinds.default;
+
+const filter = ref('pending');
+const pendingCount = computed(() => props.alerts.filter((a) => !a.is_resolved).length);
+const filters = computed(() => [
+    { value: 'pending', label: 'Pendientes', count: pendingCount.value },
+    { value: 'all', label: 'Todas' },
+]);
+const visible = computed(() => (filter.value === 'pending' ? props.alerts.filter((a) => !a.is_resolved) : props.alerts));
 
 const showOrderModal = ref(false);
 const selectedOrder = ref(null);
+const showAssignModal = ref(false);
+const selectedOrderForAssign = ref(null);
 
-const openOrderModal = (order) => {
-    console.log('Orden recibida:', order);
+function openOrderModal(order) {
     selectedOrder.value = order;
     showOrderModal.value = true;
-};
+}
+function openAssignModal(order) {
+    selectedOrderForAssign.value = order;
+    showAssignModal.value = true;
+}
 
-const approvePayment = (alertId) => {
-    form.post(route('ai-alerts.approve-payment', alertId));
-};
+const busy = ref(null);
+function post(name, alertId, confirmText) {
+    if (confirmText && !confirm(confirmText)) return;
+    router.post(route(name, alertId), {}, {
+        preserveScroll: true,
+        onStart: () => (busy.value = alertId),
+        onFinish: () => (busy.value = null),
+    });
+}
 
-const rejectPayment = (alertId) => {
-    form.post(route('ai-alerts.reject-payment', alertId));
-};
+function formatTime(value) {
+    if (!value) return '';
+    return new Date(value).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
 
-const resolveAlert = (alertId) => {
-    form.post(route('ai-alerts.resolve', alertId));
-};
-
-const formatTime = (dateString) => {
-    if (!dateString) return '';
-    const date = new Date(dateString);
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-};
-
-// Helper para sanitizar y codificar correctamente las URLs de almacenamiento en móviles
-const getStorageUrl = (path) => {
+function storageUrl(path) {
     if (!path) return '';
     if (path.startsWith('http')) return path;
-    const cleanPath = path.startsWith('/') ? path : '/' + path;
-    return encodeURI('/storage' + cleanPath);
-};
+    return encodeURI('/storage' + (path.startsWith('/') ? path : '/' + path));
+}
 </script>
+
+<template>
+    <AuthenticatedLayout title="Alertas de la IA">
+        <PageHeader title="Alertas de la IA" description="Comprobantes por validar, clientes molestos y oportunidades de cierre detectadas por la IA.">
+            <UiBadge :tone="pendingCount ? 'danger' : 'success'" dot>{{ pendingCount }} pendientes</UiBadge>
+        </PageHeader>
+
+        <UiTabs v-model="filter" :options="filters" class="mb-4" />
+
+        <UiCard v-if="!visible.length">
+            <UiEmpty :icon="PartyPopper" title="Todo en orden" description="No hay alertas ni pagos por verificar en este momento." />
+        </UiCard>
+
+        <div class="space-y-3">
+            <UiCard v-for="alert in visible" :key="alert.id" :padded="false" :class="['border-l-4', kindOf(alert).bar, alert.is_resolved && 'opacity-60']">
+                <div class="space-y-3 p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <UiBadge :tone="kindOf(alert).tone" :icon="kindOf(alert).icon">{{ kindOf(alert).label }}</UiBadge>
+                            <span class="inline-flex items-center gap-1 text-xs text-fg-subtle"><Clock class="h-3 w-3" />{{ formatTime(alert.created_at) }}</span>
+                            <UiBadge v-if="alert.is_resolved" size="xs" :icon="CheckCheck">Atendida</UiBadge>
+                        </div>
+                        <UiButton size="sm" :icon="MessageSquare" :href="route('chat.show', alert.conversation_id)">Ir al chat</UiButton>
+                    </div>
+
+                    <blockquote class="rounded-lg border-l-2 border-line-strong bg-subtle px-3 py-2 text-sm text-fg">“{{ alert.key_message }}”</blockquote>
+
+                    <div class="flex gap-2 text-sm">
+                        <Brain class="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                        <p class="text-fg-muted">{{ alert.ai_context }}</p>
+                    </div>
+
+                    <div v-if="alert.order?.payment_proof_photo" class="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[auto,1fr]">
+                        <a :href="storageUrl(alert.order.payment_proof_photo)" target="_blank" rel="noopener" class="block w-full max-w-[200px]">
+                            <img :src="storageUrl(alert.order.payment_proof_photo)" alt="Comprobante de pago" loading="lazy" class="max-h-48 w-full rounded-md border border-line bg-white object-contain p-1" />
+                        </a>
+                        <dl class="space-y-1.5 self-center text-sm">
+                            <div class="flex justify-between gap-3 border-b border-line pb-1.5"><dt class="text-fg-subtle">Total del pedido</dt><dd class="font-medium tabular-nums text-fg">{{ money(alert.order.total) }}</dd></div>
+                            <div class="flex justify-between gap-3 border-b border-line pb-1.5"><dt class="text-fg-subtle">Fecha</dt><dd class="text-fg">{{ new Date(alert.order.created_at).toLocaleDateString('es-PE') }}</dd></div>
+                            <div class="flex justify-between gap-3"><dt class="text-fg-subtle">Método</dt><dd class="text-fg">{{ alert.order.payment_method ? alert.order.payment_method.title : 'Yape / Plin' }}</dd></div>
+                        </dl>
+                    </div>
+
+                    <div v-if="alert.order?.payment_method?.type === 'efectivo'" class="flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-sm text-fg">
+                        <Banknote class="h-4 w-4 text-success" /> Efectivo contra entrega · cobrar <strong class="tabular-nums">{{ money(alert.order.total) }}</strong>
+                    </div>
+                </div>
+
+                <div v-if="!alert.is_resolved" class="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-subtle/40 px-4 py-3">
+                    <UiButton v-if="alert.order" size="sm" variant="ghost" :icon="ClipboardList" @click="openOrderModal(alert.order)">Ver pedido</UiButton>
+                    <template v-if="alert.type === 'pago_revision'">
+                        <UiButton
+                            v-if="alert.order?.payment_method?.type !== 'efectivo'"
+                            size="sm"
+                            variant="danger-soft"
+                            :icon="XCircle"
+                            :loading="busy === alert.id"
+                            @click="post('ai-alerts.reject-payment', alert.id, '¿Rechazar el comprobante? Se avisará al cliente.')"
+                        >Rechazar</UiButton>
+                        <UiButton size="sm" variant="primary" :icon="Truck" @click="openAssignModal(alert.order)">Aprobar y enviar a reparto</UiButton>
+                    </template>
+                    <UiButton v-else size="sm" variant="primary" :icon="CheckCheck" :loading="busy === alert.id" @click="post('ai-alerts.resolve', alert.id)">Marcar como atendida</UiButton>
+                </div>
+            </UiCard>
+        </div>
+
+        <OrderCardModal
+            v-if="showOrderModal"
+            :is-open="showOrderModal"
+            :existing-order="selectedOrder"
+            :read-only="true"
+            :payment-methods="paymentMethods"
+            @close="showOrderModal = false"
+        />
+        <AssignDeliveryModal v-if="showAssignModal" :order="selectedOrderForAssign" @close="showAssignModal = false" />
+    </AuthenticatedLayout>
+</template>

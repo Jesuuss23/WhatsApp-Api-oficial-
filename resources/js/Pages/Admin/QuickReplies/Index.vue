@@ -1,14 +1,10 @@
 <script setup>
+import { computed, ref } from 'vue';
+import { router, useForm } from '@inertiajs/vue3';
+import { FileText, Folder, Image as ImageIcon, Link2, Paperclip, Pencil, Plus, Trash2, Type, Upload, X, Zap } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm, router } from '@inertiajs/vue3';
-import { ref, reactive, computed } from 'vue';
-const categoriaFiltro = ref('');
-const tipoFiltro = ref('todos');
-const archivoSubTab = ref('documento');
-const showLinkModal = ref(false);
-const formLink = useForm({
-    url: '',
-});
+import { PageHeader, UiBadge, UiButton, UiCard, UiEmpty, UiField, UiInput, UiModal, UiSelect, UiTabs, UiTextarea } from '@/Components/ui';
+
 const props = defineProps({
     categorias: Array,
     comandos: Array,
@@ -16,45 +12,60 @@ const props = defineProps({
     links: Array,
 });
 
-// Pestaña activa
-const activeTab = ref('categorias');
+const tabs = computed(() => [
+    { value: 'comandos', label: 'Comandos', icon: Zap, count: props.comandos.length },
+    { value: 'categorias', label: 'Categorías', icon: Folder, count: props.categorias.length },
+    { value: 'archivos', label: 'Archivos y links', icon: Paperclip },
+]);
+const activeTab = ref('comandos');
 
-// ---------- CATEGORÍAS ----------
-const formCategoria = useForm({
-    nombre: '',
-    icono: '',
-});
+const tipos = {
+    texto: { label: 'Texto', icon: Type },
+    imagen: { label: 'Imagen', icon: ImageIcon },
+    documento: { label: 'Documento', icon: FileText },
+    link: { label: 'Link', icon: Link2 },
+};
+const tipoOptions = Object.entries(tipos).map(([value, t]) => ({ value, label: t.label }));
+const categoriaOptions = computed(() => props.categorias.map((c) => ({ value: c.id, label: c.nombre })));
+
+// ---------- Categorías ----------
+const formCategoria = useForm({ nombre: '', icono: '' });
 const editingCategoria = ref(null);
 
-function openCreateCategoria() {
-    editingCategoria.value = null;
-    formCategoria.reset();
-}
 function openEditCategoria(cat) {
     editingCategoria.value = cat;
+    formCategoria.clearErrors();
     formCategoria.nombre = cat.nombre;
     formCategoria.icono = cat.icono;
 }
-function saveCategoria() {
-    if (editingCategoria.value) {
-        formCategoria.put(route('admin.quick-replies.categories.update', editingCategoria.value.id));
-    } else {
-        formCategoria.post(route('admin.quick-replies.categories.store'));
-    }
+function cancelCategoria() {
+    editingCategoria.value = null;
+    formCategoria.reset();
+    formCategoria.clearErrors();
 }
-function deleteCategoria(id) {
-    if (confirm('¿Eliminar categoría?')) {
-        router.delete(route('admin.quick-replies.categories.destroy', id));
+function saveCategoria() {
+    const done = { preserveScroll: true, onSuccess: cancelCategoria };
+    editingCategoria.value
+        ? formCategoria.put(route('admin.quick-replies.categories.update', editingCategoria.value.id), done)
+        : formCategoria.post(route('admin.quick-replies.categories.store'), done);
+}
+function deleteCategoria(cat) {
+    if (confirm(`¿Eliminar la categoría “${cat.nombre}”? Sus comandos quedarán sin categoría.`)) {
+        router.delete(route('admin.quick-replies.categories.destroy', cat.id), { preserveScroll: true });
     }
 }
 
-// ---------- COMANDOS ----------
+// ---------- Comandos ----------
+const categoriaFiltro = ref(null);
+const tipoFiltro = ref('todos');
+const tipoFiltroOptions = [{ value: 'todos', label: 'Todos los tipos' }, ...tipoOptions];
+
 const formComando = useForm({
     atajo: '',
     titulo: '',
     mensaje: '',
     tipo: 'texto',
-    category_id: '',
+    category_id: null,
     archivo_id: null,
     link_id: null,
 });
@@ -64,423 +75,287 @@ const showComandoModal = ref(false);
 function openCreateComando() {
     editingComando.value = null;
     formComando.reset();
-    formComando.tipo = 'texto';
+    formComando.clearErrors();
     showComandoModal.value = true;
 }
 function openEditComando(cmd) {
     editingComando.value = cmd;
+    formComando.clearErrors();
     formComando.atajo = cmd.atajo;
     formComando.titulo = cmd.titulo;
     formComando.mensaje = cmd.mensaje;
     formComando.tipo = cmd.tipo;
     formComando.category_id = cmd.category_id;
     formComando.archivo_id = cmd.archivo_id;
+    formComando.link_id = cmd.link_id ?? null;
     showComandoModal.value = true;
-}
-function saveComando() {
-    if (editingComando.value) {
-        formComando.put(route('admin.quick-replies.update', editingComando.value.id));
-    } else {
-        formComando.post(route('admin.quick-replies.store'));
-    }
-}
-function deleteComando(id) {
-    if (confirm('¿Eliminar comando?')) {
-        router.delete(route('admin.quick-replies.destroy', id));
-    }
 }
 function closeComandoModal() {
     showComandoModal.value = false;
     editingComando.value = null;
 }
+function saveComando() {
+    const done = { preserveScroll: true, onSuccess: closeComandoModal };
+    editingComando.value
+        ? formComando.put(route('admin.quick-replies.update', editingComando.value.id), done)
+        : formComando.post(route('admin.quick-replies.store'), done);
+}
+function deleteComando(cmd) {
+    if (confirm(`¿Eliminar el comando ${cmd.atajo}?`)) {
+        router.delete(route('admin.quick-replies.destroy', cmd.id), { preserveScroll: true });
+    }
+}
 
-// ---------- ARCHIVOS ----------
-const formArchivo = useForm({
-    file: null,
-    tipo_archivo: 'documento',
+const archivosDelTipo = computed(() =>
+    props.archivos.filter((a) => a.tipo_archivo === formComando.tipo).map((a) => ({ value: a.id, label: a.nombre_original })),
+);
+const linkOptions = computed(() => props.links.map((l) => ({ value: l.id, label: `${l.titulo} (${l.url})` })));
+
+const comandosFiltrados = computed(() => {
+    let cmds = props.comandos;
+    if (categoriaFiltro.value) cmds = cmds.filter((c) => c.category_id == categoriaFiltro.value);
+    if (tipoFiltro.value !== 'todos') cmds = cmds.filter((c) => c.tipo === tipoFiltro.value);
+    const grouped = {};
+    cmds.forEach((cmd) => {
+        const cat = cmd.category ? cmd.category.nombre : 'Sin categoría';
+        (grouped[cat] ||= []).push(cmd);
+    });
+    return grouped;
 });
+
+// ---------- Archivos y links ----------
+const archivoSubTab = ref('documento');
+const subTabs = [
+    { value: 'documento', label: 'Documentos', icon: FileText },
+    { value: 'imagen', label: 'Imágenes', icon: ImageIcon },
+    { value: 'link', label: 'Links', icon: Link2 },
+];
+
+const formArchivo = useForm({ file: null, tipo_archivo: 'documento' });
 const showArchivoModal = ref(false);
 
 function openUploadArchivo(tipo) {
     formArchivo.reset();
+    formArchivo.clearErrors();
     formArchivo.tipo_archivo = tipo;
     showArchivoModal.value = true;
 }
 function uploadArchivo() {
     formArchivo.post(route('admin.quick-replies.files.upload'), {
-        onSuccess: () => showArchivoModal.value = false,
+        preserveScroll: true,
+        onSuccess: () => (showArchivoModal.value = false),
     });
 }
-function deleteArchivo(id) {
-    if (confirm('¿Eliminar archivo?')) {
-        router.delete(route('admin.quick-replies.files.destroy', id));
+function deleteArchivo(arch) {
+    if (confirm(`¿Eliminar “${arch.nombre_original}”?`)) {
+        router.delete(route('admin.quick-replies.files.destroy', arch.id), { preserveScroll: true });
     }
 }
 
-const comandosFiltrados = computed(() => {
-    let cmds = props.comandos;
-    
-    if (categoriaFiltro.value) {
-        cmds = cmds.filter(c => c.category_id == categoriaFiltro.value);
-    }
-    if (tipoFiltro.value !== 'todos') {
-        cmds = cmds.filter(c => c.tipo === tipoFiltro.value);
-    }
-    
-    // Agrupar por categoría
-    const grouped = {};
-    cmds.forEach(cmd => {
-        const catNombre = cmd.category ? cmd.category.nombre : 'Sin categoría';
-        if (!grouped[catNombre]) {
-            grouped[catNombre] = [];
-        }
-        grouped[catNombre].push(cmd);
-    });
-    
-    return grouped;
-});
+const formLink = useForm({ url: '' });
+const showLinkModal = ref(false);
+
 function openLinkModal() {
     formLink.reset();
+    formLink.clearErrors();
     showLinkModal.value = true;
 }
-
 function saveLink() {
     formLink.post(route('admin.quick-replies.links.store'), {
-        onSuccess: () => showLinkModal.value = false,
+        preserveScroll: true,
+        onSuccess: () => (showLinkModal.value = false),
     });
 }
-
-function deleteLink(id) {
-    if (confirm('¿Eliminar link?')) {
-        router.delete(route('admin.quick-replies.links.destroy', id));
+function deleteLink(link) {
+    if (confirm(`¿Eliminar el link “${link.titulo}”?`)) {
+        router.delete(route('admin.quick-replies.links.destroy', link.id), { preserveScroll: true });
     }
 }
+
+const archivosVisibles = computed(() => props.archivos.filter((a) => a.tipo_archivo === archivoSubTab.value));
 </script>
 
 <template>
-    <Head title="Comandos Rápidos" />
+    <AuthenticatedLayout title="Respuestas rápidas">
+        <PageHeader title="Respuestas rápidas" description="Mensajes listos que los asesores envían escribiendo “/” en el chat.">
+            <UiButton v-if="activeTab === 'comandos'" variant="primary" :icon="Plus" @click="openCreateComando">Nuevo comando</UiButton>
+            <template v-else-if="activeTab === 'archivos'">
+                <UiButton :icon="Upload" @click="openUploadArchivo(archivoSubTab === 'imagen' ? 'imagen' : 'documento')">Subir archivo</UiButton>
+                <UiButton :icon="Link2" @click="openLinkModal">Agregar link</UiButton>
+            </template>
+        </PageHeader>
 
-    <AuthenticatedLayout>
-        <div class="py-6 sm:py-8 bg-gray-50/50 min-h-screen">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-                
-                <!-- Contenedor Principal -->
-                <div class="bg-white overflow-hidden shadow-2xs sm:rounded-2xl border border-gray-100">
-                    
-                    <!-- Pestañas Principales -->
-                    <div class="border-b border-gray-100 p-3 sm:p-4 bg-gray-50/50 overflow-x-auto scrollbar-none">
-                        <div class="flex items-center space-x-1.5 min-w-max text-xs font-bold">
-                            <button @click="activeTab = 'categorias'"
-                                :class="[
-                                    'px-4 py-2.5 rounded-xl transition-all flex items-center gap-2',
-                                    activeTab === 'categorias' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-100'
-                                ]">
-                                <span>📁</span> <span>Categorías</span>
-                            </button>
-                            <button @click="activeTab = 'comandos'"
-                                :class="[
-                                    'px-4 py-2.5 rounded-xl transition-all flex items-center gap-2',
-                                    activeTab === 'comandos' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-100'
-                                ]">
-                                <span>⚡</span> <span>Comandos</span>
-                            </button>
-                            <button @click="activeTab = 'archivos'"
-                                :class="[
-                                    'px-4 py-2.5 rounded-xl transition-all flex items-center gap-2',
-                                    activeTab === 'archivos' ? 'bg-blue-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-gray-100'
-                                ]">
-                                <span>📄</span> <span>Archivos y Links</span>
-                            </button>
-                        </div>
-                    </div>
+        <UiTabs v-model="activeTab" :options="tabs" variant="underline" class="mb-4" />
 
-                    <!-- ========================================== -->
-                    <!-- CONTENIDO CATEGORÍAS                       -->
-                    <!-- ========================================== -->
-                    <div v-if="activeTab === 'categorias'" class="p-4 sm:p-6 space-y-5">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
-                            <div>
-                                <h3 class="font-bold text-base text-gray-900">Categorías de Comandos</h3>
-                                <p class="text-xs text-gray-500">Organiza tus respuestas rápidas por temas para encontrarlas más fácil</p>
-                            </div>
-                            <button @click="openCreateCategoria"
-                                class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-2xs">
-                                + Agregar categoría
-                            </button>
-                        </div>
+        <!-- Comandos -->
+        <template v-if="activeTab === 'comandos'">
+            <div class="mb-4 flex flex-wrap gap-2">
+                <UiSelect v-model="categoriaFiltro" :options="categoriaOptions" placeholder="Todas las categorías" class="w-auto" aria-label="Categoría" />
+                <UiSelect v-model="tipoFiltro" :options="tipoFiltroOptions" class="w-auto" aria-label="Tipo" />
+            </div>
 
-                        <!-- Formulario crear/editar categoría -->
-                        <div class="bg-gray-50/80 p-4 rounded-2xl border border-gray-200/80 flex flex-col sm:flex-row items-center gap-2 text-xs">
-                            <input v-model="formCategoria.nombre" placeholder="Nombre de categoría" class="w-full sm:w-auto flex-1 border border-gray-200 rounded-xl px-3 py-2 bg-white focus:ring-2 focus:ring-blue-500/20" />
-                            <input v-model="formCategoria.icono" placeholder="Icono (emoji ej: 🥩)" class="w-full sm:w-32 border border-gray-200 rounded-xl px-3 py-2 bg-white focus:ring-2 focus:ring-blue-500/20" />
-                            
-                            <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-                                <button @click="saveCategoria" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl transition shadow-2xs w-full sm:w-auto">
-                                    {{ editingCategoria ? 'Actualizar' : 'Agregar' }}
-                                </button>
-                                <button v-if="editingCategoria" @click="editingCategoria = null; formCategoria.reset()"
-                                    class="text-xs font-bold text-gray-500 hover:text-gray-700 px-3 py-2 bg-white border border-gray-200 rounded-xl">
-                                    Cancelar
-                                </button>
-                            </div>
-                        </div>
+            <UiCard v-if="!Object.keys(comandosFiltrados).length">
+                <UiEmpty :icon="Zap" title="No hay comandos" :description="comandos.length ? 'Prueba con otros filtros.' : 'Crea el primero, por ejemplo /precios o /horario.'">
+                    <UiButton v-if="!comandos.length" variant="primary" :icon="Plus" @click="openCreateComando">Crear comando</UiButton>
+                </UiEmpty>
+            </UiCard>
 
-                        <!-- Lista de Categorías -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            <div v-for="cat in categorias" :key="cat.id" class="flex justify-between items-center border border-gray-200/80 p-3.5 rounded-2xl bg-white shadow-2xs">
+            <div class="space-y-5">
+                <section v-for="(cmds, categoria) in comandosFiltrados" :key="categoria">
+                    <h2 class="mb-2 text-2xs font-semibold uppercase tracking-wide text-fg-subtle">{{ categoria }} · {{ cmds.length }}</h2>
+                    <UiCard :padded="false">
+                        <ul class="divide-y divide-line">
+                            <li v-for="cmd in cmds" :key="cmd.id" class="flex items-start gap-3 px-4 py-3">
                                 <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
-                                        <span v-if="cat.icono" class="text-lg">{{ cat.icono }}</span>
-                                        <span class="font-bold text-gray-900 text-xs truncate">{{ cat.nombre }}</span>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <code class="rounded-md bg-primary-soft px-1.5 py-0.5 font-mono text-xs font-medium text-primary">{{ cmd.atajo }}</code>
+                                        <UiBadge size="xs" :icon="tipos[cmd.tipo]?.icon">{{ tipos[cmd.tipo]?.label ?? cmd.tipo }}</UiBadge>
+                                        <span v-if="cmd.titulo" class="text-sm font-medium text-fg">{{ cmd.titulo }}</span>
                                     </div>
-                                    <p class="text-[11px] text-gray-400 font-medium mt-0.5">{{ cat.quick_replies_count }} comandos vinculados</p>
+                                    <p class="mt-1 line-clamp-2 whitespace-pre-line break-words text-sm text-fg-muted">{{ cmd.mensaje }}</p>
+                                    <p v-if="cmd.archivo" class="mt-1 flex items-center gap-1 text-xs text-fg-subtle"><Paperclip class="h-3 w-3" /><span class="truncate">{{ cmd.archivo.nombre_original }}</span></p>
                                 </div>
-                                <div class="flex gap-1 flex-shrink-0">
-                                    <button @click="openEditCategoria(cat)" class="p-1.5 hover:bg-blue-50 text-gray-600 hover:text-blue-600 rounded-lg transition text-xs" title="Editar">✏️</button>
-                                    <button @click="deleteCategoria(cat.id)" class="p-1.5 hover:bg-red-50 text-gray-600 hover:text-red-600 rounded-lg transition text-xs" title="Eliminar">🗑️</button>
+                                <div class="flex shrink-0 gap-1">
+                                    <UiButton size="xs" variant="ghost" icon-only :icon="Pencil" aria-label="Editar" @click="openEditComando(cmd)" />
+                                    <UiButton size="xs" variant="danger-soft" icon-only :icon="Trash2" aria-label="Eliminar" @click="deleteComando(cmd)" />
                                 </div>
-                            </div>
-                        </div>
+                            </li>
+                        </ul>
+                    </UiCard>
+                </section>
+            </div>
+        </template>
+
+        <!-- Categorías -->
+        <div v-if="activeTab === 'categorias'" class="space-y-4">
+            <UiCard :title="editingCategoria ? 'Editar categoría' : 'Nueva categoría'">
+                <form class="flex flex-col gap-3 sm:flex-row sm:items-start" @submit.prevent="saveCategoria">
+                    <UiField :error="formCategoria.errors.nombre" class="flex-1"><UiInput v-model="formCategoria.nombre" placeholder="Nombre de la categoría" required aria-label="Nombre" /></UiField>
+                    <UiField :error="formCategoria.errors.icono" class="sm:w-32"><UiInput v-model="formCategoria.icono" maxlength="10" placeholder="Ícono (opcional)" aria-label="Ícono" /></UiField>
+                    <div class="flex gap-2">
+                        <UiButton v-if="editingCategoria" :icon="X" @click="cancelCategoria">Cancelar</UiButton>
+                        <UiButton type="submit" variant="primary" :icon="editingCategoria ? null : Plus" :loading="formCategoria.processing">{{ editingCategoria ? 'Guardar' : 'Agregar' }}</UiButton>
                     </div>
+                </form>
+            </UiCard>
 
-                    <!-- ========================================== -->
-                    <!-- CONTENIDO COMANDOS                         -->
-                    <!-- ========================================== -->
-                    <div v-if="activeTab === 'comandos'" class="p-4 sm:p-6 space-y-5">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
-                            <div>
-                                <h3 class="font-bold text-base text-gray-900">Comandos y Atajos Rápidos</h3>
-                                <p class="text-xs text-gray-500">Respuestas rápidas activables escribiendo "/" en el chat de conversación</p>
-                            </div>
-                            <button @click="openCreateComando" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-2xs">
-                                + Nuevo Comando
-                            </button>
-                        </div>
-
-                        <!-- Filtros -->
-                        <div class="flex flex-wrap gap-2 text-xs">
-                            <select v-model="categoriaFiltro" class="border border-gray-200 rounded-xl px-3 py-2 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 font-medium">
-                                <option value="">Todas las categorías</option>
-                                <option v-for="cat in categorias" :key="cat.id" :value="cat.id">{{ cat.nombre }}</option>
-                            </select>
-                            <select v-model="tipoFiltro" class="border border-gray-200 rounded-xl px-3 py-2 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20 font-medium">
-                                <option value="todos">Todos los tipos</option>
-                                <option value="texto">📝 Texto</option>
-                                <option value="imagen">🖼️ Imagen</option>
-                                <option value="documento">📄 Documento</option>
-                                <option value="link">🔗 Link</option>
-                            </select>
-                        </div>
-
-                        <!-- Lista de comandos agrupados por categoría -->
-                        <div v-for="(cmds, categoria) in comandosFiltrados" :key="categoria" class="space-y-3">
-                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-blue-600 border-b border-gray-100 pb-1.5">{{ categoria }}</h4>
-                            <div class="space-y-2">
-                                <div v-for="cmd in cmds" :key="cmd.id" class="border border-gray-200/80 rounded-2xl p-3.5 flex justify-between items-start bg-white hover:bg-blue-50/20 transition shadow-2xs gap-3">
-                                    <div class="flex-1 min-w-0">
-                                        <div class="flex items-center gap-2 flex-wrap">
-                                            <span class="font-mono font-bold text-blue-700 text-xs bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100">{{ cmd.atajo }}</span>
-                                            <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 border border-gray-200">
-                                                {{ cmd.tipo === 'texto' ? '📝 Texto' : cmd.tipo === 'imagen' ? '🖼️ Imagen' : cmd.tipo === 'link' ? '🔗 Link' : '📄 Documento' }}
-                                            </span>
-                                        </div>
-                                        <p class="font-bold text-gray-900 text-xs mt-1.5">{{ cmd.titulo }}</p>
-                                        <p class="text-xs text-gray-600 leading-relaxed mt-0.5 break-words">{{ cmd.mensaje }}</p>
-                                        
-                                        <div v-if="cmd.archivo" class="text-[11px] font-semibold text-gray-500 mt-1 flex items-center gap-1">
-                                            <span>📎 Archivo:</span>
-                                            <span class="text-gray-700 truncate max-w-[200px]">{{ cmd.archivo.nombre_original }}</span>
-                                        </div>
-                                    </div>
-                                    
-                                    <div class="flex items-center gap-1 flex-shrink-0">
-                                        <button @click="openEditComando(cmd)" class="p-1.5 hover:bg-blue-50 text-gray-600 hover:text-blue-600 rounded-lg transition text-xs" title="Editar">✏️</button>
-                                        <button @click="deleteComando(cmd.id)" class="p-1.5 hover:bg-red-50 text-gray-600 hover:text-red-600 rounded-lg transition text-xs" title="Eliminar">🗑️</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div v-if="Object.keys(comandosFiltrados).length === 0" class="text-center text-gray-400 py-12 bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
-                            <span class="text-3xl">⚡</span>
-                            <p class="text-xs font-bold text-gray-700 mt-2">No se encontraron comandos</p>
-                            <p class="text-[11px] text-gray-400">Intenta ajustando los filtros de búsqueda o categoría.</p>
-                        </div>
-
-                        <!-- Modal Crear/Editar Comando -->
-                        <div v-if="showComandoModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4">
-                            <div class="bg-white rounded-2xl p-5 sm:p-6 w-full max-w-lg shadow-2xl space-y-4">
-                                <div class="flex justify-between items-center border-b border-gray-100 pb-3">
-                                    <h3 class="text-base font-bold text-gray-900">{{ editingComando ? 'Editar' : 'Nuevo' }} Comando</h3>
-                                    <button @click="closeComandoModal" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
-                                </div>
-
-                                <div class="space-y-3 text-xs">
-                                    <div>
-                                        <label class="font-bold text-gray-700 block mb-1">Categoría</label>
-                                        <select v-model="formComando.category_id" class="w-full border border-gray-200 rounded-xl px-3 py-2 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20">
-                                            <option value="">Seleccionar categoría</option>
-                                            <option v-for="cat in categorias" :key="cat.id" :value="cat.id">{{ cat.nombre }}</option>
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label class="font-bold text-gray-700 block mb-1">Tipo de contenido</label>
-                                        <select v-model="formComando.tipo" class="w-full border border-gray-200 rounded-xl px-3 py-2 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20">
-                                            <option value="texto">Texto libre</option>
-                                            <option value="imagen">Imagen</option>
-                                            <option value="documento">Documento</option>
-                                            <option value="link">Link externo</option>
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label class="font-bold text-gray-700 block mb-1">Atajo de teclado</label>
-                                        <input v-model="formComando.atajo" placeholder="Ej: /precios" class="w-full border border-gray-200 rounded-xl px-3 py-2 font-mono bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20" />
-                                    </div>
-
-                                    <div>
-                                        <label class="font-bold text-gray-700 block mb-1">Título identificador</label>
-                                        <input v-model="formComando.titulo" placeholder="Título para menú rápido" class="w-full border border-gray-200 rounded-xl px-3 py-2 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20" />
-                                    </div>
-
-                                    <div>
-                                        <label class="font-bold text-gray-700 block mb-1">Mensaje de texto</label>
-                                        <textarea v-model="formComando.mensaje" placeholder="Mensaje que se enviará al cliente..." class="w-full border border-gray-200 rounded-xl px-3 py-2 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20" rows="3"></textarea>
-                                    </div>
-
-                                    <!-- Selector de archivo: solo para imagen/documento -->
-                                    <div v-if="formComando.tipo === 'imagen' || formComando.tipo === 'documento'">
-                                        <label class="font-bold text-gray-700 block mb-1">Archivo adjunto</label>
-                                        <select v-model="formComando.archivo_id" class="w-full border border-gray-200 rounded-xl px-3 py-2 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20">
-                                            <option :value="null">Seleccionar archivo cargado</option>
-                                            <option v-for="arch in archivos.filter(a => a.tipo_archivo === formComando.tipo)" :key="arch.id" :value="arch.id">
-                                                {{ arch.nombre_original }}
-                                            </option>
-                                        </select>
-                                    </div>
-
-                                    <!-- Selector de link: solo para tipo link -->
-                                    <div v-if="formComando.tipo === 'link'">
-                                        <label class="font-bold text-gray-700 block mb-1">Link vinculado</label>
-                                        <select v-model="formComando.link_id" class="w-full border border-gray-200 rounded-xl px-3 py-2 bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20">
-                                            <option :value="null">Seleccionar link cargado</option>
-                                            <option v-for="link in links" :key="link.id" :value="link.id">
-                                                {{ link.titulo }} ({{ link.url }})
-                                            </option>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
-                                    <button @click="closeComandoModal" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold">Cancelar</button>
-                                    <button @click="saveComando(); closeComandoModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-2xs">Guardar</button>
-                                </div>
-                            </div>
-                        </div>
+            <UiCard v-if="!categorias.length"><UiEmpty :icon="Folder" title="Aún no hay categorías" compact /></UiCard>
+            <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div v-for="cat in categorias" :key="cat.id" :class="['flex items-center gap-3 rounded-xl border bg-surface p-3.5 shadow-card', editingCategoria?.id === cat.id ? 'border-primary' : 'border-line']">
+                    <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-base">
+                        <template v-if="cat.icono">{{ cat.icono }}</template>
+                        <Folder v-else class="h-4 w-4 text-fg-subtle" />
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-medium text-fg">{{ cat.nombre }}</p>
+                        <p class="text-xs text-fg-subtle">{{ cat.quick_replies_count }} comandos</p>
                     </div>
-
-                    <!-- ========================================== -->
-                    <!-- CONTENIDO ARCHIVOS                         -->
-                    <!-- ========================================== -->
-                    <div v-if="activeTab === 'archivos'" class="p-4 sm:p-6 space-y-5">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
-                            <div>
-                                <h3 class="font-bold text-base text-gray-900">Archivos y Enlaces</h3>
-                                <p class="text-xs text-gray-500">Sube imágenes, PDF o enlaces para adjuntar a tus comandos de texto</p>
-                            </div>
-                            <div class="flex flex-wrap gap-1.5">
-                                <button @click="openUploadArchivo('documento')" class="bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-3 py-1.5 rounded-xl text-xs transition">📄 + Documento</button>
-                                <button @click="openUploadArchivo('imagen')" class="bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-3 py-1.5 rounded-xl text-xs transition">🖼️ + Imagen</button>
-                                <button @click="showLinkModal = true" class="bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-3 py-1.5 rounded-xl text-xs transition">🔗 + Link</button>
-                            </div>
-                        </div>
-
-                        <!-- Subpestañas -->
-                        <div class="flex space-x-2 border-b border-gray-100 pb-2 text-xs font-bold">
-                            <button @click="archivoSubTab = 'documento'" :class="['px-3 py-1.5 rounded-lg transition-all', archivoSubTab === 'documento' ? 'bg-blue-50 text-blue-600' : 'text-gray-500 hover:text-gray-900']">📄 Documentos</button>
-                            <button @click="archivoSubTab = 'imagen'" :class="['px-3 py-1.5 rounded-lg transition-all', archivoSubTab === 'imagen' ? 'bg-blue-50 text-blue-600' : 'text-gray-500 hover:text-gray-900']">🖼️ Imágenes</button>
-                            <button @click="archivoSubTab = 'link'" :class="['px-3 py-1.5 rounded-lg transition-all', archivoSubTab === 'link' ? 'bg-blue-50 text-blue-600' : 'text-gray-500 hover:text-gray-900']">🔗 Links</button>
-                        </div>
-
-                        <!-- Documentos -->
-                        <div v-if="archivoSubTab === 'documento'" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                            <div v-for="arch in archivos.filter(a => a.tipo_archivo === 'documento')" :key="arch.id" class="border border-gray-200/80 rounded-2xl p-3 text-center bg-white shadow-2xs flex flex-col justify-between">
-                                <div class="py-2">
-                                    <span class="text-4xl">📄</span>
-                                    <p class="text-xs font-bold text-gray-800 truncate mt-1">{{ arch.nombre_original }}</p>
-                                </div>
-                                <button @click="deleteArchivo(arch.id)" class="text-red-600 font-bold text-xs hover:bg-red-50 py-1 rounded-lg transition">Eliminar</button>
-                            </div>
-                        </div>
-
-                        <!-- Imágenes -->
-                        <div v-if="archivoSubTab === 'imagen'" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                            <div v-for="arch in archivos.filter(a => a.tipo_archivo === 'imagen')" :key="arch.id" class="border border-gray-200/80 rounded-2xl p-2.5 text-center bg-white shadow-2xs flex flex-col justify-between space-y-2">
-                                <div class="overflow-hidden rounded-xl border border-gray-100 h-24 bg-gray-50">
-                                    <img :src="'/storage/' + arch.ruta_archivo" class="w-full h-full object-cover" />
-                                </div>
-                                <p class="text-xs font-bold text-gray-800 truncate">{{ arch.nombre_original }}</p>
-                                <button @click="deleteArchivo(arch.id)" class="text-red-600 font-bold text-xs hover:bg-red-50 py-1 rounded-lg transition">Eliminar</button>
-                            </div>
-                        </div>
-
-                        <!-- Links -->
-                        <div v-if="archivoSubTab === 'link'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            <div v-for="link in links" :key="link.id" class="border border-gray-200/80 rounded-2xl p-3 bg-white shadow-2xs flex flex-col justify-between space-y-2">
-                                <div class="h-28 overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
-                                    <img v-if="link.imagen" :src="link.imagen" class="w-full h-full object-cover" />
-                                    <div v-else class="w-full h-full flex items-center justify-center text-gray-400 text-xs font-medium">Sin vista previa</div>
-                                </div>
-                                <div>
-                                    <p class="font-bold text-xs text-gray-900 truncate">{{ link.titulo }}</p>
-                                    <p class="text-[11px] text-gray-500 font-mono truncate mt-0.5">{{ link.url }}</p>
-                                </div>
-                                <button @click="deleteLink(link.id)" class="text-red-600 font-bold text-xs hover:bg-red-50 py-1 rounded-lg transition text-left">Eliminar</button>
-                            </div>
-                        </div>
-
-                        <!-- Modal subir archivo -->
-                        <div v-if="showArchivoModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4">
-                            <div class="bg-white rounded-2xl p-5 sm:p-6 w-full max-w-sm shadow-2xl space-y-4">
-                                <div class="flex justify-between items-center border-b border-gray-100 pb-2">
-                                    <h3 class="text-base font-bold text-gray-900">Subir archivo</h3>
-                                    <button @click="showArchivoModal = false" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
-                                </div>
-                                
-                                <input type="file" @input="formArchivo.file = $event.target.files[0]" class="w-full border border-gray-200 rounded-xl p-2 text-xs bg-gray-50/50 file:mr-3 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700" />
-                                
-                                <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
-                                    <button @click="showArchivoModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold">Cancelar</button>
-                                    <button @click="uploadArchivo" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-2xs">Subir</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Modal para agregar link -->
-                        <div v-if="showLinkModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4">
-                            <div class="bg-white rounded-2xl p-5 sm:p-6 w-full max-w-md shadow-2xl space-y-4">
-                                <div class="flex justify-between items-center border-b border-gray-100 pb-2">
-                                    <h3 class="text-base font-bold text-gray-900">Agregar Enlace / Link</h3>
-                                    <button @click="showLinkModal = false" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
-                                </div>
-
-                                <div>
-                                    <label class="text-xs font-bold text-gray-700 block mb-1">URL pública</label>
-                                    <input v-model="formLink.url" type="url" placeholder="https://..." class="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-gray-50/50 focus:ring-2 focus:ring-blue-500/20" />
-                                </div>
-
-                                <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
-                                    <button @click="showLinkModal = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold">Cancelar</button>
-                                    <button @click="saveLink" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-2xs">Guardar</button>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div>
-
+                    <UiButton size="xs" variant="ghost" icon-only :icon="Pencil" aria-label="Editar" @click="openEditCategoria(cat)" />
+                    <UiButton size="xs" variant="danger-soft" icon-only :icon="Trash2" aria-label="Eliminar" @click="deleteCategoria(cat)" />
                 </div>
             </div>
         </div>
+
+        <!-- Archivos y links -->
+        <div v-if="activeTab === 'archivos'" class="space-y-4">
+            <UiTabs v-model="archivoSubTab" :options="subTabs" />
+
+            <template v-if="archivoSubTab !== 'link'">
+                <UiCard v-if="!archivosVisibles.length">
+                    <UiEmpty :icon="archivoSubTab === 'imagen' ? ImageIcon : FileText" :title="archivoSubTab === 'imagen' ? 'No hay imágenes' : 'No hay documentos'" compact>
+                        <UiButton :icon="Upload" @click="openUploadArchivo(archivoSubTab)">Subir</UiButton>
+                    </UiEmpty>
+                </UiCard>
+                <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                    <div v-for="arch in archivosVisibles" :key="arch.id" class="group overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+                        <div class="flex h-28 items-center justify-center bg-subtle">
+                            <img v-if="arch.tipo_archivo === 'imagen'" :src="'/storage/' + arch.ruta_archivo" :alt="arch.nombre_original" loading="lazy" class="h-full w-full object-cover" />
+                            <FileText v-else class="h-10 w-10 text-fg-subtle" />
+                        </div>
+                        <div class="flex items-center gap-1 p-2">
+                            <p class="min-w-0 flex-1 truncate text-xs font-medium text-fg" :title="arch.nombre_original">{{ arch.nombre_original }}</p>
+                            <UiButton size="xs" variant="danger-soft" icon-only :icon="Trash2" aria-label="Eliminar" @click="deleteArchivo(arch)" />
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <template v-else>
+                <UiCard v-if="!links.length">
+                    <UiEmpty :icon="Link2" title="No hay links" compact><UiButton :icon="Plus" @click="openLinkModal">Agregar link</UiButton></UiEmpty>
+                </UiCard>
+                <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div v-for="link in links" :key="link.id" class="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+                        <div class="flex h-28 items-center justify-center bg-subtle">
+                            <img v-if="link.imagen" :src="link.imagen" alt="" loading="lazy" class="h-full w-full object-cover" />
+                            <Link2 v-else class="h-8 w-8 text-fg-subtle" />
+                        </div>
+                        <div class="flex items-start gap-2 p-3">
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-medium text-fg">{{ link.titulo }}</p>
+                                <a :href="link.url" target="_blank" rel="noopener" class="block truncate font-mono text-xs text-fg-subtle hover:text-primary">{{ link.url }}</a>
+                            </div>
+                            <UiButton size="xs" variant="danger-soft" icon-only :icon="Trash2" aria-label="Eliminar" @click="deleteLink(link)" />
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        <!-- Modal comando -->
+        <UiModal :show="showComandoModal" :title="editingComando ? 'Editar comando' : 'Nuevo comando'" @close="closeComandoModal">
+            <form id="cmd-form" class="space-y-4" @submit.prevent="saveComando">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <UiField label="Atajo" :error="formComando.errors.atajo" required><UiInput v-model="formComando.atajo" placeholder="/precios" class="font-mono" required /></UiField>
+                    <UiField label="Título" :error="formComando.errors.titulo"><UiInput v-model="formComando.titulo" placeholder="Cómo aparece en el menú" /></UiField>
+                    <UiField label="Categoría" :error="formComando.errors.category_id"><UiSelect v-model="formComando.category_id" :options="categoriaOptions" placeholder="Sin categoría" /></UiField>
+                    <UiField label="Tipo" :error="formComando.errors.tipo"><UiSelect v-model="formComando.tipo" :options="tipoOptions" /></UiField>
+                </div>
+                <UiField label="Mensaje" :error="formComando.errors.mensaje" required>
+                    <UiTextarea v-model="formComando.mensaje" rows="4" placeholder="Mensaje que se enviará al cliente…" />
+                </UiField>
+                <UiField v-if="formComando.tipo === 'imagen' || formComando.tipo === 'documento'" label="Archivo adjunto" :error="formComando.errors.archivo_id"
+                    :hint="archivosDelTipo.length ? null : 'Primero sube el archivo en la pestaña Archivos y links.'">
+                    <UiSelect v-model="formComando.archivo_id" :options="archivosDelTipo" placeholder="Seleccionar archivo" />
+                </UiField>
+                <UiField v-if="formComando.tipo === 'link'" label="Link" :error="formComando.errors.link_id" :hint="links.length ? null : 'Primero agrega el link en la pestaña Archivos y links.'">
+                    <UiSelect v-model="formComando.link_id" :options="linkOptions" placeholder="Seleccionar link" />
+                </UiField>
+            </form>
+            <template #footer>
+                <UiButton @click="closeComandoModal">Cancelar</UiButton>
+                <UiButton type="submit" form="cmd-form" variant="primary" :loading="formComando.processing">Guardar</UiButton>
+            </template>
+        </UiModal>
+
+        <!-- Modal archivo -->
+        <UiModal :show="showArchivoModal" :title="formArchivo.tipo_archivo === 'imagen' ? 'Subir imagen' : 'Subir documento'" size="sm" @close="showArchivoModal = false">
+            <form id="file-form" class="space-y-4" @submit.prevent="uploadArchivo">
+                <UiField label="Tipo"><UiSelect v-model="formArchivo.tipo_archivo" :options="[{ value: 'documento', label: 'Documento' }, { value: 'imagen', label: 'Imagen' }]" /></UiField>
+                <UiField label="Archivo" :error="formArchivo.errors.file">
+                    <input
+                        type="file"
+                        :accept="formArchivo.tipo_archivo === 'imagen' ? 'image/*' : undefined"
+                        class="ui-input py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-primary-soft file:px-2 file:py-1 file:text-xs file:font-medium file:text-primary"
+                        @input="formArchivo.file = $event.target.files[0]"
+                    />
+                </UiField>
+            </form>
+            <template #footer>
+                <UiButton @click="showArchivoModal = false">Cancelar</UiButton>
+                <UiButton type="submit" form="file-form" variant="primary" :loading="formArchivo.processing">Subir</UiButton>
+            </template>
+        </UiModal>
+
+        <!-- Modal link -->
+        <UiModal :show="showLinkModal" title="Agregar link" description="Se obtiene el título y la imagen de vista previa automáticamente." size="sm" @close="showLinkModal = false">
+            <form id="link-form" @submit.prevent="saveLink">
+                <UiField label="URL pública" :error="formLink.errors.url"><UiInput v-model="formLink.url" type="url" placeholder="https://…" required autofocus /></UiField>
+            </form>
+            <template #footer>
+                <UiButton @click="showLinkModal = false">Cancelar</UiButton>
+                <UiButton type="submit" form="link-form" variant="primary" :loading="formLink.processing">Guardar</UiButton>
+            </template>
+        </UiModal>
     </AuthenticatedLayout>
 </template>

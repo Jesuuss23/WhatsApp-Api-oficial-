@@ -218,7 +218,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
             >
                 <component :is="t.icon" class="h-5 w-5" />
                 {{ t.label }}
-                <span v-if="t.badge && badges[t.badge]" class="absolute right-1/2 top-1.5 translate-x-4 rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-fg">{{ badges[t.badge] }}</span>
+                <span v-if="t.badge && badges[t.badge]" class="absolute right-1/2 top-1.5 translate-x-4 rounded-full bg-primary px-1 text-2xs font-semibold leading-4 text-primary-fg">{{ badges[t.badge] }}</span>
             </Link>
             <button type="button" class="flex h-14 flex-col items-center justify-center gap-0.5 text-2xs font-medium text-fg-subtle" @click="drawer = true">
                 <Menu class="h-5 w-5" /> Menú

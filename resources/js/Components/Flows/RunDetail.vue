@@ -82,7 +82,7 @@ function cancel() {
 
                     <div v-if="run.variables && Object.keys(run.variables).length" class="rounded-lg bg-subtle p-3">
                         <p class="mb-1 text-xs font-semibold text-fg">Variables</p>
-                        <pre class="whitespace-pre-wrap break-all font-mono text-[11px] text-fg-muted">{{ JSON.stringify(run.variables, null, 2) }}</pre>
+                        <pre class="whitespace-pre-wrap break-all font-mono text-2xs text-fg-muted">{{ JSON.stringify(run.variables, null, 2) }}</pre>
                     </div>
 
                     <div class="flex flex-wrap gap-2 border-t border-line pt-3">

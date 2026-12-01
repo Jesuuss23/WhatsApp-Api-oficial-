@@ -1,6 +1,7 @@
 <script setup>
 import axios from 'axios';
 import { computed, inject, ref } from 'vue';
+import { Check, X } from 'lucide-vue-next';
 import { uid } from './nodeMeta';
 
 const props = defineProps({ node: Object, readonly: Boolean });
@@ -221,7 +222,7 @@ async function upload(e) {
                 <input type="file" @change="upload" class="text-xs" />
                 <p v-if="uploading" class="mt-1 text-fg-subtle">Subiendo…</p>
                 <p v-if="uploadError" class="mt-1 text-danger">{{ uploadError }}</p>
-                <p v-if="d.path" class="mt-1 text-success">✓ {{ d.filename || d.path }}</p>
+                <p v-if="d.path" class="mt-1 flex items-center gap-1 text-success"><Check class="h-3 w-3" /> {{ d.filename || d.path }}</p>
             </div>
             <div>
                 <label :class="label">Tipo</label>
@@ -242,7 +243,7 @@ async function upload(e) {
                 <label :class="label">Botones (máximo 3, hasta 20 letras)</label>
                 <div v-for="(b, i) in d.buttons" :key="b.id" class="flex gap-1">
                     <input v-model="b.title" maxlength="20" :class="input" />
-                    <button type="button" @click="d.buttons.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
+                    <button type="button" @click="d.buttons.splice(i, 1)" class="px-2 text-danger" aria-label="Quitar"><X class="h-3.5 w-3.5" /></button>
                 </div>
                 <button v-if="d.buttons.length < 3" type="button" @click="d.buttons.push({ id: uid('b'), title: '' })" class="font-medium text-primary hover:underline">+ Agregar botón</button>
             </div>
@@ -264,7 +265,7 @@ async function upload(e) {
                 <div v-for="(r, i) in d.rows" :key="r.id" class="space-y-1 rounded-lg border border-line p-2">
                     <div class="flex gap-1">
                         <input v-model="r.title" maxlength="24" :class="input" placeholder="Título" />
-                        <button type="button" @click="d.rows.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
+                        <button type="button" @click="d.rows.splice(i, 1)" class="px-2 text-danger" aria-label="Quitar"><X class="h-3.5 w-3.5" /></button>
                     </div>
                     <input v-model="r.description" maxlength="72" :class="input" placeholder="Descripción (opcional)" />
                 </div>
@@ -394,7 +395,7 @@ async function upload(e) {
                 <div v-for="(h, i) in ensureArray('headers')" :key="i" class="flex gap-1">
                     <input v-model="h.key" :class="input" placeholder="Authorization" />
                     <input v-model="h.value" :class="input" placeholder="Bearer …" />
-                    <button type="button" @click="d.headers.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
+                    <button type="button" @click="d.headers.splice(i, 1)" class="px-2 text-danger" aria-label="Quitar"><X class="h-3.5 w-3.5" /></button>
                 </div>
                 <button type="button" @click="ensureArray('headers').push({ key: '', value: '' })" class="font-medium text-primary hover:underline">+ Encabezado</button>
             </div>
@@ -422,7 +423,7 @@ async function upload(e) {
                     <select v-model="rule.field" @change="rule.operator = rule.field === 'etiqueta' ? 'has_tag' : 'contains'" :class="input">
                         <option v-for="(name, key) in fieldOptions" :key="key" :value="key">{{ name }}</option>
                     </select>
-                    <button type="button" @click="d.rules.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
+                    <button type="button" @click="d.rules.splice(i, 1)" class="px-2 text-danger" aria-label="Quitar"><X class="h-3.5 w-3.5" /></button>
                 </div>
                 <input v-if="rule.field === 'var'" v-model="rule.var" :class="input" placeholder="nombre de la variable" />
                 <select v-model="rule.operator" :class="input">
@@ -449,7 +450,7 @@ async function upload(e) {
             <div v-for="(c, i) in d.cases" :key="c.id" class="space-y-1 rounded-lg border border-line p-2">
                 <div class="flex gap-1">
                     <input v-model="c.label" :class="input" placeholder="Nombre de la ruta" />
-                    <button type="button" @click="d.cases.splice(i, 1)" class="px-2 font-medium text-danger">✕</button>
+                    <button type="button" @click="d.cases.splice(i, 1)" class="px-2 text-danger" aria-label="Quitar"><X class="h-3.5 w-3.5" /></button>
                 </div>
                 <div class="flex gap-1">
                     <select v-model="c.operator" :class="input">

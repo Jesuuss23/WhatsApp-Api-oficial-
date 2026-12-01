@@ -1,192 +1,111 @@
 <script setup>
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { ref } from 'vue';
+import axios from 'axios';
+import { computed, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { Bike, Bot, Package, Trophy, UserRound, Wallet } from 'lucide-vue-next';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { PageHeader, UiBadge, UiButton, UiCard, UiEmpty, UiModal, UiStat, UiTable } from '@/Components/ui';
+import { money, number, statusOf } from '@/lib/format';
 
-defineProps({ metrics: Object });
+const props = defineProps({ metrics: Object });
 
-// Modal Asesor
-const showSellerModal = ref(false);
-const sellerOrders = ref([]);
-const selectedSeller = ref(null);
+const byType = computed(() => {
+    const out = { ia: { total_amount: 0, total_orders: 0 }, humano: { total_amount: 0, total_orders: 0 } };
+    (props.metrics.salesBySeller || []).forEach((s) => (out[s.seller_type === 'ia' ? 'ia' : 'humano'] = s));
+    return out;
+});
+const iaShare = computed(() => {
+    const total = Number(props.metrics.totalSales || 0);
+    return total ? Math.round((Number(byType.value.ia.total_amount) / total) * 100) : 0;
+});
 
-async function viewSellerOrders(userId) {
+// Un solo modal para el detalle de asesor o repartidor.
+const detail = ref(null); // { kind, title, orders, loading }
+
+async function open(kind, userId, name) {
+    detail.value = { kind, title: name, orders: [], loading: true };
+    const routeName = kind === 'seller' ? 'api.reports.ordersBySeller' : 'api.reports.ordersByRepartidor';
     try {
-        const res = await fetch(route('api.reports.ordersBySeller', { user: userId }));
-        sellerOrders.value = await res.json();
-        selectedSeller.value = userId;
-        showSellerModal.value = true;
-    } catch (e) {
-        console.error(e);
-    }
-}
-
-// Modal Repartidor
-const showRepartidorModal = ref(false);
-const repartidorOrders = ref([]);
-const selectedRepartidor = ref(null);
-
-async function viewRepartidorOrders(userId) {
-    try {
-        const res = await fetch(route('api.reports.ordersByRepartidor', { user: userId }));
-        repartidorOrders.value = await res.json();
-        selectedRepartidor.value = userId;
-        showRepartidorModal.value = true;
-    } catch (e) {
-        console.error(e);
+        const { data } = await axios.get(route(routeName, { user: userId }));
+        detail.value.orders = data;
+    } finally {
+        detail.value.loading = false;
     }
 }
 </script>
 
 <template>
-    <AuthenticatedLayout>
-    <div class="p-6 max-w-6xl mx-auto space-y-6 font-sans">
-        <!-- Encabezado -->
-        <div class="border-b pb-4">
-            <h1 class="text-2xl font-bold text-gray-800 flex items-center gap-2">📈 Reportes de Atribución y Métricas</h1>
-            <p class="text-xs text-gray-500">Métricas completas de ventas por Asesor, efectividad de la IA y Logística.</p>
+    <AuthenticatedLayout title="Reportes">
+        <PageHeader title="Reportes" description="Ventas entregadas por asesor y por la IA, y efectividad del reparto." />
+
+        <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <UiStat label="Ventas entregadas" :value="money(metrics.totalSales)" :hint="`${number(metrics.totalOrders)} pedidos completados`" :icon="Wallet" tone="success" />
+            <UiStat label="Ventas de la IA" :value="money(byType.ia.total_amount)" :hint="`${number(byType.ia.total_orders)} pedidos · ${iaShare}% del total`" :icon="Bot" tone="accent" />
+            <UiStat label="Ventas de asesores" :value="money(byType.humano.total_amount)" :hint="`${number(byType.humano.total_orders)} pedidos`" :icon="UserRound" tone="primary" />
+            <UiStat label="Repartidores activos" :value="(metrics.deliveryPerformance || []).length" :icon="Bike" tone="info" />
         </div>
 
-        <!-- Tarjetas Principales -->
-        <div class="grid grid-cols-2 gap-4">
-            <div class="bg-gradient-to-r from-green-600 to-emerald-700 text-white p-5 rounded-2xl shadow-sm">
-                <p class="text-xs font-semibold opacity-80 uppercase tracking-wider">Ventas Totales Entregadas</p>
-                <h2 class="text-3xl font-extrabold mt-1">S/ {{ parseFloat(metrics.totalSales || 0).toFixed(2) }}</h2>
-                <p class="text-xs mt-2 opacity-90">{{ metrics.totalOrders }} Pedidos completados con éxito</p>
-            </div>
-
-            <div class="bg-slate-900 text-white p-5 rounded-2xl shadow-sm flex justify-around items-center">
-                <div v-for="seller in metrics.salesBySeller" :key="seller.seller_type" class="text-center">
-                    <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded"
-                          :class="seller.seller_type === 'ia' ? 'bg-indigo-500 text-white' : 'bg-green-500 text-white'">
-                        Ventas {{ seller.seller_type === 'ia' ? 'IA' : 'Humanas' }}
-                    </span>
-                    <h3 class="text-xl font-extrabold mt-1">S/ {{ parseFloat(seller.total_amount).toFixed(2) }}</h3>
-                    <p class="text-[11px] text-gray-400">{{ seller.total_orders }} Pedidos</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Tablas de Rendimiento -->
-        <div class="grid grid-cols-2 gap-6">
-            <!-- Ranking Asesores Humanos -->
-            <div class="bg-white p-5 rounded-2xl border shadow-sm space-y-3">
-                <h3 class="font-bold text-sm text-gray-800 flex items-center gap-2">🏆 Ranking de Vendedores Humanos</h3>
-                <table class="w-full text-left text-xs">
+        <div class="grid gap-4 lg:grid-cols-2">
+            <UiCard title="Ranking de asesores" flush>
+                <template #actions><Trophy class="h-4 w-4 text-warning" /></template>
+                <UiEmpty v-if="!metrics.humanSales?.length" :icon="Trophy" title="Aún no hay ventas de asesores" compact />
+                <UiTable v-else min-width="420px">
                     <thead>
-                        <tr class="border-b text-gray-400">
-                            <th class="pb-2">Asesor</th>
-                            <th class="pb-2">Órdenes</th>
-                            <th class="pb-2 text-right">Total Vendido</th>
-                            <th class="pb-2 text-right">Acciones</th>
-                        </tr>
+                        <tr><th>Asesor</th><th class="text-right">Pedidos</th><th class="text-right">Vendido</th><th></th></tr>
                     </thead>
                     <tbody>
-                        <tr v-for="item in metrics.humanSales" :key="item.user_id" class="border-b">
-                            <td class="py-2.5 font-bold text-gray-700">{{ item.seller ? item.seller.name : 'Asesor' }}</td>
-                            <td class="py-2.5 text-gray-500">{{ item.total_orders }} vtas</td>
-                            <td class="py-2.5 text-right font-extrabold text-green-600">S/ {{ parseFloat(item.total_amount).toFixed(2) }}</td>
-                            <td class="py-2.5 text-right">
-                                <button @click="viewSellerOrders(item.user_id)" class="text-blue-600 hover:underline">Ver pedidos</button>
+                        <tr v-for="(item, i) in metrics.humanSales" :key="item.user_id">
+                            <td class="font-medium text-fg"><span class="mr-2 text-fg-subtle tabular-nums">{{ i + 1 }}.</span>{{ item.seller ? item.seller.name : 'Asesor' }}</td>
+                            <td class="text-right tabular-nums">{{ item.total_orders }}</td>
+                            <td class="text-right font-medium tabular-nums text-fg">{{ money(item.total_amount) }}</td>
+                            <td class="text-right"><UiButton size="xs" variant="ghost" @click="open('seller', item.user_id, item.seller?.name || 'Asesor')">Ver pedidos</UiButton></td>
+                        </tr>
+                    </tbody>
+                </UiTable>
+            </UiCard>
+
+            <UiCard title="Efectividad del reparto" flush>
+                <UiEmpty v-if="!metrics.deliveryPerformance?.length" :icon="Bike" title="Aún no hay entregas" compact />
+                <UiTable v-else min-width="480px">
+                    <thead>
+                        <tr><th>Repartidor</th><th class="text-right">Hoy</th><th class="text-right">Pendientes</th><th class="text-right">Total</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="rep in metrics.deliveryPerformance" :key="rep.repartidor_id">
+                            <td class="font-medium text-fg">{{ rep.repartidor ? rep.repartidor.name : 'Repartidor' }}</td>
+                            <td class="text-right tabular-nums">{{ rep.delivered_today || 0 }}</td>
+                            <td class="text-right"><UiBadge :tone="rep.pending ? 'warning' : 'neutral'" size="xs">{{ rep.pending || 0 }}</UiBadge></td>
+                            <td class="text-right font-medium tabular-nums text-fg">{{ rep.total_delivered }}</td>
+                            <td class="text-right"><UiButton size="xs" variant="ghost" @click="open('repartidor', rep.repartidor_id, rep.repartidor?.name || 'Repartidor')">Ver detalle</UiButton></td>
+                        </tr>
+                    </tbody>
+                </UiTable>
+            </UiCard>
+        </div>
+
+        <UiModal :show="!!detail" :title="detail ? (detail.kind === 'seller' ? 'Pedidos de ' : 'Entregas de ') + detail.title : ''" size="lg" flush @close="detail = null">
+            <template v-if="detail">
+                <p v-if="detail.loading" class="p-6 text-center text-sm text-fg-subtle">Cargando…</p>
+                <UiEmpty v-else-if="!detail.orders.length" :icon="Package" title="No hay pedidos registrados" compact />
+                <UiTable v-else min-width="520px">
+                    <thead>
+                        <tr><th>Pedido</th><th>Cliente</th><th class="text-right">Total</th><th>{{ detail.kind === 'seller' ? 'Chat' : 'Estado' }}</th><th class="text-right">Fecha</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="order in detail.orders" :key="order.id">
+                            <td class="tabular-nums">#{{ order.id }}</td>
+                            <td class="text-fg">{{ order.client_name }}</td>
+                            <td class="text-right tabular-nums">{{ money(order.total) }}</td>
+                            <td v-if="detail.kind === 'seller'">
+                                <Link v-if="order.conversation_id" :href="route('chat.show', order.conversation_id)" class="ui-link">Ir al chat</Link>
+                                <span v-else class="text-fg-subtle">Sin chat</span>
                             </td>
+                            <td v-else><UiBadge :tone="statusOf(order.status).tone" size="xs">{{ statusOf(order.status).label }}</UiBadge></td>
+                            <td class="whitespace-nowrap text-right text-fg-subtle">{{ order.created_at }}</td>
                         </tr>
                     </tbody>
-                </table>
-            </div>
-
-            <!-- Rendimiento de Repartidores -->
-            <div class="bg-white p-5 rounded-2xl border shadow-sm space-y-3">
-                <h3 class="font-bold text-sm text-gray-800 flex items-center gap-2">🛵 Efectividad de Repartidores</h3>
-                <table class="w-full text-left text-xs">
-                    <thead>
-                        <tr class="border-b text-gray-400">
-                            <th class="pb-2">Motorizado</th>
-                            <th class="pb-2 text-right">Entregas Hoy</th>
-                            <th class="pb-2 text-right">Pendientes</th>
-                            <th class="pb-2 text-right">Total Entregas</th>
-                            <th class="pb-2 text-right">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="rep in metrics.deliveryPerformance" :key="rep.repartidor_id" class="border-b">
-                            <td class="py-2.5 font-bold text-gray-700">{{ rep.repartidor ? rep.repartidor.name : 'Repartidor' }}</td>
-                            <td class="py-2.5 text-right text-green-600">{{ rep.delivered_today || 0 }}</td>
-                            <td class="py-2.5 text-right text-orange-600">{{ rep.pending || 0 }}</td>
-                            <td class="py-2.5 text-right font-bold text-indigo-600">{{ rep.total_delivered }}</td>
-                            <td class="py-2.5 text-right">
-                                <button @click="viewRepartidorOrders(rep.repartidor_id)" class="text-blue-600 hover:underline">Ver detalle</button>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Modal Asesor -->
-        <div v-if="showSellerModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div class="bg-white rounded-lg max-w-2xl w-full p-6 max-h-[80vh] overflow-auto space-y-4">
-                <div class="flex justify-between items-center">
-                    <h3 class="text-lg font-bold">Pedidos del Asesor</h3>
-                    <button @click="showSellerModal = false" class="text-gray-500 hover:text-gray-700 text-xl">&times;</button>
-                </div>
-                <table class="w-full text-xs">
-                    <thead>
-                        <tr class="border-b text-gray-500">
-                            <th class="pb-2 text-left">ID</th>
-                            <th class="pb-2 text-left">Cliente</th>
-                            <th class="pb-2 text-right">Total</th>
-                            <th class="pb-2 text-right">Fecha</th>
-                            <th class="pb-2 text-right">Chat</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="order in sellerOrders" :key="order.id" class="border-b">
-                            <td class="py-1.5">#{{ order.id }}</td>
-                            <td class="py-1.5">{{ order.client_name }}</td>
-                            <td class="py-1.5 text-right">S/ {{ order.total }}</td>
-                            <td class="py-1.5 text-right">{{ order.created_at }}</td>
-                            <td class="py-1.5 text-right">
-                                <Link v-if="order.conversation_id" :href="route('chat.show', order.conversation_id)" class="text-blue-600 hover:underline">Ir al chat</Link>
-<span v-else class="text-gray-400">Sin chat</span>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Modal Repartidor -->
-        <div v-if="showRepartidorModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div class="bg-white rounded-lg max-w-2xl w-full p-6 max-h-[80vh] overflow-auto space-y-4">
-                <div class="flex justify-between items-center">
-                    <h3 class="text-lg font-bold">Pedidos del Repartidor</h3>
-                    <button @click="showRepartidorModal = false" class="text-gray-500 hover:text-gray-700 text-xl">&times;</button>
-                </div>
-                <table class="w-full text-xs">
-                    <thead>
-                        <tr class="border-b text-gray-500">
-                            <th class="pb-2 text-left">ID</th>
-                            <th class="pb-2 text-left">Cliente</th>
-                            <th class="pb-2 text-right">Total</th>
-                            <th class="pb-2 text-right">Estado</th>
-                            <th class="pb-2 text-right">Fecha</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-if="repartidorOrders.length === 0">
-                            <td colspan="5" class="py-4 text-center text-gray-500">No hay pedidos registrados para este repartidor.</td>
-                        </tr>
-                        <tr v-for="order in repartidorOrders" :key="order.id" class="border-b">
-                            <td class="py-1.5">#{{ order.id }}</td>
-                            <td class="py-1.5">{{ order.client_name }}</td>
-                            <td class="py-1.5 text-right">S/ {{ order.total }}</td>
-                            <td class="py-1.5 text-right capitalize">{{ order.status }}</td>
-                            <td class="py-1.5 text-right">{{ order.created_at }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
+                </UiTable>
+            </template>
+        </UiModal>
     </AuthenticatedLayout>
 </template>

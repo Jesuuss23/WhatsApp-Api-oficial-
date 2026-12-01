@@ -30,7 +30,7 @@ const multi = computed(() => outs.value.length > 1);
             <span :class="['flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', meta.color]"><component :is="meta.icon" class="h-4 w-4" /></span>
             <div class="min-w-0">
                 <p class="truncate font-semibold text-fg">{{ label }}</p>
-                <p v-if="type === 'trigger'" class="text-[10px] font-semibold uppercase tracking-wide text-accent">Inicio</p>
+                <p v-if="type === 'trigger'" class="text-2xs font-semibold uppercase tracking-wide text-accent">Inicio</p>
             </div>
             <span v-if="hasError" class="ml-auto font-bold text-danger" title="Falta completar">!</span>
         </div>

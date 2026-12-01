@@ -1,7 +1,11 @@
 <script setup>
+import axios from 'axios';
+import { computed, ref } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { Banknote, Camera, CheckCircle2, MapPin, MessageSquare, Navigation, Package, Phone, PartyPopper, User, Bike } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { ref, reactive } from 'vue';
-import { useForm, Link } from '@inertiajs/vue3';
+import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty } from '@/Components/ui';
+import { money, statusOf } from '@/lib/format';
 
 const props = defineProps({
     orders: Array,
@@ -9,149 +13,151 @@ const props = defineProps({
     selectedRepartidorId: Number,
 });
 
-const activeEvidenceOrder = ref(null);
-const evidenceForm = useForm({
-    evidence: null,
-    cashReceived: false,
-});
+const page = usePage();
+const isRepartidor = computed(() => page.props.auth?.rol === 'Repartidor');
 
-const submitEvidence = (orderId) => {
-    const data = new FormData();
-    data.append('evidence', evidenceForm.evidence);
-    if (evidenceForm.cashReceived) data.append('cash_received', '1');
-    
-    fetch(route('delivery.complete', orderId), {
-        method: 'POST',
-        headers: { 'X-XSRF-TOKEN': window.xsrfToken() },
-        body: data,
-    }).then(res => {
-        if (res.ok) {
-            activeEvidenceOrder.value = null;
-            window.location.reload();
-        }
-    });
-};
+const active = ref(null);
+const evidence = ref(null);
+const preview = ref(null);
+const cashReceived = ref(false);
+const sending = ref(false);
+const error = ref(null);
 
-const handleFileUpload = (e) => {
-    evidenceForm.evidence = e.target.files[0];
-};
+function toggle(orderId) {
+    active.value = active.value === orderId ? null : orderId;
+    evidence.value = null;
+    preview.value = null;
+    cashReceived.value = false;
+    error.value = null;
+}
 
-const openGoogleMaps = (address, district) => {
-    if (/^https?:\/\//i.test(address)) {
-        window.open(address, '_blank');
+function pick(e) {
+    const file = e.target.files?.[0] ?? null;
+    evidence.value = file;
+    if (preview.value) URL.revokeObjectURL(preview.value);
+    preview.value = file ? URL.createObjectURL(file) : null;
+}
+
+async function complete(order) {
+    if (!evidence.value) {
+        error.value = 'Toma o elige la foto de la entrega.';
         return;
     }
-    const cleanAddress = address.replace(/https?:\/\/\S+/g, '').trim();
-    const query = encodeURIComponent(`${cleanAddress}, ${district}, Lima, Perú`);
-    window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank');
-};
+    if (order.payment_method?.type === 'efectivo' && !cashReceived.value) {
+        error.value = 'Confirma que recibiste el pago en efectivo.';
+        return;
+    }
+    const data = new FormData();
+    data.append('evidence', evidence.value);
+    if (cashReceived.value) data.append('cash_received', '1');
+    sending.value = true;
+    error.value = null;
+    try {
+        await axios.post(route('delivery.complete', order.id), data);
+        toggle(null);
+        router.reload({ only: ['orders', 'repartidores'] });
+    } catch (e) {
+        error.value = e.response?.data?.message || 'No se pudo registrar la entrega. Intenta de nuevo.';
+    } finally {
+        sending.value = false;
+    }
+}
+
+function openMaps(address, district) {
+    if (/^https?:\/\//i.test(address)) {
+        window.open(address, '_blank', 'noopener');
+        return;
+    }
+    const clean = (address || '').replace(/https?:\/\/\S+/g, '').trim();
+    const query = encodeURIComponent(`${clean}, ${district}, Lima, Perú`);
+    window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank', 'noopener');
+}
+
+const pending = computed(() => props.orders.filter((o) => o.status !== 'entregado').length);
 </script>
 
 <template>
-    <AuthenticatedLayout>
-        <div class="p-6 max-w-5xl mx-auto space-y-6 font-sans">
-            <!-- Encabezado -->
-            <div class="flex justify-between items-center border-b pb-4">
-                <div>
-                    <h1 class="text-2xl font-bold text-gray-800 flex items-center gap-2">🛵 Repartos</h1>
-                    <p class="text-xs text-gray-500">Monitoreo de entregas y repartidores.</p>
-                </div>
-                <span class="bg-green-500 text-white text-xs font-extrabold px-3 py-1 rounded-full">
-                    {{ orders.length }} Pedidos
-                </span>
-            </div>
+    <AuthenticatedLayout title="Repartos">
+        <PageHeader :title="isRepartidor ? 'Mis repartos' : 'Repartos'" :description="isRepartidor ? 'Pedidos asignados a ti para entregar hoy.' : 'Monitoreo de entregas por repartidor.'">
+            <UiBadge tone="primary" :icon="Package">{{ pending }} por entregar</UiBadge>
+        </PageHeader>
 
-            <!-- Lista de repartidores (solo asesor/admin) -->
-            <div v-if="repartidores.length > 0" class="bg-white rounded-xl shadow-sm border p-4">
-                <h2 class="font-semibold text-sm mb-3">Repartidores</h2>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <Link
-                        v-for="rep in repartidores"
-                        :key="rep.id"
-                        :href="route('delivery.index', { repartidor_id: rep.id })"
-                        class="flex items-center justify-between p-3 rounded-xl border hover:bg-gray-50 transition cursor-pointer text-xs"
-                        :class="{ 'ring-2 ring-blue-500': selectedRepartidorId === rep.id }"
-                    >
-                        <span class="font-medium">{{ rep.name }}</span>
-                        <span class="bg-red-100 text-red-700 font-bold px-2 py-0.5 rounded-full">{{ rep.pending_count }}</span>
-                    </Link>
-                </div>
+        <UiCard v-if="repartidores.length" title="Repartidores" class="mb-4">
+            <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
+                <Link
+                    v-for="rep in repartidores"
+                    :key="rep.id"
+                    :href="route('delivery.index', { repartidor_id: rep.id })"
+                    preserve-scroll
+                    :class="[
+                        'flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-sm transition',
+                        selectedRepartidorId === rep.id ? 'border-primary bg-primary-soft text-primary' : 'border-line hover:bg-subtle',
+                    ]"
+                >
+                    <span class="flex min-w-0 items-center gap-2 font-medium"><Bike class="h-4 w-4 shrink-0" /><span class="truncate">{{ rep.name }}</span></span>
+                    <UiBadge :tone="rep.pending_count ? 'warning' : 'neutral'" size="xs">{{ rep.pending_count }}</UiBadge>
+                </Link>
             </div>
+        </UiCard>
 
-            <!-- Órdenes (del repartidor seleccionado o propias si es repartidor) -->
-            <div v-if="orders.length > 0" class="space-y-4">
-                <div v-for="order in orders" :key="order.id" class="bg-white rounded-2xl p-4 shadow-sm border space-y-3">
-                    <!-- Cabecera de la orden -->
-                    <div class="flex justify-between items-start border-b pb-2">
-                        <div>
-                            <span class="text-[10px] bg-indigo-100 text-indigo-700 font-bold px-2 py-0.5 rounded uppercase">
-                                Orden #{{ order.id }}
-                            </span>
-                            <h3 class="font-bold text-sm text-gray-800 mt-1">{{ order.client_name }}</h3>
-                        </div>
-                        <span class="font-extrabold text-green-600 text-sm">S/ {{ order.total }}</span>
+        <div v-if="orders.length" class="space-y-3">
+            <UiCard v-for="order in orders" :key="order.id" :padded="false">
+                <div class="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
+                    <div class="min-w-0">
+                        <p class="text-xs text-fg-subtle">Pedido #{{ order.id }}</p>
+                        <p class="truncate font-semibold text-fg">{{ order.client_name }}</p>
                     </div>
-
-                    <!-- Detalles -->
-                    <div class="text-xs space-y-1.5 bg-gray-50 p-3 rounded-xl border">
-                        <p><span class="font-bold text-gray-700">📦 Pedido:</span> {{ order.order_details }}</p>
-                        <p><span class="font-bold text-gray-700">📍 Dirección:</span> {{ order.address }} ({{ order.district }})</p>
-                        <p v-if="order.reference"><span class="font-bold text-gray-700">🔍 Ref:</span> {{ order.reference }}</p>
-                        <p><span class="font-bold text-gray-700">📞 Teléfono:</span> <a :href="'tel:' + order.phone" class="text-blue-600 underline font-bold">{{ order.phone }}</a></p>
-                        <p><span class="font-bold text-gray-700">👤 Asesor Venta:</span> {{ order.seller ? order.seller.name : 'IA' }}</p>
-                        <p v-if="order.repartidor"><span class="font-bold text-gray-700">🛵 Repartidor:</span> {{ order.repartidor.name }}</p>
-                        <p><span class="font-bold text-gray-700">📌 Estado:</span> {{ order.status === 'entregado' ? 'Entregado' : order.status === 'en_ruta' ? 'En ruta' : order.status === 'aprobado_delivery' ? 'Aprobado' : order.status }}</p>
-                        <p>
-                            <span class="font-bold text-gray-700">💳 Pago:</span>
-                            {{ order.payment_method?.type === 'efectivo' ? 'Efectivo (cobrar en entrega)' : (order.payment_method?.title || 'No especificado') }}
-                        </p>
+                    <div class="shrink-0 text-right">
+                        <p class="font-semibold tabular-nums text-fg">{{ money(order.total) }}</p>
+                        <UiBadge :tone="statusOf(order.status).tone" size="xs" dot>{{ statusOf(order.status).label }}</UiBadge>
                     </div>
-
-                    <!-- Botones de acción (solo para repartidores) -->
-                    <template v-if="$page.props.auth.rol === 'Repartidor'">
-                        <div class="grid grid-cols-2 gap-2 text-xs">
-                            <button @click="openGoogleMaps(order.address, order.district)" 
-                                    class="bg-blue-50 text-blue-700 font-bold p-2.5 rounded-xl border border-blue-200 flex items-center justify-center gap-1">
-                                🗺️ Ver Mapa
-                            </button>
-                            <Link
-                                v-if="order.internal_conversation_id"
-                                :href="route('internal-chat.show', order.internal_conversation_id)"
-                                class="bg-indigo-50 text-indigo-700 font-bold p-2.5 rounded-xl border border-indigo-200 flex items-center justify-center gap-1"
-                            >
-                                💬 Chat Asesor
-                            </Link>
-                        </div>
-
-                        <!-- Marcar como entregado -->
-                        <button @click="activeEvidenceOrder = activeEvidenceOrder === order.id ? null : order.id"
-                                class="w-full bg-green-600 hover:bg-green-700 text-white font-bold p-3 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1">
-                            ✅ Marcar como Entregado
-                        </button>
-
-                        <!-- Formulario de evidencia -->
-                        <div v-if="activeEvidenceOrder === order.id" class="bg-green-50 p-3 rounded-xl border border-green-200 space-y-3">
-                            <p class="text-xs font-bold text-green-800">📸 Sube la Foto Evidencia de Entrega:</p>
-                            <input type="file" accept="image/*" capture="environment" @change="handleFileUpload" 
-                                   class="w-full text-xs bg-white p-1.5 rounded border" required />
-                            <label v-if="order.payment_method?.type === 'efectivo'" class="flex items-center gap-2 text-xs">
-                                <input type="checkbox" v-model="evidenceForm.cashReceived" class="rounded" />
-                                💵 Confirmo que recibí el pago en efectivo
-                            </label>
-                            <button @click="submitEvidence(order.id)" :disabled="evidenceForm.processing"
-                                    class="w-full bg-green-700 text-white font-bold p-2 rounded-lg text-xs shadow">
-                                Confirmar Entrega
-                            </button>
-                        </div>
-                    </template>
                 </div>
-            </div>
 
-            <!-- Mensaje si no hay órdenes -->
-            <div v-if="orders.length === 0 && !repartidores.length" class="bg-white p-8 rounded-2xl text-center space-y-2 border">
-                <p class="text-3xl">🎉</p>
-                <p class="font-bold text-gray-700 text-sm">No tienes repartos pendientes.</p>
-            </div>
+                <dl class="space-y-2 px-4 py-3 text-sm">
+                    <div class="flex gap-2"><Package class="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" /><dd class="text-fg">{{ order.order_details }}</dd></div>
+                    <div class="flex gap-2">
+                        <MapPin class="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" />
+                        <dd class="text-fg">{{ order.address }} <span class="text-fg-muted">· {{ order.district }}</span><span v-if="order.reference" class="block text-xs text-fg-muted">Ref.: {{ order.reference }}</span></dd>
+                    </div>
+                    <div class="flex gap-2"><Phone class="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" /><dd><a :href="'tel:' + order.phone" class="ui-link font-medium">{{ order.phone }}</a></dd></div>
+                    <div class="flex gap-2">
+                        <Banknote class="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" />
+                        <dd class="text-fg">
+                            <template v-if="order.payment_method?.type === 'efectivo'">Efectivo · <strong class="text-warning">cobrar {{ money(order.total) }}</strong></template>
+                            <template v-else>{{ order.payment_method?.title || 'No especificado' }}</template>
+                        </dd>
+                    </div>
+                    <div class="flex gap-2 text-xs text-fg-muted">
+                        <User class="h-4 w-4 shrink-0 text-fg-subtle" />
+                        <dd>Vendió {{ order.seller ? order.seller.name : 'la IA' }}<template v-if="order.repartidor && !isRepartidor"> · Reparte {{ order.repartidor.name }}</template></dd>
+                    </div>
+                </dl>
+
+                <div v-if="isRepartidor && order.status !== 'entregado'" class="space-y-2 border-t border-line bg-subtle/50 px-4 py-3">
+                    <div class="grid grid-cols-2 gap-2">
+                        <UiButton :icon="Navigation" block @click="openMaps(order.address, order.district)">Ver mapa</UiButton>
+                        <UiButton v-if="order.internal_conversation_id" :icon="MessageSquare" block :href="route('internal-chat.show', order.internal_conversation_id)">Chat asesor</UiButton>
+                    </div>
+                    <UiButton variant="primary" size="lg" block :icon="CheckCircle2" @click="toggle(order.id)">
+                        {{ active === order.id ? 'Cancelar' : 'Marcar como entregado' }}
+                    </UiButton>
+
+                    <div v-if="active === order.id" class="space-y-3 rounded-lg border border-line bg-surface p-3">
+                        <label class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong p-4 text-center text-sm text-fg-muted hover:bg-subtle">
+                            <img v-if="preview" :src="preview" alt="Foto de la entrega" class="max-h-48 rounded-md object-contain" />
+                            <template v-else><Camera class="h-6 w-6" /> Tomar foto de la entrega</template>
+                            <input type="file" accept="image/*" capture="environment" class="sr-only" @change="pick" />
+                        </label>
+                        <UiCheckbox v-if="order.payment_method?.type === 'efectivo'" v-model="cashReceived">Recibí {{ money(order.total) }} en efectivo</UiCheckbox>
+                        <UiAlert v-if="error" tone="danger">{{ error }}</UiAlert>
+                        <UiButton variant="primary" block :loading="sending" @click="complete(order)">Confirmar entrega</UiButton>
+                    </div>
+                </div>
+            </UiCard>
         </div>
+
+        <UiCard v-else>
+            <UiEmpty :icon="PartyPopper" :title="isRepartidor ? 'No tienes repartos pendientes' : 'Sin pedidos para mostrar'" :description="repartidores.length ? 'Elige un repartidor para ver sus pedidos.' : null" />
+        </UiCard>
     </AuthenticatedLayout>
 </template>

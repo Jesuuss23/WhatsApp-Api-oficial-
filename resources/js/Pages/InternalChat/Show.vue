@@ -1,123 +1,102 @@
 <script setup>
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
-import { ref, nextTick, onMounted } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+import axios from 'axios';
+import { ChevronLeft, Paperclip, SendHorizontal, X } from 'lucide-vue-next';
 import echo from '@/echo';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { UiAvatar, UiButton } from '@/Components/ui';
 
-const props = defineProps({
-    conversation: Object,
-    messages: Array,
-});
+const props = defineProps({ conversation: Object, messages: Array });
+const page = usePage();
+const me = page.props.auth.user.id;
 
-const messageText = ref('');
+const list = ref([...props.messages]);
+const text = ref('');
 const file = ref(null);
 const sending = ref(false);
-const chatContainer = ref(null);
+const scroller = ref(null);
 
-const handleFileUpload = (e) => {
-    file.value = e.target.files[0];
-};
+const scrollDown = () => nextTick(() => scroller.value && (scroller.value.scrollTop = scroller.value.scrollHeight));
 
-const sendMessage = async () => {
-    if (!messageText.value.trim() && !file.value) return;
+async function send() {
+    if (!text.value.trim() && !file.value) return;
     sending.value = true;
-
     const data = new FormData();
-    data.append('message', messageText.value || '');
+    data.append('message', text.value || '');
     if (file.value) data.append('attachment', file.value);
-
     try {
-        const res = await fetch(route('internal.messages.store', { conversation: props.conversation.id }), {
-            method: 'POST',
-            headers: {
-                'X-XSRF-TOKEN': window.xsrfToken(),
-            },
-            body: data,
-        });
-        if (res.ok) {
-            messageText.value = '';
-            file.value = null;
-            // El mensaje aparecerá por el evento de Soketi
-        } else {
-            console.error('Error al enviar:', res.status, await res.text());
-        }
+        await axios.post(route('internal.messages.store', { conversation: props.conversation.id }), data);
+        text.value = '';
+        file.value = null;
     } catch (e) {
-        console.error(e);
+        alert(e.response?.data?.message || 'No se pudo enviar el mensaje.');
     } finally {
         sending.value = false;
     }
-};
+}
 
+const channel = 'internal-conversation.' + props.conversation.id;
 onMounted(() => {
-    nextTick(() => {
-        if (chatContainer.value) {
-            chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
-        }
-    });
-
-    echo.private('internal-conversation.' + props.conversation.id)
-        .listen('.message.sent', (data) => {
-            props.messages.push(data);
-            nextTick(() => {
-                if (chatContainer.value) {
-                    chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
-                }
-            });
+    scrollDown();
+    try {
+        echo.private(channel).listen('.message.sent', (data) => {
+            if (!list.value.some((m) => m.id === data.id)) list.value.push(data);
+            scrollDown();
         });
+    } catch {
+        /* sin tiempo real */
+    }
+});
+onBeforeUnmount(() => {
+    try {
+        echo.leave(channel);
+    } catch {
+        /* nada */
+    }
 });
 </script>
 
 <template>
-    <Head :title="conversation.title" />
-    <AuthenticatedLayout>
-        <div class="flex flex-col h-[calc(100vh-4rem)] max-w-4xl mx-auto">
-            <!-- Encabezado -->
-            <div class="bg-white border-b p-4 flex items-center">
-                <Link :href="route('internal-chat.index')" class="text-blue-600 hover:underline md:hidden">&larr;</Link>
-                <h2 class="text-xl font-semibold ml-2">{{ conversation.title }}</h2>
-                <span class="text-sm text-gray-500 ml-2">{{ conversation.participants }}</span>
-            </div>
+    <AuthenticatedLayout :title="conversation.title" full-bleed hide-mobile-tabs>
+        <div class="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col border-line bg-bubble-chat md:border-x">
+            <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
+                <UiButton :href="route('internal-chat.index')" variant="ghost" size="sm" icon-only :icon="ChevronLeft" aria-label="Volver" />
+                <UiAvatar :name="conversation.title" size="sm" />
+                <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-fg">{{ conversation.title }}</p>
+                    <p class="truncate text-2xs text-fg-subtle">{{ conversation.participants }}</p>
+                </div>
+            </header>
 
-            <!-- Mensajes -->
-            <div ref="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-100">
-                <div v-for="msg in messages" :key="msg.id"
-                     :class="['flex', msg.sender_id === $page.props.auth.user.id ? 'justify-end' : 'justify-start']">
-                    <div :class="['max-w-[70%] rounded-lg px-4 py-2 text-sm',
-                                msg.sender_id === $page.props.auth.user.id ? 'bg-blue-500 text-white' : 'bg-white text-gray-800 shadow']">
-                        <p class="text-xs font-semibold mb-1">{{ msg.sender_name }}</p>
-                        <p v-if="msg.body">{{ msg.body }}</p>
-
-                        <!-- Archivos -->
-                        <img v-if="msg.mime_type?.startsWith('image/')" :src="msg.attachment_url" class="max-w-full rounded mt-1 max-h-60 object-cover" />
-                        <video v-else-if="msg.mime_type?.startsWith('video/')" controls class="max-w-full rounded mt-1 max-h-60">
-                            <source :src="msg.attachment_url" :type="msg.mime_type" />
-                        </video>
-                        <audio v-else-if="msg.mime_type?.startsWith('audio/')" controls class="mt-1">
-                            <source :src="msg.attachment_url" :type="msg.mime_type" />
-                        </audio>
-                        <a v-else-if="msg.attachment_url" :href="msg.attachment_url" target="_blank" class="text-blue-600 underline text-xs mt-1 block">
-                            📎 Archivo
-                        </a>
-
-                        <span class="text-xs opacity-70 block mt-1">{{ msg.time }}</span>
+            <div ref="scroller" class="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
+                <div v-for="msg in list" :key="msg.id" :class="['lazy-row flex', msg.sender_id === me ? 'justify-end' : 'justify-start']">
+                    <div :class="['max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm', msg.sender_id === me ? 'rounded-br-md bg-bubble-out' : 'rounded-bl-md bg-bubble-in']">
+                        <p v-if="msg.sender_id !== me" class="mb-0.5 text-xs font-semibold text-primary">{{ msg.sender_name }}</p>
+                        <p v-if="msg.body" class="whitespace-pre-wrap break-words text-fg">{{ msg.body }}</p>
+                        <img v-if="msg.mime_type?.startsWith('image/')" :src="msg.attachment_url" alt="" class="mt-1 max-h-60 rounded-lg object-cover" loading="lazy" />
+                        <video v-else-if="msg.mime_type?.startsWith('video/')" controls class="mt-1 max-h-60 rounded-lg"><source :src="msg.attachment_url" :type="msg.mime_type" /></video>
+                        <audio v-else-if="msg.mime_type?.startsWith('audio/')" controls class="mt-1"><source :src="msg.attachment_url" :type="msg.mime_type" /></audio>
+                        <a v-else-if="msg.attachment_url" :href="msg.attachment_url" target="_blank" rel="noopener" class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-info underline"><Paperclip class="h-3 w-3" />Archivo</a>
+                        <span class="mt-0.5 block text-right text-2xs text-fg-subtle">{{ msg.time }}</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Barra de envío -->
-            <div class="bg-white border-t p-4">
-                <form @submit.prevent="sendMessage" class="flex items-center space-x-2">
-                    <label class="cursor-pointer text-gray-500 hover:text-gray-700 text-xl p-1">
-                        📎
-                        <input type="file" @change="handleFileUpload" class="hidden" accept="image/*,video/*,audio/*,.pdf,.doc,.docx" />
+            <form class="safe-bottom shrink-0 border-t border-line bg-surface p-3" @submit.prevent="send">
+                <div v-if="file" class="mb-2 flex items-center gap-2 rounded-lg bg-subtle px-3 py-1.5 text-xs text-fg-muted">
+                    <Paperclip class="h-3.5 w-3.5" /><span class="flex-1 truncate">{{ file.name }}</span>
+                    <button type="button" aria-label="Quitar archivo" @click="file = null"><X class="h-3.5 w-3.5" /></button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-fg-muted hover:bg-subtle" aria-label="Adjuntar">
+                        <Paperclip class="h-4 w-4" />
+                        <input type="file" class="sr-only" accept="image/*,video/*,audio/*,.pdf,.doc,.docx" @change="file = $event.target.files[0]" />
                     </label>
-                    <input v-model="messageText" type="text" placeholder="Escribe un mensaje..."
-                           class="flex-1 border rounded-full px-4 py-2 focus:outline-none focus:ring focus:border-blue-300 text-sm" />
-                    <button type="submit" :disabled="sending" class="bg-blue-500 text-white px-6 py-2 rounded-full hover:bg-blue-600 text-sm">
-                        Enviar
-                    </button>
-                </form>
-            </div>
+                    <input v-model="text" class="ui-input flex-1" placeholder="Escribe un mensaje…" aria-label="Mensaje" />
+                    <UiButton type="submit" variant="primary" icon-only :icon="SendHorizontal" :loading="sending" aria-label="Enviar" />
+                </div>
+            </form>
         </div>
     </AuthenticatedLayout>
 </template>

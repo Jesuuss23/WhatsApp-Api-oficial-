@@ -128,7 +128,7 @@ async function enablePush() {
     <div class="relative">
         <button type="button" class="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted hover:bg-subtle hover:text-fg" :aria-label="`Alertas (${unread} sin leer)`" @click="toggle">
             <Bell class="h-5 w-5" />
-            <span v-if="unread > 0" class="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-danger-fg ring-2 ring-surface">{{ unread > 99 ? '99+' : unread }}</span>
+            <span v-if="unread > 0" class="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-2xs font-semibold text-danger-fg ring-2 ring-surface">{{ unread > 99 ? '99+' : unread }}</span>
         </button>
 
         <div v-if="open" class="fixed inset-0 z-40" @click="open = false"></div>

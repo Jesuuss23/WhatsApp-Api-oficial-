@@ -1,7 +1,9 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { AlertTriangle, ChevronDown, FlaskConical, MessageSquare, ScrollText, Wrench } from 'lucide-vue-next';
+import { PageHeader, UiBadge, UiCard, UiEmpty, UiPagination } from '@/Components/ui';
 
 const props = defineProps({
     turns: Object,
@@ -21,82 +23,81 @@ const pretty = (value) => JSON.stringify(value, null, 2);
 </script>
 
 <template>
-    <Head title="Registro de la IA" />
-    <AuthenticatedLayout>
-        <div class="p-4 sm:p-6 max-w-6xl mx-auto space-y-4 min-h-screen">
-            <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-xl font-bold text-gray-900">📜 Registro de la IA</h1>
-                    <p class="text-xs text-gray-500 mt-0.5">Cada respuesta: qué vio, qué herramientas usó, qué respondió y cuánto costó.</p>
-                </div>
-                <div class="flex flex-wrap gap-1.5 text-xs font-bold">
-                    <Link v-for="(label, key) in filters" :key="key" :href="route('ai-turns.index', { filter: key })" preserve-scroll
-                          :class="['px-3 py-1.5 rounded-xl', filter === key ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200']">
-                        {{ label }}
-                    </Link>
-                </div>
-            </div>
+    <AuthenticatedLayout title="Registro de la IA">
+        <PageHeader title="Registro de la IA" description="Cada respuesta: qué vio, qué herramientas usó, qué respondió y cuánto costó." />
 
-            <div class="bg-white rounded-2xl border border-gray-100 shadow-2xs divide-y divide-gray-100">
-                <p v-if="!turns.data.length" class="p-6 text-center text-xs text-gray-500">Todavía no hay registros.</p>
+        <div class="mb-3 flex gap-1 overflow-x-auto scrollbar-none">
+            <Link
+                v-for="(label, key) in filters"
+                :key="key"
+                :href="route('ai-turns.index', { filter: key })"
+                preserve-scroll
+                :class="['whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium', filter === key ? 'bg-primary text-primary-fg' : 'text-fg-muted hover:bg-subtle']"
+            >{{ label }}</Link>
+        </div>
 
-                <div v-for="t in turns.data" :key="t.id" class="text-xs">
-                    <button @click="toggle(t.id)" class="w-full text-left p-4 hover:bg-gray-50 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                        <span class="text-gray-400 w-32 shrink-0">{{ t.created_at }}</span>
-                        <span class="w-40 shrink-0 font-bold text-gray-800 truncate">
-                            <template v-if="t.is_simulation">🧪 Simulador</template>
+        <UiCard :padded="false">
+            <UiEmpty v-if="!turns.data.length" :icon="ScrollText" title="Todavía no hay registros" />
+            <ul v-else class="divide-y divide-line">
+                <li v-for="t in turns.data" :key="t.id" class="text-sm">
+                    <button
+                        type="button"
+                        :aria-expanded="open === t.id"
+                        class="flex w-full flex-col gap-1 px-4 py-3 text-left hover:bg-subtle sm:flex-row sm:items-center sm:gap-4"
+                        @click="toggle(t.id)"
+                    >
+                        <span class="w-32 shrink-0 text-xs text-fg-subtle">{{ t.created_at }}</span>
+                        <span class="flex w-40 shrink-0 items-center gap-1.5 truncate font-medium text-fg">
+                            <template v-if="t.is_simulation"><FlaskConical class="h-3.5 w-3.5 text-accent" /> Simulador</template>
                             <template v-else-if="t.contact">{{ t.contact }}</template>
                             <template v-else>Automatización</template>
                         </span>
-                        <span class="flex-1 truncate" :class="t.status === 'error' ? 'text-red-600' : 'text-gray-600'">
-                            {{ t.status === 'error' ? '⚠️ ' + t.error : (t.reply || '(sin texto)') }}
+                        <span :class="['flex min-w-0 flex-1 items-center gap-1.5 truncate', t.status === 'error' ? 'text-danger' : 'text-fg-muted']">
+                            <AlertTriangle v-if="t.status === 'error'" class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">{{ t.status === 'error' ? t.error : (t.reply || '(sin texto)') }}</span>
                         </span>
-                        <span class="text-gray-400 shrink-0">
-                            <span v-if="t.tool_calls?.length">🔧 {{ t.tool_calls.length }} · </span>
-                            US$ {{ Number(t.cost).toFixed(5) }} · {{ (t.duration_ms / 1000).toFixed(1) }} s
+                        <span class="flex shrink-0 items-center gap-2 text-xs tabular-nums text-fg-subtle">
+                            <span v-if="t.tool_calls?.length" class="inline-flex items-center gap-0.5"><Wrench class="h-3 w-3" />{{ t.tool_calls.length }}</span>
+                            <span>US$ {{ Number(t.cost).toFixed(5) }}</span>
+                            <span>{{ (t.duration_ms / 1000).toFixed(1) }} s</span>
+                            <ChevronDown :class="['h-4 w-4 transition', open === t.id && 'rotate-180']" />
                         </span>
                     </button>
 
-                    <div v-if="open === t.id" class="px-4 pb-4 space-y-3">
-                        <div class="flex flex-wrap gap-3 text-[11px] text-gray-500">
-                            <span>{{ t.provider }} · {{ t.model }}</span>
+                    <div v-if="open === t.id" class="space-y-3 bg-subtle/40 px-4 pb-4 pt-2">
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
+                            <UiBadge size="xs">{{ t.provider }} · {{ t.model }}</UiBadge>
                             <span>{{ t.input_tokens }} tokens de entrada · {{ t.output_tokens }} de salida</span>
-                            <Link v-if="t.conversation_id" :href="route('chat.show', t.conversation_id)" class="text-blue-600 font-bold">Abrir chat</Link>
+                            <Link v-if="t.conversation_id" :href="route('chat.show', t.conversation_id)" class="ui-link inline-flex items-center gap-1"><MessageSquare class="h-3 w-3" /> Abrir chat</Link>
                         </div>
 
-                        <div v-if="t.reply" class="bg-emerald-50 border border-emerald-100 rounded-xl p-3 whitespace-pre-wrap">{{ t.reply }}</div>
+                        <div v-if="t.reply" class="whitespace-pre-wrap rounded-lg border border-success/25 bg-success-soft/50 p-3 text-fg">{{ t.reply }}</div>
 
-                        <div v-if="t.tool_calls?.length">
-                            <p class="font-bold text-gray-700 mb-1">Herramientas</p>
-                            <div v-for="(call, i) in t.tool_calls" :key="i" class="border border-gray-100 rounded-xl p-3 mb-2">
-                                <p class="font-bold text-gray-800">{{ call.name }}</p>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-1">
-                                    <pre class="bg-gray-50 rounded-lg p-2 overflow-x-auto text-[10px]">{{ pretty(call.arguments) }}</pre>
-                                    <pre class="bg-gray-50 rounded-lg p-2 overflow-x-auto text-[10px]" :class="call.result?.error ? 'text-red-700' : ''">{{ pretty(call.result) }}</pre>
+                        <div v-if="t.tool_calls?.length" class="space-y-2">
+                            <p class="ui-label">Herramientas</p>
+                            <div v-for="(call, i) in t.tool_calls" :key="i" class="rounded-lg border border-line bg-surface p-3">
+                                <p class="font-mono text-xs font-semibold text-fg">{{ call.name }}</p>
+                                <div class="mt-2 grid gap-2 md:grid-cols-2">
+                                    <pre class="overflow-x-auto rounded-md bg-subtle p-2 font-mono text-2xs text-fg-muted">{{ pretty(call.arguments) }}</pre>
+                                    <pre :class="['overflow-x-auto rounded-md bg-subtle p-2 font-mono text-2xs', call.result?.error ? 'text-danger' : 'text-fg-muted']">{{ pretty(call.result) }}</pre>
                                 </div>
                             </div>
                         </div>
 
-                        <details>
-                            <summary class="cursor-pointer font-bold text-gray-700">Lo que vio la IA ({{ t.input?.length || 0 }} mensajes)</summary>
-                            <div class="mt-2 space-y-1">
-                                <div v-for="(m, i) in t.input" :key="i" class="rounded-lg p-2" :class="m.role === 'user' ? 'bg-[#d9fdd3]' : 'bg-gray-50'">
-                                    <span class="font-bold text-[10px] uppercase text-gray-500">{{ m.role === 'user' ? 'Cliente' : 'Negocio' }}</span>
-                                    <span v-if="m.images" class="text-[10px] text-gray-500"> · {{ m.images }}</span>
-                                    <p class="whitespace-pre-wrap">{{ m.content }}</p>
+                        <details class="group">
+                            <summary class="cursor-pointer text-sm font-medium text-fg">Lo que vio la IA ({{ t.input?.length || 0 }} mensajes)</summary>
+                            <div class="mt-2 space-y-1.5">
+                                <div v-for="(m, i) in t.input" :key="i" :class="['max-w-[85%] rounded-lg px-3 py-2', m.role === 'user' ? 'bg-bubble-in' : 'ml-auto bg-bubble-out']">
+                                    <span class="text-2xs font-semibold uppercase text-fg-subtle">{{ m.role === 'user' ? 'Cliente' : 'Negocio' }}</span>
+                                    <span v-if="m.images" class="text-2xs text-fg-subtle"> · {{ m.images }}</span>
+                                    <p class="whitespace-pre-wrap text-fg">{{ m.content }}</p>
                                 </div>
                             </div>
                         </details>
                     </div>
-                </div>
-            </div>
-
-            <div v-if="turns.last_page > 1" class="flex justify-center gap-1 text-xs">
-                <template v-for="link in turns.links" :key="link.label">
-                    <Link v-if="link.url" :href="link.url" preserve-scroll v-html="link.label"
-                          :class="['px-3 py-1.5 rounded-lg', link.active ? 'bg-blue-600 text-white' : 'bg-white border border-gray-200']" />
-                </template>
-            </div>
-        </div>
+                </li>
+            </ul>
+        </UiCard>
+        <UiPagination :links="turns.links" />
     </AuthenticatedLayout>
 </template>
