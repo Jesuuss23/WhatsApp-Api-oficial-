@@ -7,6 +7,8 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiField from '@/Components/ui/UiField.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiSelect from '@/Components/ui/UiSelect.vue';
+import { useLines } from '@/lib/lines';
 
 const emit = defineEmits(['close']);
 
@@ -15,7 +17,10 @@ const form = useForm({
     template_name: '',
     language: 'es',
     parameters: [],
+    whatsapp_account_id: null,
 });
+const { lines, multi: multiLine } = useLines();
+form.whatsapp_account_id = multiLine.value ? (lines.value.find((l) => l.is_default) ?? lines.value[0]).id : null;
 
 const templates = ref([]);
 const selectedTemplate = ref(null);
@@ -59,6 +64,12 @@ const sendTemplate = () => {
         <div class="space-y-4">
             <UiField label="Número de WhatsApp" hint="Con código de país y sin +, por ejemplo 51987654321." :error="form.errors.phone">
                 <UiInput v-model="form.phone" :icon="Phone" inputmode="tel" placeholder="51987654321" autofocus />
+            </UiField>
+
+            <UiField v-if="multiLine" label="Escribir desde" hint="El chat seguirá por este número." :error="form.errors.whatsapp_account_id">
+                <UiSelect v-model="form.whatsapp_account_id">
+                    <option v-for="l in lines" :key="l.id" :value="l.id">{{ l.label }}</option>
+                </UiSelect>
             </UiField>
 
             <UiField v-if="!selectedTemplate" label="Plantilla">

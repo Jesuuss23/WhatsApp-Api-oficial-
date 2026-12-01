@@ -59,6 +59,9 @@ class HandleInertiaRequests extends Middleware
                 'unread' => fn () => \App\Models\Conversation::where('estado', '!=', 'cerrada')
                     ->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))
                     ->count(),
+                // Líneas de WhatsApp activas: con más de una, la bandeja muestra por cuál va cada chat.
+                'lines' => fn () => rescue(fn () => \App\Models\WhatsAppAccount::lines()
+                    ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'label' => $a->label(), 'is_default' => $a->is_default])->values(), [], false),
             ] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

@@ -5,6 +5,7 @@ import { ArrowDown, ChevronLeft, FileText, Loader2, PanelRight, ShoppingBag } fr
 import echo from '@/echo';
 import { useMessageSender } from '@/composables/useMessageSender';
 import { dayLabel } from '@/lib/format';
+import { useLines } from '@/lib/lines';
 import AdReferralCard from '@/Components/AdReferralCard.vue';
 import Composer from '@/Components/Inbox/Composer.vue';
 import ForwardModal from '@/Components/Inbox/ForwardModal.vue';
@@ -43,6 +44,7 @@ const floating = ref('');
 let floatTimer = null;
 
 const sender = useMessageSender(props.active.id, list);
+const { multi: multiLine, lineName } = useLines();
 const windowOpen = computed(() => props.active.window_open ?? true);
 
 const rows = computed(() =>
@@ -197,6 +199,7 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
                     <span class="block truncate text-sm font-semibold text-fg">{{ active.contact_name }}</span>
                     <span class="block truncate text-2xs text-fg-subtle">
                         +{{ active.whatsapp_id }}
+                        <template v-if="multiLine"> · por {{ lineName(active.line_id) }}</template>
                         <template v-if="active.asignado_a"> · {{ active.asignado_a }}</template>
                         <template v-if="!windowOpen"> · ventana de 24 h cerrada</template>
                     </span>

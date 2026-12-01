@@ -15,13 +15,13 @@ class WhatsAppController extends Controller
      */
     public function verifyWebhook(Request $request)
     {
-        $verifyToken = (string) WhatsAppConfig::resolve()->verifyToken;
+        $tokens = WhatsAppConfig::verifyTokens();
 
         $mode = (string) $request->query('hub_mode');
         $token = (string) $request->query('hub_verify_token');
         $challenge = (string) $request->query('hub_challenge');
 
-        if ($verifyToken !== '' && $mode === 'subscribe' && hash_equals($verifyToken, $token)) {
+        if ($mode === 'subscribe' && $token !== '' && collect($tokens)->contains(fn ($t) => hash_equals($t, $token))) {
             return response($challenge, 200)->header('Content-Type', 'text/plain');
         }
 
@@ -41,7 +41,13 @@ class WhatsAppController extends Controller
 
             ProcessWhatsAppWebhookJob::dispatch($event->id);
 
-            WhatsAppConfig::resolve()->account?->forceFill(['last_webhook_at' => now()])->saveQuietly();
+            // Última señal de vida de cada línea que aparece en el evento (o de la principal).
+            $ids = collect($request->json('entry', []))->flatMap(fn ($e) => $e['changes'] ?? [])
+                ->pluck('value.metadata.phone_number_id')->filter()->unique()->values();
+            $lines = $ids->isNotEmpty() ? \App\Models\WhatsAppAccount::whereIn('phone_number_id', $ids)->get() : collect();
+            ($lines->isNotEmpty() ? $lines : collect([WhatsAppConfig::resolve()->account])->filter())
+                ->each(fn ($a) => $a->forceFill(['last_webhook_at' => now()])->saveQuietly());
+
         } catch (\Throwable $e) {
             Log::error('Error guardando webhook de WhatsApp: '.$e->getMessage(), ['exception' => $e]);
         }

@@ -39,6 +39,26 @@ class WhatsAppAccount extends Model
             ->first();
     }
 
+    /** Líneas que reciben y envían, la principal primero. */
+    public static function lines()
+    {
+        return static::query()->where('is_active', true)->orderByDesc('is_default')->orderBy('id')->get();
+    }
+
+    /** Línea activa que corresponde al phone_number_id que Meta manda en el webhook. */
+    public static function byPhoneNumberId(?string $phoneNumberId): ?self
+    {
+        return filled($phoneNumberId)
+            ? static::query()->where('phone_number_id', $phoneNumberId)->where('is_active', true)->first()
+            : null;
+    }
+
+    /** «Principal · +51 987 654 321» para la bandeja. */
+    public function label(): string
+    {
+        return $this->display_phone_number ? "{$this->name} · {$this->display_phone_number}" : $this->name;
+    }
+
     /**
      * Muestra solo los últimos caracteres de un secreto.
      */

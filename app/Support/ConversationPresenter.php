@@ -29,6 +29,7 @@ class ConversationPresenter
             'estado' => $conversation->estado,
             'asignado_a' => $conversation->user?->nombre,
             'asignado_id' => $conversation->user_id,
+            'line_id' => $conversation->whatsapp_account_id,
             'last_message' => $last ? self::preview($last) : null,
             'last_from' => $last ? ($last->direccion === 'incoming' ? 'contact' : 'agent') : null,
             'last_status' => $last && $last->direccion === 'outgoing' ? $last->estado : null,

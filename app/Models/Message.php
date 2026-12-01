@@ -9,6 +9,7 @@ class Message extends Model
     protected $fillable = [
         'conversation_id',
         'contact_id',
+        'whatsapp_account_id',
         'user_id',
         'meta_message_id',
         'direccion',

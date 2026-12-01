@@ -8,6 +8,7 @@ class Conversation extends Model
 {
     protected $fillable = [
         'contact_id',
+        'whatsapp_account_id',
         'user_id',
         'estado',
         'abierta_at',
@@ -97,5 +98,11 @@ class Conversation extends Model
     public function ultimoLector()
     {
         return $this->belongsTo(User::class, 'ultimo_lector_id');
+    }
+
+    /** Línea de WhatsApp por la que va el chat (null: la principal). */
+    public function whatsappAccount()
+    {
+        return $this->belongsTo(WhatsAppAccount::class, 'whatsapp_account_id');
     }
 }

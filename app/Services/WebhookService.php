@@ -6,6 +6,7 @@ use App\Jobs\DownloadMetaMediaJob;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\WhatsAppAccount;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use App\Services\WhatsApp\MessageStatusService;
@@ -26,11 +27,13 @@ class WebhookService
                 }
 
                 $contacts = $value['contacts'] ?? [];
+                // Número del negocio que recibió el mensaje (con varias líneas, cada una tiene el suyo).
+                $line = WhatsAppAccount::byPhoneNumberId($value['metadata']['phone_number_id'] ?? null);
 
                 foreach ($value['messages'] ?? [] as $message) {
                     $contactInfo = collect($contacts)->firstWhere('wa_id', $message['from'] ?? null);
                     try {
-                        $this->processMessage($message, $contactInfo['profile']['name'] ?? null);
+                        $this->processMessage($message, $contactInfo['profile']['name'] ?? null, $line);
                     } catch (UniqueConstraintViolationException) {
                         // Otro proceso ya guardó este mensaje (entrega duplicada simultánea).
                     }
@@ -39,7 +42,7 @@ class WebhookService
         }
     }
 
-    protected function processMessage(array $message, ?string $profileName = null): void
+    protected function processMessage(array $message, ?string $profileName = null, ?WhatsAppAccount $line = null): void
     {
         $from      = $message['from'];
         $messageId = $message['id'];
@@ -68,10 +71,14 @@ class WebhookService
         $newConversation = false;
         if (!$conversation) {
             $conversation = Conversation::create([
-                'contact_id' => $contact->id,
-                'estado'     => 'bot',
+                'contact_id'          => $contact->id,
+                'estado'              => 'bot',
+                'whatsapp_account_id' => $line?->id,
             ]);
             $newConversation = true;
+        } elseif ($line && $conversation->whatsapp_account_id !== $line->id) {
+            // El cliente escribió a otra línea: se le responde por esa (su ventana de 24 h es la de esa línea).
+            $conversation->forceFill(['whatsapp_account_id' => $line->id])->saveQuietly();
         }
 
         // Respuesta a mensaje citado
@@ -97,6 +104,7 @@ class WebhookService
         $messageData = [
             'conversation_id'     => $conversation->id,
             'contact_id'          => $contact->id,
+            'whatsapp_account_id' => $line?->id,
             'user_id'             => null,
             'meta_message_id'     => $messageId,
             'direccion'           => 'incoming',

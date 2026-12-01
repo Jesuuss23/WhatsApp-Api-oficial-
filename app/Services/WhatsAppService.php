@@ -22,6 +22,12 @@ class WhatsAppService
         $this->config = $config ?? WhatsAppConfig::resolve();
     }
 
+    /** Cliente que envía por la línea del chat. */
+    public static function forConversation(?\App\Models\Conversation $conversation): self
+    {
+        return new self(WhatsAppConfig::forConversation($conversation));
+    }
+
     public function config(): WhatsAppConfig
     {
         return $this->config;

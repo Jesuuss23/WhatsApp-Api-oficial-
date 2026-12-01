@@ -389,6 +389,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [WhatsAppSettingsController::class, 'edit'])->name('edit');
         Route::put('/', [WhatsAppSettingsController::class, 'update'])->name('update');
         Route::post('/test', [WhatsAppSettingsController::class, 'test'])->name('test');
+        Route::post('/lines', [\App\Http\Controllers\WhatsAppLinesController::class, 'store'])->name('lines.store');
+        Route::put('/lines/{line}', [\App\Http\Controllers\WhatsAppLinesController::class, 'update'])->name('lines.update');
+        Route::post('/lines/{line}/test', [\App\Http\Controllers\WhatsAppLinesController::class, 'test'])->middleware('throttle:10,1')->name('lines.test');
+        Route::post('/lines/{line}/toggle', [\App\Http\Controllers\WhatsAppLinesController::class, 'toggle'])->name('lines.toggle');
     });
 
     Route::middleware('can:users.manage')->prefix('admin')->name('admin.')->group(function () {

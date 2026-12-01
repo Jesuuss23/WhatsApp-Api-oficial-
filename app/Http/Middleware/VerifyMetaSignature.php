@@ -15,18 +15,21 @@ class VerifyMetaSignature
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $secret = (string) \App\Services\WhatsApp\WhatsAppConfig::resolve()->appSecret;
+        $secrets = \App\Services\WhatsApp\WhatsAppConfig::appSecrets();
         $signature = (string) $request->header('X-Hub-Signature-256', '');
 
-        if ($secret === '') {
+        if (! $secrets) {
             Log::critical('Webhook de WhatsApp rechazado: falta el App Secret (Conexión WhatsApp o WHATSAPP_APP_SECRET).');
 
             return response()->json(['error' => 'Webhook no configurado'], 503);
         }
 
-        $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $secret);
+        // Cada línea puede venir de una app de Meta distinta: vale la firma de cualquiera.
+        $valid = $signature !== '' && collect($secrets)->contains(
+            fn ($secret) => hash_equals('sha256='.hash_hmac('sha256', $request->getContent(), $secret), $signature)
+        );
 
-        if ($signature === '' || ! hash_equals($expected, $signature)) {
+        if (! $valid) {
             Log::warning('Webhook de WhatsApp con firma inválida', ['ip' => $request->ip()]);
 
             return response()->json(['error' => 'Invalid signature'], 403);
