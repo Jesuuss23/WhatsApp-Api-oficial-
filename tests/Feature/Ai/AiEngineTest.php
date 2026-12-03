@@ -367,6 +367,75 @@ class AiEngineTest extends TestCase
         $this->assertStringContainsString('Cuy entero', $last['content'][0]['content']);
     }
 
+    public function test_gemini_driver_runs_tools_and_returns_the_signed_parts(): void
+    {
+        AiSetting::current()->update(['provider' => 'gemini', 'api_key' => 'AIza-test', 'model' => null]);
+
+        $call = ['functionCall' => ['name' => 'buscar_productos', 'args' => ['consulta' => 'cuy']], 'thoughtSignature' => 'firma-123'];
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::sequence()
+                ->push(['candidates' => [['content' => ['role' => 'model', 'parts' => [$call]], 'finishReason' => 'STOP']],
+                    'usageMetadata' => ['promptTokenCount' => 900, 'candidatesTokenCount' => 12, 'thoughtsTokenCount' => 40]])
+                ->push(['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => 'El cuy entero cuesta S/ 45.']]], 'finishReason' => 'STOP']],
+                    'usageMetadata' => ['promptTokenCount' => 1000, 'cachedContentTokenCount' => 600, 'candidatesTokenCount' => 20]]),
+            'graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.'.uniqid('', true)]]]),
+        ]);
+
+        $this->runJob($this->incoming('precio del cuy'));
+
+        $this->assertSame('El cuy entero cuesta S/ 45.', Message::where('origin', 'ai')->sole()->texto_cuerpo);
+
+        $requests = Http::recorded(fn (Request $r) => str_contains($r->url(), 'googleapis'))->map(fn ($p) => $p[0])->values();
+        $this->assertSame('AIza-test', $requests[0]->header('x-goog-api-key')[0]);
+        $this->assertStringEndsWith('/models/'.AiSetting::DEFAULT_MODELS['gemini'].':generateContent', $requests[0]->url());
+
+        $first = $requests[0]->data();
+        $this->assertStringContainsString('Reglas del sistema', $first['systemInstruction']['parts'][0]['text']);
+        $this->assertSame('user', $first['contents'][0]['role']);
+        $this->assertArrayNotHasKey('temperature', $first['generationConfig']);
+        $this->assertGreaterThanOrEqual(4096, $first['generationConfig']['maxOutputTokens']);
+        foreach ($first['tools'][0]['functionDeclarations'] as $declaration) {
+            $this->assertNotEmpty($declaration['name']);
+            if (isset($declaration['parameters'])) {
+                $this->assertNotEmpty($declaration['parameters']['properties']);
+                $this->assertArrayNotHasKey('additionalProperties', $declaration['parameters']);
+            }
+        }
+
+        // La llamada vuelve con su firma y el resultado va como functionResponse en un turno de usuario.
+        $contents = $requests[1]->data()['contents'];
+        $model = $contents[count($contents) - 2];
+        $result = $contents[count($contents) - 1];
+        $this->assertSame('model', $model['role']);
+        $this->assertSame('firma-123', $model['parts'][0]['thoughtSignature']);
+        $this->assertSame('user', $result['role']);
+        $this->assertSame('buscar_productos', $result['parts'][0]['functionResponse']['name']);
+        $this->assertStringContainsString('Cuy entero', json_encode($result['parts'][0]['functionResponse']['response'], JSON_UNESCAPED_UNICODE));
+
+        // Lo cacheado se descuenta de la entrada y el razonamiento cuenta como salida.
+        $turn = AiTurn::latest('id')->first();
+        $this->assertSame(900 + 400, $turn->input_tokens);
+        $this->assertSame(12 + 40 + 20, $turn->output_tokens);
+    }
+
+    public function test_gemini_can_be_chosen_in_the_panel_and_falls_back_to_the_env_key(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->put('/ai-settings/engine', [
+            'provider' => 'gemini', 'model' => 'gemini-3.1-flash-lite', 'api_key' => '',
+            'temperature' => 0.3, 'max_output_tokens' => 600, 'history_messages' => 20, 'debounce_seconds' => 8,
+            'max_ai_replies' => 10, 'price_input_per_million' => 0, 'price_output_per_million' => 0,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $settings = AiSetting::current();
+        $this->assertSame('gemini', $settings->provider);
+        $this->assertSame(0.25, $settings->prices()['input']);
+
+        $settings->api_key = null;
+        config(['services.gemini.api_key' => 'AIza-env']);
+        $this->assertSame('AIza-env', $settings->resolvedApiKey());
+    }
+
     public function test_claude_requests_use_prompt_caching_and_no_sampling_params(): void
     {
         AiSetting::current()->update(['provider' => 'anthropic', 'api_key' => 'sk-ant-test', 'model' => null, 'ai_effort' => 'low']);

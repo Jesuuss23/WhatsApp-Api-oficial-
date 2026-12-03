@@ -157,7 +157,7 @@ Recomendado en Nginx: no ejecutar PHP dentro de `public/storage`.
 
 La IA vive dentro del sistema (sin n8n):
 
-- **Configuración de IA → Motor de IA**: proveedor (OpenAI o Anthropic), modelo, llave cifrada,
+- **Configuración de IA → Motor de IA**: proveedor (Anthropic, OpenAI o Google Gemini), modelo, llave cifrada,
   espera para agrupar mensajes seguidos, límite de mensajes de la IA, precios para estimar el costo
   y mensajes automáticos del sistema.
 - **Prompt y simulador**: instrucciones del negocio por secciones, con historial de versiones y

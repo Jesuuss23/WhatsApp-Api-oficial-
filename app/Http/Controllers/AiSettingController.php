@@ -25,7 +25,7 @@ class AiSettingController extends Controller
                 'effective_prices'          => $settings->prices(),
                 'has_api_key'               => filled($settings->api_key),
                 'has_transcription_api_key' => filled($settings->transcription_api_key),
-                'env_key_available'         => filled($settings->provider === 'anthropic' ? config('services.anthropic.api_key') : config('services.openai.api_key')),
+                'env_key_available'         => filled(AiSetting::envApiKey((string) $settings->provider)),
             ],
             'providers'             => AiSetting::DEFAULT_MODELS,
             'modelOptions'          => AiSetting::MODEL_OPTIONS,

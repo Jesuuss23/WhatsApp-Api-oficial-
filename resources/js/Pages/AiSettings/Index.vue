@@ -41,6 +41,7 @@ const systemMessageLabels = {
 const providerOptions = [
     { value: 'anthropic', label: 'Anthropic (Claude)' },
     { value: 'openai', label: 'OpenAI' },
+    { value: 'gemini', label: 'Google (Gemini)' },
 ];
 
 const engineForm = useForm({
@@ -82,6 +83,9 @@ function pickProvider(value) {
     modelChoice.value = '';
 }
 const isClaude5 = computed(() => engineForm.provider === 'anthropic' && /^claude-(opus|sonnet|haiku|fable|mythos)-[5-9]/.test(engineForm.model || props.providers.anthropic));
+// Gemini 3 en adelante ignora la temperatura (Google recomienda no tocarla).
+const isModernGemini = computed(() => engineForm.provider === 'gemini' && !/^gemini-[12][.-]/.test(engineForm.model || props.providers.gemini));
+const providerChanged = computed(() => engineForm.provider !== (props.settings?.provider || 'anthropic'));
 const listPrice = computed(() => props.modelPrices?.[engineForm.model || props.providers[engineForm.provider]] || null);
 const effortOptions = computed(() => Object.entries(props.efforts || {}).map(([value, label]) => ({ value, label })));
 const budgetActionOptions = computed(() => Object.entries(props.budgetActions || {}).map(([value, label]) => ({ value, label })));
@@ -302,7 +306,7 @@ const noKey = computed(() => !props.settings?.has_api_key && !props.settings?.en
                     </UiField>
                     <UiField label="Llave secreta (API key)" :error="engineForm.errors.api_key">
                         <UiInput v-model="engineForm.api_key" type="password" autocomplete="new-password" class="font-mono" :error="noKey"
-                            :placeholder="settings.has_api_key ? '•••••••• guardada (vacío = no cambiar)' : (settings.env_key_available ? 'Usando la del servidor (.env)' : 'Pega aquí tu llave')" />
+                            :placeholder="providerChanged ? 'Pega la llave de este proveedor' : settings.has_api_key ? '•••••••• guardada (vacío = no cambiar)' : (settings.env_key_available ? 'Usando la del servidor (.env)' : 'Pega aquí tu llave')" />
                     </UiField>
                 </div>
 
@@ -310,7 +314,7 @@ const noKey = computed(() => !props.settings?.has_api_key && !props.settings?.en
                     <UiField v-if="isClaude5" label="Esfuerzo de razonamiento" hint="Bajo basta para atender chats.">
                         <UiSelect v-model="engineForm.ai_effort" :options="effortOptions" />
                     </UiField>
-                    <UiField v-else label="Creatividad (0 a 1.5)"><UiInput v-model.number="engineForm.temperature" type="number" step="0.05" min="0" max="1.5" /></UiField>
+                    <UiField v-else-if="!isModernGemini" label="Creatividad (0 a 1.5)"><UiInput v-model.number="engineForm.temperature" type="number" step="0.05" min="0" max="1.5" /></UiField>
                     <UiField label="Espera para agrupar (s)"><UiInput v-model.number="engineForm.debounce_seconds" type="number" min="0" max="60" /></UiField>
                     <UiField label="Límite de mensajes de la IA"><UiInput v-model.number="engineForm.max_ai_replies" type="number" min="1" max="200" placeholder="Sin límite" /></UiField>
                     <UiField label="Mensajes de historial"><UiInput v-model.number="engineForm.history_messages" type="number" min="4" max="60" /></UiField>

@@ -6,6 +6,7 @@ use App\Models\AiSetting;
 use App\Models\AiTurn;
 use App\Services\Ai\Drivers\AiDriver;
 use App\Services\Ai\Drivers\AnthropicDriver;
+use App\Services\Ai\Drivers\GeminiDriver;
 use App\Services\Ai\Drivers\OpenAiDriver;
 
 /**
@@ -30,6 +31,7 @@ class AiEngine
 
         return match ($settings->provider) {
             'anthropic' => new AnthropicDriver($key),
+            'gemini' => new GeminiDriver($key),
             default => new OpenAiDriver($key),
         };
     }

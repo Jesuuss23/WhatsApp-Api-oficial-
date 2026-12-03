@@ -8,11 +8,12 @@ class AiSetting extends Model
 {
     use \App\Models\Concerns\SingleRow;
 
-    public const PROVIDERS = ['openai', 'anthropic'];
+    public const PROVIDERS = ['openai', 'anthropic', 'gemini'];
 
     public const DEFAULT_MODELS = [
         'openai' => 'gpt-4o-mini',
         'anthropic' => 'claude-sonnet-5-5',
+        'gemini' => 'gemini-3.5-flash',
     ];
 
     /**
@@ -25,6 +26,9 @@ class AiSetting extends Model
         'claude-haiku-5-5' => [0.10, 0.50, 0.01],
         'gpt-4o-mini' => [0.15, 0.60, 0.075],
         'gpt-4o' => [2.50, 10.0, 1.25],
+        'gemini-3.5-flash' => [1.50, 9.0, 0.15],
+        'gemini-3.1-flash-lite' => [0.25, 1.50, 0.025],
+        'gemini-3.1-pro-preview' => [2.0, 12.0, 0.20],
     ];
 
     /** Modelos sugeridos en el panel por proveedor. */
@@ -37,6 +41,11 @@ class AiSetting extends Model
         'openai' => [
             ['value' => 'gpt-4o-mini', 'label' => 'GPT-4o mini'],
             ['value' => 'gpt-4o', 'label' => 'GPT-4o'],
+        ],
+        'gemini' => [
+            ['value' => 'gemini-3.5-flash', 'label' => 'Gemini 3.5 Flash (recomendado)'],
+            ['value' => 'gemini-3.1-flash-lite', 'label' => 'Gemini 3.1 Flash-Lite (muy barato, menos preciso)'],
+            ['value' => 'gemini-3.1-pro-preview', 'label' => 'Gemini 3.1 Pro (más capaz, en vista previa)'],
         ],
     ];
 
@@ -129,9 +138,13 @@ class AiSetting extends Model
             return $this->api_key;
         }
 
-        return $this->provider === 'anthropic'
-            ? config('services.anthropic.api_key')
-            : config('services.openai.api_key');
+        return self::envApiKey((string) $this->provider);
+    }
+
+    /** Llave de respaldo del .env para un proveedor. */
+    public static function envApiKey(string $provider): ?string
+    {
+        return config('services.'.(in_array($provider, self::PROVIDERS, true) ? $provider : 'openai').'.api_key');
     }
 
     /** Llave de OpenAI para transcribir audios (Whisper). */
