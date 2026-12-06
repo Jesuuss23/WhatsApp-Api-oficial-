@@ -20,6 +20,7 @@ class WhatsAppSettingsController extends Controller
     public function edit()
     {
         $account = WhatsAppAccount::current();
+        $verifyTokens = WhatsAppConfig::verifyTokens();
 
         return Inertia::render('Settings/WhatsApp', [
             'account' => $account ? [
@@ -58,7 +59,7 @@ class WhatsAppSettingsController extends Controller
                 ])->values(),
             'usingEnvFallback' => ! $account && WhatsAppConfig::resolve()->isConfigured(),
             'webhookUrl' => url('/webhook/whatsapp'),
-            'suggestedVerifyToken' => Str::random(32),
+            'webhookVerifyToken' => $verifyTokens[0] ?? Str::random(32),
             'webhookStats' => [
                 'pending' => WhatsAppWebhookEvent::where('status', 'pending')->count(),
                 'failed' => WhatsAppWebhookEvent::where('status', 'failed')->count(),

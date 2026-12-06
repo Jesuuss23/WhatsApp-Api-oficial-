@@ -9,7 +9,7 @@ const props = defineProps({
     account: Object,
     usingEnvFallback: Boolean,
     webhookUrl: String,
-    suggestedVerifyToken: String,
+    webhookVerifyToken: String,
     webhookStats: Object,
     lines: { type: Array, default: () => [] },
 });
@@ -22,7 +22,7 @@ const form = useForm({
     graph_version: props.account?.graph_version ?? 'v21.0',
     access_token: '',
     app_secret: '',
-    verify_token: props.account?.verify_token ?? props.suggestedVerifyToken,
+    verify_token: props.account?.verify_token || props.webhookVerifyToken,
 });
 
 const testing = ref(false);
@@ -127,7 +127,7 @@ const qualityTone = { GREEN: 'success', YELLOW: 'warning', RED: 'danger' };
                 </UiCard>
             </div>
 
-            <UiCard title="Configura el webhook en Meta" description="Meta for Developers → tu app → WhatsApp → Configuración → Webhook. Suscríbete al campo messages.">
+            <UiCard title="Configura el webhook en Meta" description="Meta for Developers → tu app → WhatsApp → Configuración → Webhook. Copia este token en Meta (no el token de acceso) y guarda la conexión antes de verificar. Suscríbete al campo messages.">
                 <div class="grid gap-4 md:grid-cols-2">
                     <UiField label="URL de devolución de llamada">
                         <div class="flex gap-2">
