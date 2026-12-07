@@ -202,7 +202,7 @@ class CatalogSyncService
         ];
     }
 
-    private static function number(mixed $value): ?float
+    public static function number(mixed $value): ?float
     {
         if (is_int($value) || is_float($value)) {
             return (float) $value;

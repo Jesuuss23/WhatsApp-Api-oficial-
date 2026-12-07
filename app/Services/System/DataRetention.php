@@ -64,6 +64,9 @@ class DataRetention
             ->where('created_at', '<', now()->subDays(self::WEBHOOK_EVENTS_DAYS))
             ->delete();
 
+        // Importaciones de productos: el archivo leído solo sirve mientras se revisa.
+        DB::table('product_imports')->where('created_at', '<', now()->subDays(self::WEBHOOK_EVENTS_DAYS))->delete();
+
         $settings->forceFill(['last_pruned_at' => now(), 'last_prune_stats' => $stats])->save();
 
         return $stats;

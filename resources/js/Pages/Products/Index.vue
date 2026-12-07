@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { useForm, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import { Cloud, Lock, Package, Pencil, Plus, Search, Trash2 } from 'lucide-vue-next';
+import { Cloud, FileSpreadsheet, Lock, Package, Pencil, Plus, Search, Trash2 } from 'lucide-vue-next';
 import { PageHeader, UiBadge, UiButton, UiCard, UiEmpty, UiField, UiInput, UiModal, UiSelect, UiTable, UiTabs, UiTextarea } from '@/Components/ui';
 import { money } from '@/lib/format';
 
@@ -110,6 +110,7 @@ function deleteProduct(product) {
 <template>
     <AuthenticatedLayout title="Productos">
         <PageHeader title="Productos" description="Precios, stock y descripciones que usan la IA y los asesores para cotizar. Los del catálogo externo se actualizan solos.">
+            <UiButton :href="route('admin.products.import')" :icon="FileSpreadsheet">Importar desde Excel</UiButton>
             <UiButton variant="primary" :icon="Plus" @click="openCreate">Nuevo producto</UiButton>
         </PageHeader>
 
