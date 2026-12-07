@@ -4,6 +4,7 @@ import axios from 'axios';
 import { router, useForm } from '@inertiajs/vue3';
 import {
     CalendarClock, CircleSlash, ExternalLink, Flag, MapPin, Package, Play, Plus, RotateCcw, Search, Trash2, Truck, X,
+    ChartNoAxesColumn, Printer,
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty, UiField, UiInput, UiModal } from '@/Components/ui';
@@ -277,6 +278,7 @@ function startHint(run) {
         <PageHeader title="Despacho diario" description="Programa pedidos aprobados en una salida, asigna al repartidor e inicia la ruta cuando llegue la hora.">
             <UiButton :href="route('delivery.schedules')" :icon="CalendarClock" size="sm">Horarios</UiButton>
             <UiButton :href="route('delivery.index')" :icon="Truck" size="sm">Repartos activos</UiButton>
+            <UiButton :href="route('delivery.metrics')" :icon="ChartNoAxesColumn" size="sm">Métricas</UiButton>
         </PageHeader>
 
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -496,6 +498,7 @@ function startHint(run) {
                                 <UiButton v-if="run.status === 'planned'" variant="primary" size="sm" :icon="Play" :disabled="!run.can_start" @click="startRun(run)">Iniciar salida</UiButton>
                                 <p v-else-if="run.started_at" class="text-xs text-fg-muted">Inició {{ new Date(run.started_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) }}</p>
                                 <UiButton v-if="run.status === 'in_route'" size="sm" variant="secondary" :icon="Flag" @click="finishRun(run)">Terminar salida</UiButton>
+                                <UiButton v-if="run.order_count" :href="route('delivery.dispatch.runs.manifest', run.id)" external target="_blank" rel="noopener" size="sm" variant="ghost" :icon="Printer" title="Hoja de ruta imprimible">Hoja de ruta</UiButton>
                             </div>
                         </div>
                     </div>

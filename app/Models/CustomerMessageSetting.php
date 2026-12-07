@@ -20,6 +20,7 @@ class CustomerMessageSetting extends Model
         'order_on_route' => 'Pedido en camino',
         'order_arrived' => 'Repartidor llegó a la dirección',
         'order_delivered' => 'Pedido entregado',
+        'order_failed' => 'Pedido no entregado',
         'cart_reminder' => 'Recordatorio de carrito',
         'survey' => 'Encuesta de satisfacción',
     ];
@@ -29,6 +30,7 @@ class CustomerMessageSetting extends Model
         'aprobado_delivery' => 'order_confirmed',
         'en_ruta' => 'order_on_route',
         'entregado' => 'order_delivered',
+        'no_entregado' => 'order_failed',
     ];
 
     /** Estado informado por el otro sistema → aviso. */
@@ -68,7 +70,7 @@ class CustomerMessageSetting extends Model
             ],
             'order_on_route' => [
                 'enabled' => false,
-                'text' => "🛵 Tu pedido #{pedido} ya está en camino con {repartidor}. Ten a la mano S/ {total} si pagas en efectivo.",
+                'text' => "🛵 Tu pedido #{pedido} ya está en camino con {repartidor}. Síguelo aquí: {seguimiento}\nTen a la mano S/ {total} si pagas en efectivo.",
                 'template' => $template,
             ],
             // Activo por defecto: es el aviso que el sistema ya enviaba al entregar.
@@ -80,6 +82,11 @@ class CustomerMessageSetting extends Model
             'order_delivered' => [
                 'enabled' => true,
                 'text' => "✅ Tu pedido #{pedido} fue entregado. ¡Gracias por tu compra, {cliente}!",
+                'template' => $template,
+            ],
+            'order_failed' => [
+                'enabled' => false,
+                'text' => "😕 {cliente}, hoy no pudimos entregar tu pedido #{pedido} ({motivo}). Te escribimos para coordinar otra entrega.",
                 'template' => $template,
             ],
             'cart_reminder' => [

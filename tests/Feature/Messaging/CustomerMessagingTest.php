@@ -170,8 +170,23 @@ class CustomerMessagingTest extends TestCase
         $out = $this->outgoing($conversation);
         $this->assertCount(1, $out);
         $this->assertSame('notice', $out[0]->origin);
-        $this->assertSame("🛵 Tu pedido #{$order->id} ya está en camino con Luis. Ten a la mano S/ 85.00 si pagas en efectivo.", $out[0]->texto_cuerpo);
+        $link = route('tracking.show', $order->fresh()->tracking_token);
+        $this->assertSame("🛵 Tu pedido #{$order->id} ya está en camino con Luis. Síguelo aquí: {$link}\nTen a la mano S/ 85.00 si pagas en efectivo.", $out[0]->texto_cuerpo);
         $this->assertSame('text', $order->fresh()->notified['order_on_route']['status']);
+    }
+
+    public function test_failed_delivery_notice_carries_the_reason_and_tracking_link(): void
+    {
+        $this->settings(['order_failed' => ['enabled' => true, 'text' => 'No pudimos entregar #{pedido}: {motivo}. Estado: {seguimiento}']]);
+        $conversation = $this->conversation();
+        $this->incoming($conversation, 'Hola');
+        $order = $this->order($conversation, ['status' => 'en_ruta']);
+
+        $order->update(['status' => 'no_entregado', 'failure_reason' => 'no_responde', 'delivery_attempts' => 1, 'failed_at' => now()]);
+
+        $link = route('tracking.show', $order->fresh()->tracking_token);
+        $this->assertSame("No pudimos entregar #{$order->id}: cliente no responde. Estado: {$link}", $this->outgoing($conversation)->sole()->texto_cuerpo);
+        $this->assertArrayHasKey('order_failed', $order->fresh()->notified);
     }
 
     public function test_outside_window_only_a_template_is_sent(): void

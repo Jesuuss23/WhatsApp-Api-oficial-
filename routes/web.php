@@ -72,6 +72,10 @@ Route::prefix('pagar/{token}')->name('pay.')->middleware('throttle:30,1')->group
     Route::post('/verificar', [PayController::class, 'check'])->name('check');
 });
 
+// Seguimiento del pedido para el cliente (enlace privado que vence).
+Route::get('/seguimiento/{token}', [\App\Http\Controllers\TrackingController::class, 'show'])
+    ->middleware('throttle:30,1')->where('token', '[A-Za-z0-9]{40}')->name('tracking.show');
+
 /*
 |--------------------------------------------------------------------------
 | Panel
@@ -211,6 +215,8 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('can:delivery.settle')->group(function () {
         Route::get('/delivery/dispatch', [DeliveryDispatchController::class, 'index'])->name('delivery.dispatch');
+        Route::get('/delivery/dispatch/runs/{run}/manifest', [\App\Http\Controllers\DeliveryReportController::class, 'manifest'])->name('delivery.dispatch.runs.manifest');
+        Route::get('/delivery/metrics', [\App\Http\Controllers\DeliveryReportController::class, 'metrics'])->name('delivery.metrics');
         Route::get('/delivery/dispatch/live', [DeliveryDispatchController::class, 'live'])->middleware('throttle:60,1')->name('delivery.dispatch.live');
         Route::post('/delivery/dispatch/runs', [DeliveryDispatchController::class, 'storeRun'])->name('delivery.dispatch.runs.store');
         Route::put('/delivery/dispatch/runs/{run}/courier', [DeliveryDispatchController::class, 'assignCourier'])->name('delivery.dispatch.runs.courier');

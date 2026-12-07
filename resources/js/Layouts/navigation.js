@@ -2,7 +2,7 @@ import {
     Webhook,
     ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
     LineChart, Megaphone, MessageCircle, QrCode, MessageCircleHeart, MessageSquareHeart, Server, HardDrive, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
-    CalendarClock, CalendarDays, Settings, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
+    CalendarClock, CalendarDays, ChartNoAxesColumn, Settings, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
 } from 'lucide-vue-next';
 
 /**
@@ -52,6 +52,7 @@ export const sections = [
             { label: 'Despacho diario', route: 'delivery.dispatch', match: 'delivery.dispatch*', icon: CalendarClock, can: 'delivery.settle' },
             { label: 'Horarios de delivery', route: 'delivery.schedules', match: 'delivery.schedules', icon: CalendarDays, can: 'delivery.settle' },
             { label: 'Caja del reparto', route: 'delivery.settlement', match: 'delivery.settlement', icon: Wallet, can: 'delivery.settle' },
+            { label: 'Métricas de delivery', route: 'delivery.metrics', match: 'delivery.metrics', icon: ChartNoAxesColumn, can: 'delivery.settle' },
         ],
     },
     {
