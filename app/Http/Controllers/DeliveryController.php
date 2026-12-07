@@ -6,6 +6,8 @@ use App\Models\DeliverySetting;
 use App\Models\DeliverySchedule;
 use App\Models\DeliveryScheduleException;
 use App\Models\DeliveryRun;
+use App\Services\Alerts\AlertService;
+use App\Services\Messaging\CustomerNotifier;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Delivery\CashBook;
@@ -39,11 +41,20 @@ class DeliveryController extends Controller
 
         $courierId = $isCourier ? $user->id : ($request->integer('repartidor_id') ?: null);
         $orders = $courierId ? $this->route($courierId) : collect();
+        $activeRun = $isCourier
+            ? DeliveryRun::query()->where('repartidor_id', $user->id)->where('status', DeliveryRun::IN_ROUTE)->latest('started_at')->first()
+            : null;
         $depot = DeliverySetting::current();
         $start = $depot->hasDepot() ? [$depot->depot_lat, $depot->depot_lng] : null;
 
         return Inertia::render('Delivery/Dashboard', [
             'orders' => $orders->map(fn (Order $o) => self::present($o))->values(),
+            'activeRun' => $activeRun ? [
+                'id' => $activeRun->id,
+                'name' => $activeRun->name,
+                'started_at' => $activeRun->started_at?->toIso8601String(),
+                'last_location_at' => $activeRun->last_location_at?->toIso8601String(),
+            ] : null,
             'repartidores' => $repartidores,
             'selectedRepartidorId' => $isCourier ? null : $courierId,
             'routePlan' => [
@@ -89,6 +100,10 @@ class DeliveryController extends Controller
             'total' => $o->total,
             'status' => $o->status,
             'route_position' => $o->route_position,
+            'arrived_at' => $o->arrived_at?->toIso8601String(),
+            'arrival_location' => $o->arrival_lat !== null && $o->arrival_lng !== null
+                ? ['lat' => $o->arrival_lat, 'lng' => $o->arrival_lng, 'accuracy' => $o->arrival_accuracy]
+                : null,
             'delivery_window_start' => $o->delivery_window_start ? substr((string) $o->delivery_window_start, 0, 5) : null,
             'delivery_window_end' => $o->delivery_window_end ? substr((string) $o->delivery_window_end, 0, 5) : null,
             'delivery_run' => $o->deliveryRun ? [
@@ -232,7 +247,14 @@ class DeliveryController extends Controller
                     ->whereIn('status', DeliveryRoute::ACTIVE)
                     ->exists();
                 if ($run && $run->status === DeliveryRun::IN_ROUTE && ! $activeStopsRemain) {
-                    $run->update(['status' => DeliveryRun::COMPLETED, 'completed_at' => $deliveredAt]);
+                    $run->update([
+                        'status' => DeliveryRun::COMPLETED,
+                        'completed_at' => $deliveredAt,
+                        'last_lat' => null,
+                        'last_lng' => null,
+                        'last_accuracy' => null,
+                        'last_location_at' => null,
+                    ]);
                 }
             }
 
@@ -247,6 +269,142 @@ class DeliveryController extends Controller
 
         // El aviso al cliente y la encuesta salen solos al pasar a «entregado».
         return $this->completed($request, $order->fresh(), false);
+    }
+
+    /** El repartidor confirma que llegó a la dirección, aunque aún no termine la entrega. */
+    public function arriveOrder(Request $request, Order $order)
+    {
+        $user = $request->user();
+        abort_unless($user->rol?->nombre === 'Repartidor' && (int) $order->repartidor_id === (int) $user->id, 403);
+
+        $data = $request->validate([
+            'arrived_at' => ['nullable', 'date'],
+            'arrival_lat' => ['nullable', 'required_with:arrival_lng', 'numeric', 'between:-90,90'],
+            'arrival_lng' => ['nullable', 'required_with:arrival_lat', 'numeric', 'between:-180,180'],
+            'arrival_accuracy' => ['nullable', 'numeric', 'min:0', 'max:5000'],
+        ]);
+
+        $arrivedAt = filled($data['arrived_at'] ?? null) ? Carbon::parse($data['arrived_at']) : now();
+        if ($arrivedAt->greaterThan(now()->addMinutes(5)) || $arrivedAt->lessThan(now()->subHours(72))) {
+            throw ValidationException::withMessages(['arrived_at' => 'La hora de llegada está fuera del rango permitido.']);
+        }
+
+        $recorded = DB::transaction(function () use ($order, $user, $data, $arrivedAt) {
+            $fresh = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ((int) $fresh->repartidor_id !== (int) $user->id) {
+                abort(403);
+            }
+            if ($fresh->arrived_at) {
+                return false;
+            }
+            if (! in_array($fresh->status, ['en_ruta', 'entregado'], true)) {
+                throw ValidationException::withMessages(['order' => 'El pedido aún no está en ruta.']);
+            }
+
+            if ($fresh->delivery_run_id) {
+                $run = DeliveryRun::whereKey($fresh->delivery_run_id)->lockForUpdate()->firstOrFail();
+                $runIsOpen = $run->status === DeliveryRun::IN_ROUTE;
+                $offlineDelivered = $fresh->status === 'entregado'
+                    && $run->status === DeliveryRun::COMPLETED
+                    && $fresh->delivered_at
+                    && $arrivedAt->lessThanOrEqualTo($fresh->delivered_at);
+                if ((int) $run->repartidor_id !== (int) $user->id || (! $runIsOpen && ! $offlineDelivered)) {
+                    throw ValidationException::withMessages(['order' => 'La salida ya no está disponible para registrar la llegada.']);
+                }
+                if ($run->started_at && $arrivedAt->lessThan($run->started_at)) {
+                    throw ValidationException::withMessages(['arrived_at' => 'La llegada no puede ser anterior al inicio de la salida.']);
+                }
+            } elseif ($fresh->status === 'entregado' && $fresh->delivered_at && $arrivedAt->greaterThan($fresh->delivered_at)) {
+                throw ValidationException::withMessages(['arrived_at' => 'La llegada no puede ser posterior a la entrega.']);
+            }
+
+            if ($fresh->status === 'entregado' && $fresh->delivered_at && $arrivedAt->greaterThan($fresh->delivered_at)) {
+                throw ValidationException::withMessages(['arrived_at' => 'La llegada no puede ser posterior a la entrega.']);
+            }
+
+            $fresh->update([
+                'arrived_at' => $arrivedAt,
+                'arrival_lat' => $data['arrival_lat'] ?? null,
+                'arrival_lng' => $data['arrival_lng'] ?? null,
+                'arrival_accuracy' => $data['arrival_accuracy'] ?? null,
+            ]);
+
+            return true;
+        });
+
+        $fresh = $order->fresh(['deliveryRun']);
+        if ($recorded) {
+            Audit::log('delivery.order_arrived', $fresh, [
+                'delivery_run_id' => $fresh->delivery_run_id,
+                'repartidor_id' => $fresh->repartidor_id,
+                'arrived_at' => $fresh->arrived_at?->toIso8601String(),
+            ]);
+
+            rescue(fn () => app(CustomerNotifier::class)->orderArrived($fresh), report: true);
+            $date = $fresh->deliveryRun?->delivery_date?->format('Y-m-d');
+            rescue(fn () => app(AlertService::class)->send(
+                'delivery_arrived',
+                "Llegada registrada · pedido #{$fresh->id}",
+                trim(($fresh->client_name ?: 'Cliente').($fresh->district ? " · {$fresh->district}" : '').($fresh->address ? " · {$fresh->address}" : ''), ' ·'),
+                [
+                    'url' => $date ? route('delivery.dispatch', ['date' => $date], false) : route('delivery.index', [], false),
+                    'data' => ['order_id' => $fresh->id, 'delivery_run_id' => $fresh->delivery_run_id],
+                ],
+            ), report: true);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'order_id' => $fresh->id,
+                'repeated' => ! $recorded,
+                'arrived_at' => $fresh->arrived_at?->toIso8601String(),
+            ]);
+        }
+
+        return back()->with('success', 'Llegada registrada.');
+    }
+
+    /** Guarda la última ubicación de la salida solo mientras está en ruta. */
+    public function shareLocation(Request $request, DeliveryRun $run)
+    {
+        $this->authorizeCourierRun($request, $run);
+        abort_unless($run->status === DeliveryRun::IN_ROUTE, 422, 'La salida no está en ruta.');
+
+        $data = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0', 'max:5000'],
+        ]);
+
+        $run->update([
+            'last_lat' => $data['latitude'],
+            'last_lng' => $data['longitude'],
+            'last_accuracy' => $data['accuracy'] ?? null,
+            'last_location_at' => now(),
+        ]);
+
+        return response()->json(['ok' => true, 'last_location_at' => $run->last_location_at?->toIso8601String()]);
+    }
+
+    /** El repartidor deja de compartir su ubicación. */
+    public function stopLocationSharing(Request $request, DeliveryRun $run)
+    {
+        $this->authorizeCourierRun($request, $run);
+        $run->update([
+            'last_lat' => null,
+            'last_lng' => null,
+            'last_accuracy' => null,
+            'last_location_at' => null,
+        ]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function authorizeCourierRun(Request $request, DeliveryRun $run): void
+    {
+        $user = $request->user();
+        abort_unless($user->rol?->nombre === 'Repartidor' && (int) $run->repartidor_id === (int) $user->id, 403);
     }
 
     private function completed(Request $request, Order $order, bool $repeated)
