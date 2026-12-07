@@ -41,6 +41,14 @@ class DeliveryDispatchController extends Controller
             $run = $departure['schedule_id']
                 ? $runs->first(fn (DeliveryRun $item) => (int) $item->schedule_id === (int) $departure['schedule_id'])
                 : $runs->first(fn (DeliveryRun $item) => (int) $item->schedule_exception_id === (int) $departure['schedule_exception_id']);
+            if ($run) {
+                // A daily run is a snapshot; later calendar edits must not change its dispatch details.
+                $departure['name'] = $run->name;
+                $departure['departure_time'] = substr((string) $run->departure_time, 0, 5);
+                $departure['cutoff_time'] = substr((string) $run->cutoff_time, 0, 5);
+                $departure['cutoff_days_before'] = (int) $run->cutoff_days_before;
+                $departure['max_stops'] = $run->max_stops;
+            }
             $cutoffAt = $this->cutoffAt($date, $departure['cutoff_time'], (int) $departure['cutoff_days_before']);
 
             return $departure + [
@@ -146,7 +154,7 @@ class DeliveryDispatchController extends Controller
 
     public function assignCourier(Request $request, DeliveryRun $run)
     {
-        $data = $request->validate(['repartidor_id' => ['nullable', 'integer', 'exists:users,id']]);
+        $data = $request->validate(['repartidor_id' => ['present', 'nullable', 'integer', 'exists:users,id']]);
         $courierId = $data['repartidor_id'] ? (int) $data['repartidor_id'] : null;
         if ($courierId && ! User::whereKey($courierId)->whereHas('rol', fn ($query) => $query->where('nombre', 'Repartidor'))->exists()) {
             throw ValidationException::withMessages(['repartidor_id' => 'Elige un usuario con rol de repartidor.']);
