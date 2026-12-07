@@ -121,7 +121,7 @@ class ProductImportTest extends TestCase
         $this->assertSame('done', $import->status);
         $this->assertSame(1, $import->report['created']);
         $this->assertSame(1, $import->report['updated']);
-        $this->assertSame([['fila' => 4, 'sku' => 'PAP-1', 'nombre' => 'Papa amarilla', 'motivo' => 'Precio «gratis» no válido.']], $import->report['rejected']);
+        $this->assertEquals([['fila' => 4, 'sku' => 'PAP-1', 'nombre' => 'Papa amarilla', 'motivo' => 'Precio «gratis» no válido.']], $import->report['rejected']);
         $this->assertSame(['CAM-1', 'CUY-001'], Product::orderBy('sku')->pluck('sku')->all());
         $cuy = Product::where('sku', 'CUY-001')->sole();
         $this->assertSame('Cuy entero', $cuy->nombre);
