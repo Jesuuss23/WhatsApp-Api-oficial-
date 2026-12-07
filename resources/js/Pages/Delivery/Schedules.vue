@@ -162,9 +162,6 @@ function deleteException(exception) {
                         <UiInput v-model.number="routeEstimateForm.stop_service_minutes" type="number" min="0" max="120" step="1" required />
                     </UiField>
                 </div>
-                <UiAlert v-if="routeEstimateForm.errors" tone="danger">
-                    <span v-for="(message, field) in routeEstimateForm.errors" :key="field">{{ message }}</span>
-                </UiAlert>
                 <div class="flex justify-end">
                     <UiButton type="submit" variant="primary" :loading="routeEstimateForm.processing">Guardar parámetros</UiButton>
                 </div>
