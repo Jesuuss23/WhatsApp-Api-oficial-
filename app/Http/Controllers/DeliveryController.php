@@ -76,6 +76,7 @@ class DeliveryController extends Controller
                 'links' => DeliveryRoute::mapsLinks($orders),
                 'km' => DeliveryRoute::routeKm($orders, $start),
                 'depot' => $depot->depot_address,
+                'depot_point' => $depot->hasDepot() ? ['lat' => $depot->depot_lat, 'lng' => $depot->depot_lng] : null,
                 'approximate' => $orders->where('location_source', 'distrito')->count(),
                 'unknown' => $orders->whereNull('delivery_lat')->count(),
             ],
@@ -132,7 +133,7 @@ class DeliveryController extends Controller
             ],
             'seller' => $o->seller ? ($o->seller->nombre ?: $o->seller->name) : null,
             'internal_conversation_id' => $o->internal_conversation_id,
-            'location' => $o->delivery_lat !== null ? ['lat' => $o->delivery_lat, 'lng' => $o->delivery_lng, 'source' => $o->location_source] : null,
+            'location' => OrderLocationController::present($o),
             'maps_url' => 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(DeliveryRoute::stop($o)),
         ];
     }

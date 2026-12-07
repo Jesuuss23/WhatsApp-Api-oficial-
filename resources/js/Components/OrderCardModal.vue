@@ -1,8 +1,10 @@
 <script setup>
-import { ref, watch, computed } from 'vue';
+import { defineAsyncComponent, ref, watch, computed } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import axios from 'axios';
-import { Banknote, Link2, Search, Trash2 } from 'lucide-vue-next';
+import { Banknote, Link2, MapPin, Search, Trash2 } from 'lucide-vue-next';
+// El mapa se carga solo al abrirlo.
+const LocationPicker = defineAsyncComponent(() => import('@/Components/Map/LocationPicker.vue'));
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiField from '@/Components/ui/UiField.vue';
@@ -122,7 +124,39 @@ const form = useForm({
     seller_type: props.existingOrder?.seller_type || 'humano',
     context: props.existingOrder?.context || '',
     payment_proof: null,
+    delivery_lat: null,
+    delivery_lng: null,
 });
+
+// Pin de la entrega: parte de la ubicación que mandó el cliente, un enlace o el distrito.
+const showPin = ref(false);
+const pin = ref(null);
+const pinHint = ref('');
+const pinLoading = ref(false);
+async function openPin() {
+    showPin.value = true;
+    if (pin.value) return;
+    pinLoading.value = true;
+    try {
+        const { data } = await axios.get(route('orders.location.suggest'), {
+            params: { conversation_id: props.conversation?.id, address: form.address, district: form.district },
+        });
+        pin.value = { lat: data.lat, lng: data.lng };
+        pinHint.value = data.label;
+    } catch {
+        pin.value = { lat: -12.0464, lng: -77.0428 };
+    } finally {
+        pinLoading.value = false;
+    }
+}
+watch(pin, (v) => {
+    form.delivery_lat = v?.lat ?? null;
+    form.delivery_lng = v?.lng ?? null;
+});
+function clearPin() {
+    pin.value = null;
+    showPin.value = false;
+}
 
 const onDistrictChange = () => {
     if (!props.deliveryZones) return;
@@ -228,6 +262,23 @@ const updatePaymentOrder = () => {
             <UiField label="Referencia">
                 <UiInput v-model="form.reference" :disabled="readOnly" />
             </UiField>
+            <div v-if="!readOnly" class="rounded-xl border border-line p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="flex items-center gap-2 text-sm font-medium text-fg">
+                        <MapPin class="h-4 w-4 text-primary" /> Ubicación en el mapa
+                        <span v-if="pin && showPin" class="text-xs font-normal text-success">Se guardará como pin confirmado</span>
+                        <span v-else class="text-xs font-normal text-fg-subtle">Opcional: ayuda al repartidor y a la ruta</span>
+                    </p>
+                    <UiButton v-if="!showPin" size="xs" variant="soft" :icon="MapPin" @click="openPin">Marcar en el mapa</UiButton>
+                    <UiButton v-else size="xs" variant="ghost" @click="clearPin">Quitar pin</UiButton>
+                </div>
+                <template v-if="showPin">
+                    <p v-if="pinHint" class="mt-2 text-xs text-fg-subtle">Punto de partida: {{ pinHint }}. Ajústalo a la dirección exacta.</p>
+                    <div v-if="pinLoading" class="mt-2 h-60 animate-pulse rounded-lg bg-subtle" />
+                    <LocationPicker v-else v-model="pin" class="mt-2" height="15rem" />
+                    <p v-if="form.errors.delivery_lat" class="mt-1 text-xs text-danger">{{ form.errors.delivery_lat }}</p>
+                </template>
+            </div>
             <UiField label="Notas del pedido">
                 <UiTextarea v-model="form.context" rows="2" placeholder="Resumen, horario de entrega, observaciones…" :disabled="readOnly" />
             </UiField>

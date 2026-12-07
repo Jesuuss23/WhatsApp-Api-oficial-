@@ -157,6 +157,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/contacts/{contactId}/tags', [TagController::class, 'assign'])->name('tags.assign');
     });
 
+    // Pin de la entrega en el mapa (asesores con pedidos o despacho).
+    Route::get('/api/delivery/locate', [\App\Http\Controllers\OrderLocationController::class, 'suggest'])->middleware('throttle:60,1')->name('orders.location.suggest');
+    Route::put('/orders/{order}/location', [\App\Http\Controllers\OrderLocationController::class, 'update'])->middleware('throttle:60,1')->name('orders.location.update');
+
     // Configuración: página con las opciones que el usuario puede abrir (el menú las agrupa aquí).
     Route::inertia('/settings', 'Settings/Index')->name('settings.index');
 

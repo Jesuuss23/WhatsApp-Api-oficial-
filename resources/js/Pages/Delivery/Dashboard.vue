@@ -9,6 +9,7 @@ import {
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiEmpty, UiInput, UiModal } from '@/Components/ui';
 import { money } from '@/lib/format';
+import DeliveryMap from '@/Components/Map/DeliveryMap.vue';
 import { discard, discardArrival, enableOfflinePage, enqueue, enqueueArrival, flush, queueState, startSync } from '@/lib/offlineDeliveries';
 
 const props = defineProps({
@@ -42,6 +43,15 @@ onMounted(() => {
     enableOfflinePage(page.version);
 });
 
+// Mapa de la ruta (se abre a pedido: sin señal los mapas no cargan).
+const showMap = ref(false);
+const myPosition = ref(null);
+const mapStops = computed(() => (props.orders ?? []).filter((o) => o.location).map((o, i) => ({
+    id: o.id, lat: o.location.lat, lng: o.location.lng, number: i + 1,
+    label: `#${o.id} · ${o.client_name}`, detail: [o.address, o.district].filter(Boolean).join(' · '),
+    approximate: o.location.approximate, done: !!o.arrived_at,
+})));
+
 const locationSharing = ref(false);
 const locationError = ref(null);
 const currentLocationAt = ref(props.activeRun?.last_location_at ?? null);
@@ -57,6 +67,7 @@ function reportLocation() {
                 accuracy: position.coords.accuracy,
             }, { headers: { Accept: 'application/json' }, timeout: 15000 });
             currentLocationAt.value = response.data.last_location_at;
+            myPosition.value = { lat: position.coords.latitude, lng: position.coords.longitude, label: 'Tú' };
             locationError.value = null;
         } catch {
             locationError.value = 'No se pudo actualizar la ubicación. Se intentará de nuevo.';
@@ -356,8 +367,10 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                 <div class="flex flex-wrap gap-2">
                     <UiButton v-for="l in routePlan.links" :key="l.url" :href="l.url" external target="_blank" rel="noopener" variant="primary" :icon="Navigation" size="sm">{{ l.label }} en Google Maps</UiButton>
                     <UiButton size="sm" :icon="Wand2" :loading="optimizing" :disabled="!queueState.online" @click="optimize">Reordenar</UiButton>
+                    <UiButton v-if="mapStops.length" size="sm" :icon="MapPin" :disabled="!queueState.online" @click="showMap = !showMap">{{ showMap ? 'Ocultar mapa' : 'Ver mapa' }}</UiButton>
                 </div>
             </div>
+            <DeliveryMap v-if="showMap" class="mt-3" :stops="mapStops" :courier="myPosition" :depot="routePlan.depot_point" height="18rem" />
         </UiCard>
 
         <div v-if="orders.length" class="space-y-3">

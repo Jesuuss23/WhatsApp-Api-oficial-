@@ -385,6 +385,14 @@ o automático según el equipo (se elige en el menú del usuario o en Perfil).
   llega la alerta «Caja de un repartidor con diferencia». Se puede volver a cerrar si hubo entregas
   después. Ahí mismo se fija el punto de partida de las rutas (enlace de Google Maps o coordenadas).
 
+### Mapa y pin confirmado
+
+- Los mapas usan OpenStreetMap (gratis, sin clave). Las paradas van numeradas en el orden de la ruta; la «B» es la base de reparto y el punto verde, el repartidor.
+- Al registrar un pedido desde el chat, «Marcar en el mapa» propone un punto (la ubicación que mandó el cliente por WhatsApp, un enlace o coordenadas en la dirección, o el centro del distrito) y el asesor lo ajusta. Se guarda como **pin confirmado**.
+- Cada pedido guarda de dónde salió su ubicación: pin confirmado, ubicación de WhatsApp, enlace, escrita a mano o centro del distrito.
+- En el despacho, «Mapa del despacho» muestra las salidas planificadas (un color por salida) y los pedidos sin programar, y avisa cuántos pedidos solo tienen el centro del distrito. Desde ahí, o con el botón del pin en cada pedido, se fija la ubicación exacta. El seguimiento en vivo usa el mismo mapa con las paradas y el repartidor.
+- El repartidor puede abrir el mapa de su ruta con «Ver mapa» (necesita señal).
+
 ## Avisos al cliente y campañas
 
 - **Avisos automáticos** (Automatización → Avisos automáticos): pedido confirmado, en camino y

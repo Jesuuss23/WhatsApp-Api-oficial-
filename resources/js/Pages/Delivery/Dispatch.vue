@@ -7,6 +7,8 @@ import {
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty, UiField, UiInput, UiModal } from '@/Components/ui';
+import DeliveryMap from '@/Components/Map/DeliveryMap.vue';
+import PinOrderModal from '@/Components/Map/PinOrderModal.vue';
 
 const props = defineProps({
     date: { type: String, required: true },
@@ -19,6 +21,42 @@ const props = defineProps({
     availableOrders: { type: Array, default: () => [] },
     trackingRuns: { type: Array, default: () => [] },
     failedOrders: { type: Array, default: () => [] },
+    depot: { type: Object, default: null },
+});
+
+// ---- Mapa y pines ----
+const RUN_COLORS = ['#2563eb', '#db2777', '#ea580c', '#7c3aed', '#0d9488', '#ca8a04'];
+const pinning = ref(null);
+const needsPin = (order) => !order.location || order.location.approximate;
+function onPinned() {
+    router.reload({ only: ['runs', 'availableOrders', 'trackingRuns'], preserveScroll: true });
+}
+// Paradas de las salidas planificadas (color por salida) y pedidos sin programar (gris).
+const planStops = computed(() => [
+    ...props.runs.filter((run) => run.status === 'planned').flatMap((run, r) =>
+        run.orders.filter((o) => o.location).map((o, i) => ({
+            id: o.id, lat: o.location.lat, lng: o.location.lng, number: i + 1, color: RUN_COLORS[r % RUN_COLORS.length],
+            label: `#${o.id} · ${o.client_name}`, detail: `${run.name} · ${o.district}`, approximate: o.location.approximate,
+        })),
+    ),
+    ...props.availableOrders.filter((o) => o.location).map((o) => ({
+        id: o.id, lat: o.location.lat, lng: o.location.lng, number: '', color: '#64748b',
+        label: `#${o.id} · ${o.client_name}`, detail: `Sin programar · ${o.district}`, approximate: o.location.approximate,
+    })),
+]);
+const plannedRuns = computed(() => props.runs.filter((run) => run.status === 'planned'));
+const imprecise = computed(() => [
+    ...props.availableOrders.filter(needsPin),
+    ...plannedRuns.value.flatMap((run) => run.orders.filter(needsPin)),
+]);
+const trackingStops = computed(() => (selectedTrackingRun.value?.orders ?? []).filter((o) => o.location).map((o, i) => ({
+    id: o.id, lat: o.location.lat, lng: o.location.lng, number: i + 1,
+    label: `#${o.id} · ${o.client_name}`, detail: o.district, approximate: o.location.approximate,
+    done: o.status === 'entregado' || !!o.arrived_at,
+})));
+const trackingCourier = computed(() => {
+    const run = selectedTrackingRun.value;
+    return run?.last_lat != null ? { lat: run.last_lat, lng: run.last_lng, label: `${run.courier || 'Repartidor'} · ${formatTime(run.last_location_at) ?? ''}` } : null;
 });
 
 const selectedDate = ref(props.date);
@@ -279,17 +317,8 @@ function startHint(run) {
                         <UiBadge v-if="selectedTrackingRun?.stale" tone="warning">Ubicación antigua</UiBadge>
                         <UiBadge v-else-if="selectedTrackingRun?.last_lat" tone="success">En vivo</UiBadge>
                     </div>
-                    <iframe
-                        v-if="selectedTrackingRun?.last_lat !== null && selectedTrackingRun?.last_lat !== undefined"
-                        :src="'https://www.google.com/maps?q=' + selectedTrackingRun.last_lat + ',' + selectedTrackingRun.last_lng + '&z=15&output=embed'"
-                        title="Ubicación actual del repartidor"
-                        loading="lazy"
-                        referrerpolicy="no-referrer-when-downgrade"
-                        class="h-64 w-full rounded-lg border border-line"
-                    />
-                    <div v-else class="flex h-64 items-center justify-center rounded-lg border border-line bg-subtle px-4 text-center text-sm text-fg-muted">
-                        El repartidor aún no ha compartido su ubicación.
-                    </div>
+                    <DeliveryMap :key="selectedTrackingRun?.id" :stops="trackingStops" :courier="trackingCourier" :depot="depot" height="16rem" />
+                    <p v-if="!trackingCourier" class="mt-1 text-xs text-fg-muted">El repartidor aún no ha compartido su ubicación.</p>
                     <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
                         <span v-if="selectedTrackingRun?.last_location_at">
                             Última actualización: {{ formatTime(selectedTrackingRun.last_location_at) }}
@@ -328,6 +357,34 @@ function startHint(run) {
                             >
                                 {{ order.status === 'entregado' ? 'Entregado' : order.arrived_at ? 'En la parada' : order.eta_overdue ? 'Retraso >10 min' : order.window_risk ? 'Fuera de ventana' : 'Pendiente' }}
                             </UiBadge>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </UiCard>
+
+        <UiCard v-if="planStops.length || imprecise.length" title="Mapa del despacho" :padded="false" class="mb-4">
+            <div class="grid gap-4 p-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
+                <div class="min-w-0">
+                    <DeliveryMap :stops="planStops" :depot="depot" :route="false" height="18rem" />
+                    <p class="mt-2 flex flex-wrap gap-3 text-xs text-fg-muted">
+                        <span v-for="(run, r) in plannedRuns" :key="run.id" class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full" :style="{ background: RUN_COLORS[r % RUN_COLORS.length] }" />{{ run.name }}</span>
+                        <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full bg-slate-500" />Sin programar</span>
+                        <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full border-2 border-dashed border-amber-500" />Ubicación aproximada</span>
+                    </p>
+                </div>
+                <div class="min-w-0">
+                    <UiAlert v-if="imprecise.length" tone="warning" class="mb-2">
+                        {{ imprecise.length }} pedido{{ imprecise.length === 1 ? '' : 's' }} sin ubicación exacta (solo el centro del distrito o nada). Fija el pin para que la ruta y la ETA salgan bien.
+                    </UiAlert>
+                    <p v-else class="text-sm text-success">Todos los pedidos tienen ubicación exacta.</p>
+                    <div v-if="imprecise.length" class="max-h-56 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+                        <div v-for="order in imprecise" :key="order.id" class="flex items-center justify-between gap-2 p-2.5">
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-medium text-fg">#{{ order.id }} · {{ order.client_name }}</p>
+                                <p class="truncate text-xs text-fg-muted">{{ order.district }} · {{ order.address }}</p>
+                            </div>
+                            <UiButton size="xs" variant="soft" :icon="MapPin" @click="pinning = order">Fijar pin</UiButton>
                         </div>
                     </div>
                 </div>
@@ -393,10 +450,16 @@ function startHint(run) {
                             <p class="text-sm text-fg-muted">{{ order.district }} · {{ order.address }}</p>
                             <p class="mt-1 truncate text-xs text-fg-subtle">{{ order.details }}</p>
                             <p class="mt-1 text-xs text-fg-subtle">{{ order.phone }} <span v-if="order.seller">· {{ order.seller }}</span></p>
+                            <p class="mt-1 text-xs" :class="needsPin(order) ? 'text-warning' : 'text-fg-subtle'">
+                                <MapPin class="inline h-3 w-3" /> {{ order.location ? order.location.label : 'Sin ubicación' }}
+                            </p>
                         </div>
                         <div class="shrink-0 text-right">
                             <p class="mb-2 text-sm font-medium text-fg">S/ {{ Number(order.total).toFixed(2) }}</p>
-                            <UiButton size="xs" variant="primary" :disabled="!runs.some(canAddOrder)" @click="openAssign(order)">Programar</UiButton>
+                            <div class="flex justify-end gap-1">
+                                <UiButton size="xs" :variant="needsPin(order) ? 'soft' : 'ghost'" icon-only :icon="MapPin" :aria-label="needsPin(order) ? 'Fijar pin' : 'Corregir pin'" :title="needsPin(order) ? 'Fijar pin' : 'Corregir pin'" @click="pinning = order" />
+                                <UiButton size="xs" variant="primary" :disabled="!runs.some(canAddOrder)" @click="openAssign(order)">Programar</UiButton>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -443,8 +506,10 @@ function startHint(run) {
                                 <p class="font-medium text-fg">#{{ order.id }} · {{ order.client_name }} <span v-if="order.window_start" class="text-fg-subtle">· {{ order.window_start }}–{{ order.window_end }}</span></p>
                                 <p class="text-sm text-fg-muted">{{ order.district }} · {{ order.address }}</p>
                                 <p class="mt-1 truncate text-xs text-fg-subtle">{{ order.details }}</p>
+                                <p v-if="needsPin(order)" class="mt-1 text-xs text-warning"><MapPin class="inline h-3 w-3" /> {{ order.location ? 'Ubicación aproximada' : 'Sin ubicación' }}</p>
                             </div>
                             <div class="flex shrink-0 items-center gap-2">
+                                <UiButton v-if="run.status !== 'completed' && run.status !== 'cancelled'" size="xs" :variant="needsPin(order) ? 'soft' : 'ghost'" icon-only :icon="MapPin" :aria-label="needsPin(order) ? 'Fijar pin' : 'Corregir pin'" @click="pinning = order" />
                                 <UiBadge v-if="run.status !== 'planned'" :tone="orderBadge(order).tone">{{ orderBadge(order).text }}</UiBadge>
                                 <span class="text-sm font-medium text-fg">S/ {{ Number(order.total).toFixed(2) }}</span>
                                 <UiButton v-if="run.status === 'planned'" size="xs" variant="danger-soft" icon-only :icon="Trash2" aria-label="Retirar pedido" @click="removeOrder(run, order)" />
@@ -504,5 +569,6 @@ function startHint(run) {
                 <UiButton variant="primary" :icon="Play" :loading="startForm.processing" :disabled="!loadedIds.length" @click="confirmStart">Confirmar carga e iniciar</UiButton>
             </template>
         </UiModal>
+        <PinOrderModal v-if="pinning" :order="pinning" @close="pinning = null" @saved="onPinned" />
     </AuthenticatedLayout>
 </template>
