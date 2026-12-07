@@ -12,6 +12,7 @@ class Message extends Model
         'sender_wa_id',
         'sender_name',
         'whatsapp_account_id',
+        'personal_account_id',
         'user_id',
         'meta_message_id',
         'direccion',

@@ -15,7 +15,7 @@ class ConversationPresenter
 {
     public static function listItem(Conversation $conversation, ?Message $last = null): array
     {
-        $conversation->loadMissing(['contact.tags', 'user']);
+        $conversation->loadMissing(['contact.tags', 'user', 'personalAccount']);
         $contact = $conversation->contact;
         $last ??= $conversation->relationLoaded('messages')
             ? $conversation->messages->first()
@@ -31,6 +31,9 @@ class ConversationPresenter
             'asignado_a' => $conversation->user?->nombre,
             'asignado_id' => $conversation->user_id,
             'line_id' => $conversation->whatsapp_account_id,
+            // Número personal (Evolution) por el que se atiende; null = línea oficial.
+            'personal_line_id' => $conversation->personal_account_id,
+            'personal_line' => $conversation->personalAccount?->name,
             'last_message' => $last ? self::preview($last) : null,
             'last_from' => $last ? ($last->direccion === 'incoming' ? 'contact' : 'agent') : null,
             'last_status' => $last && $last->direccion === 'outgoing' ? $last->estado : null,

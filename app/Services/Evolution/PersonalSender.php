@@ -51,6 +51,8 @@ class PersonalSender
             'mime_type' => $data['mime_type'] ?? null,
             'filename' => $data['filename'] ?? null,
             'source_message_id' => $data['source_message_id'] ?? null,
+            // Mensaje de la bandeja de chats al que corresponde (su estado se copia allí).
+            'message_id' => $data['message_id'] ?? null,
             'user_id' => $user?->id,
             'status' => 'queued',
         ]);

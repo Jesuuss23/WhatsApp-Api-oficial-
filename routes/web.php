@@ -117,7 +117,7 @@ Route::middleware('auth')->group(function () {
     /*
     | Atención al cliente
     */
-    Route::middleware('can:chat')->group(function () {
+    Route::middleware(['can:chat', 'conversation.visible'])->group(function () {
         Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
         Route::post('/chat/new-conversation', [ChatController::class, 'newConversation'])->name('chat.new-conversation');
         Route::post('/chat/availability', [\App\Http\Controllers\ChatRoutingController::class, 'availability'])->name('chat.availability');

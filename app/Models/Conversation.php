@@ -9,6 +9,7 @@ class Conversation extends Model
     protected $fillable = [
         'contact_id',
         'whatsapp_account_id',
+        'personal_account_id',
         'meta_page_id',
         'user_id',
         'estado',
@@ -111,5 +112,31 @@ class Conversation extends Model
     public function metaPage()
     {
         return $this->belongsTo(MetaPage::class, 'meta_page_id');
+    }
+
+    /** Número personal (Evolution) por el que se responde este chat; null = línea oficial. */
+    public function personalAccount(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(PersonalAccount::class);
+    }
+
+    /**
+     * Chats que el usuario puede ver: los de las líneas oficiales y los de los
+     * números personales que tiene asignados (el superadministrador ve todos).
+     */
+    public function scopeVisibleTo(\Illuminate\Database\Eloquent\Builder $query, User $user): \Illuminate\Database\Eloquent\Builder
+    {
+        if ($user->isSuperAdmin()) {
+            return $query;
+        }
+
+        return $query->where(fn ($q) => $q->whereNull('personal_account_id')
+            ->orWhereIn('personal_account_id', PersonalAccount::visibleTo($user)->select('id')));
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        return ! $this->personal_account_id || $user->isSuperAdmin()
+            || PersonalAccount::visibleTo($user)->whereKey($this->personal_account_id)->exists();
     }
 }

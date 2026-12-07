@@ -25,8 +25,13 @@ class ConversationUpdated implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
+        // Los chats de un número personal solo llegan a quienes lo tienen asignado.
+        $list = ! empty($this->conversation['personal_line_id'])
+            ? new PrivateChannel('conversations.personal.' . $this->conversation['personal_line_id'])
+            : new PrivateChannel('conversations');
+
         return [
-            new PrivateChannel('conversations'),
+            $list,
             new PrivateChannel('conversation.' . $this->conversation['id']),
         ];
     }

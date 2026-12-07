@@ -126,6 +126,7 @@ class ChatController extends Controller
 
         return response()->json(
             Conversation::with(['contact', 'messages' => fn ($m) => $m->latest('id')->limit(1)])
+                ->visibleTo($request->user())
                 ->whereHas('contact', fn ($c) => $c->where('nombre_whatsapp', 'like', $like)
                     ->orWhere('nombre_personalizado', 'like', $like)
                     ->orWhere('whatsapp_id', 'like', $like))
@@ -195,8 +196,9 @@ class ChatController extends Controller
         $query = Conversation::with([
             'contact.tags',
             'user',
+            'personalAccount',
             'messages' => fn ($q) => $q->latest('id')->limit(1),
-        ])->where('estado', '!=', 'cerrada');
+        ])->visibleTo($request->user())->where('estado', '!=', 'cerrada');
 
         match ($request->query('estado')) {
             'bot' => $query->where('estado', 'bot'),
@@ -217,7 +219,15 @@ class ChatController extends Controller
         if ($lineId = $request->integer('linea')) {
             // Los chats sin línea guardada van por la principal.
             $isDefault = \App\Models\WhatsAppAccount::current()?->id === $lineId;
-            $query->where(fn ($q) => $q->where('whatsapp_account_id', $lineId)->when($isDefault, fn ($q) => $q->orWhereNull('whatsapp_account_id')));
+            $query->whereNull('personal_account_id')
+                ->where(fn ($q) => $q->where('whatsapp_account_id', $lineId)->when($isDefault, fn ($q) => $q->orWhereNull('whatsapp_account_id')));
+        }
+
+        // Número personal (Evolution); «todos» = cualquiera de los que ve el usuario.
+        if ($personal = $request->query('personal')) {
+            $personal === 'todos'
+                ? $query->whereNotNull('personal_account_id')
+                : $query->where('personal_account_id', (int) $personal);
         }
 
         if ($request->boolean('no_leidos')) {
@@ -246,6 +256,7 @@ class ChatController extends Controller
         // cliente escribió en las últimas 24 horas; si no, hay que usar plantilla.
         $lastIncomingAt = $conversation->messages()->where('direccion', 'incoming')->max('created_at');
         $windowExpiresAt = $lastIncomingAt ? \Illuminate\Support\Carbon::parse($lastIncomingAt)->addDay() : null;
+        $personal = (bool) $conversation->personal_account_id;
 
         return [
             'id' => $conversation->id,
@@ -256,9 +267,12 @@ class ChatController extends Controller
             'asignado_id' => $conversation->user_id,
             'asignado_a' => $conversation->user?->nombre,
             'line_id' => $conversation->whatsapp_account_id,
+            'personal_line_id' => $conversation->personal_account_id,
+            'personal_line' => $conversation->personalAccount?->name,
             'channel' => $conversation->contact->channel ?? 'whatsapp',
-            'window_expires_at' => $windowExpiresAt?->toIso8601String(),
-            'window_open' => $windowExpiresAt?->isFuture() ?? false,
+            // Un número personal no tiene ventana de 24 h ni plantillas.
+            'window_expires_at' => $personal ? null : $windowExpiresAt?->toIso8601String(),
+            'window_open' => $personal || ($windowExpiresAt?->isFuture() ?? false),
             'tags' => $conversation->contact->tags->map(fn ($t) => ['id' => $t->id, 'nombre' => $t->nombre, 'color_hex' => $t->color_hex])->values(),
         ];
     }

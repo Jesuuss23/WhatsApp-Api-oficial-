@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Http;
 class EvolutionClient
 {
     /** Avisos que el panel necesita en la fase 1. */
-    public const WEBHOOK_EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'LOGOUT_INSTANCE', 'REMOVE_INSTANCE', 'MESSAGES_UPDATE'];
+    public const WEBHOOK_EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'LOGOUT_INSTANCE', 'REMOVE_INSTANCE', 'MESSAGES_UPDATE', 'MESSAGES_UPSERT'];
 
     public function __construct(protected ?EvolutionSetting $settings = null)
     {
@@ -120,6 +120,21 @@ class EvolutionClient
         ], fn ($v) => $v !== null && $v !== ''), $this->keyFor($account), 90 + intdiv($typingMs, 1000));
 
         return $data['key']['id'] ?? null;
+    }
+
+    /**
+     * Archivo de un mensaje recibido, en base64 (Evolution lo descarga y descifra).
+     *
+     * @return array{base64: ?string, mimetype: ?string, fileName: ?string}
+     */
+    public function mediaBase64(PersonalAccount $account, string $messageId): array
+    {
+        $data = $this->request('post', 'chat/getBase64FromMediaMessage/'.rawurlencode($account->instance_name), [
+            'message' => ['key' => ['id' => $messageId]],
+            'convertToMp4' => false,
+        ], $this->keyFor($account), 90);
+
+        return ['base64' => $data['base64'] ?? null, 'mimetype' => $data['mimetype'] ?? null, 'fileName' => $data['fileName'] ?? null];
     }
 
     /** @return list<array{id: string, subject: ?string, size: ?int}> grupos en los que está el número */
