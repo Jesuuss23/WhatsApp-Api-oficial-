@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronsLeft, ChevronsRight, Download, LogOut, Menu, Monitor, Moon, Search, Sun, User, WifiOff, X, Keyboard } from 'lucide-vue-next';
+import { ChevronDown, ChevronsLeft, ChevronsRight, Download, LogOut, Menu, Monitor, Moon, Search, Sun, User, WifiOff, X, Keyboard } from 'lucide-vue-next';
 import { useAbilities } from '@/composables/useAbilities';
 import { usePwa } from '@/composables/usePwa';
 import { useTheme } from '@/composables/useTheme';
@@ -10,6 +10,7 @@ import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import NotificationBell from '@/Components/NotificationBell.vue';
 import CommandPalette from '@/Layouts/partials/CommandPalette.vue';
+import SidebarLink from '@/Layouts/partials/SidebarLink.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiMenu from '@/Components/ui/UiMenu.vue';
 import UiMenuItem from '@/Components/ui/UiMenuItem.vue';
@@ -62,6 +63,57 @@ watch(collapsed, (v) => {
 });
 
 const isActive = (item) => route().current(item.match);
+const rail = computed(() => collapsed.value && !drawer.value);
+
+// Menú por grupos: cada grupo se pliega (se recuerda en este navegador), hay
+// buscador y hasta 5 accesos fijados arriba.
+const MAX_PINS = 5;
+const menuQuery = ref('');
+const openGroups = ref(readJson('sidebar:open', {}));
+const pins = ref(readJson('sidebar:pins', []));
+
+function readJson(key, fallback) {
+    try {
+        const value = JSON.parse(localStorage.getItem(key) || 'null');
+        return value ?? fallback;
+    } catch {
+        return fallback;
+    }
+}
+function writeJson(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        /* sin almacenamiento */
+    }
+}
+const normalize = (text) => (text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+const allItems = computed(() => sections.value.flatMap((s) => s.items.map((i) => ({ ...i, group: s.label }))));
+const pinned = computed(() => pins.value.map((r) => allItems.value.find((i) => i.route === r)).filter(Boolean));
+const isPinned = (item) => pins.value.includes(item.route);
+const menuResults = computed(() => {
+    const q = normalize(menuQuery.value.trim());
+    if (!q) return [];
+    return allItems.value.filter((i) => normalize(i.label).includes(q) || normalize(i.group).includes(q) || normalize(i.hint).includes(q));
+});
+
+const groupActive = (s) => s.items.some(isActive) || (s.hub && route().current(s.hub.match));
+const isOpen = (s) => openGroups.value[s.key] ?? groupActive(s);
+function toggleGroup(s) {
+    openGroups.value = { ...openGroups.value, [s.key]: !isOpen(s) };
+    writeJson('sidebar:open', openGroups.value);
+}
+function togglePin(item) {
+    pins.value = isPinned(item) ? pins.value.filter((r) => r !== item.route) : [...pins.value, item.route].slice(-MAX_PINS);
+    writeJson('sidebar:pins', pins.value);
+}
+function openFirstResult() {
+    const first = menuResults.value[0];
+    if (!first) return;
+    menuQuery.value = '';
+    router.visit(route(first.route));
+}
 let off = null;
 onMounted(() => (off = router.on('navigate', () => (drawer.value = false))));
 onBeforeUnmount(() => off?.());
@@ -97,37 +149,82 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
                 </button>
             </div>
 
-            <nav class="flex-1 space-y-5 overflow-y-auto px-3 pb-4 pt-2 scrollbar-none">
-                <div v-for="(section, si) in sections" :key="si">
-                    <p v-if="section.label && (!collapsed || drawer)" class="mb-1 px-2.5 text-2xs font-semibold uppercase tracking-wider text-sidebar-muted/80">
-                        {{ section.label }}
-                    </p>
-                    <div v-else-if="section.label" class="mx-2.5 mb-2 border-t border-sidebar-active" />
+            <div v-if="!rail" class="shrink-0 px-3 pb-2">
+                <label class="flex h-9 items-center gap-2 rounded-lg bg-sidebar-active/60 px-2.5 text-sm text-sidebar-muted focus-within:bg-sidebar-active focus-within:text-sidebar-fg">
+                    <Search class="h-4 w-4 shrink-0" />
+                    <input
+                        v-model="menuQuery"
+                        type="search"
+                        placeholder="Buscar en el menú"
+                        aria-label="Buscar en el menú"
+                        class="w-full border-0 bg-transparent p-0 text-sm text-sidebar-fg placeholder:text-sidebar-muted focus:ring-0"
+                        @keydown.enter.prevent="openFirstResult"
+                        @keydown.esc="menuQuery = ''"
+                    />
+                </label>
+            </div>
+
+            <nav class="flex-1 overflow-y-auto px-3 pb-4 pt-1 scrollbar-none">
+                <!-- Riel (menú contraído): solo íconos -->
+                <template v-if="rail">
+                    <div v-for="section in sections" :key="section.key" class="mb-2 space-y-0.5 border-b border-sidebar-active pb-2 last:border-0">
+                        <SidebarLink v-if="section.hub" :item="section.hub" :active="groupActive(section)" rail />
+                        <template v-else>
+                            <SidebarLink v-for="item in section.items" :key="item.route" :item="item" :active="isActive(item)" :badge="item.badge ? badges[item.badge] : null" rail />
+                        </template>
+                    </div>
+                </template>
+
+                <!-- Resultados de búsqueda -->
+                <template v-else-if="menuQuery.trim()">
                     <ul class="space-y-0.5">
-                        <li v-for="item in section.items" :key="item.route">
-                            <Link
-                                :href="route(item.route)"
-                                :title="collapsed && !drawer ? item.label : undefined"
-                                :aria-current="isActive(item) ? 'page' : undefined"
-                                :class="[
-                                    'group relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors',
-                                    isActive(item) ? 'bg-sidebar-active font-medium text-white' : 'text-sidebar-muted hover:bg-sidebar-active/60 hover:text-sidebar-fg',
-                                ]"
-                            >
-                                <span v-if="isActive(item)" class="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary" />
-                                <component :is="item.icon" class="h-[18px] w-[18px] shrink-0" />
-                                <span v-if="!collapsed || drawer" class="flex-1 truncate">{{ item.label }}</span>
-                                <span
-                                    v-if="item.badge && badges[item.badge]"
-                                    :class="[
-                                        'rounded-full bg-primary text-2xs font-semibold text-primary-fg tabular-nums',
-                                        collapsed && !drawer ? 'absolute right-1 top-1 h-2 w-2 p-0 text-[0]' : 'px-1.5 py-px',
-                                    ]"
-                                >{{ badges[item.badge] }}</span>
-                            </Link>
+                        <li v-for="item in menuResults" :key="item.route">
+                            <SidebarLink :item="item" :active="isActive(item)" :hint="item.group" :pinned="isPinned(item)" @pin="togglePin" />
                         </li>
                     </ul>
-                </div>
+                    <p v-if="!menuResults.length" class="px-2.5 py-3 text-xs text-sidebar-muted">Nada coincide con «{{ menuQuery }}».</p>
+                </template>
+
+                <template v-else>
+                    <div v-if="pinned.length" class="mb-3">
+                        <p class="mb-1 px-2.5 text-2xs font-semibold uppercase tracking-wider text-sidebar-muted/80">Fijados</p>
+                        <ul class="space-y-0.5">
+                            <li v-for="item in pinned" :key="'pin-' + item.route">
+                                <SidebarLink :item="item" :active="isActive(item)" :badge="item.badge ? badges[item.badge] : null" pinned @pin="togglePin" />
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div v-for="section in sections" :key="section.key" class="mb-1">
+                        <!-- Configuración: una sola entrada que abre su página -->
+                        <SidebarLink v-if="section.hub" :item="section.hub" :active="groupActive(section)" :pinnable="false" />
+
+                        <!-- Sin título o con una sola opción: sin plegar -->
+                        <ul v-else-if="!section.label || section.items.length === 1" class="space-y-0.5">
+                            <li v-for="item in section.items" :key="item.route">
+                                <SidebarLink :item="item" :active="isActive(item)" :badge="item.badge ? badges[item.badge] : null" :pinned="isPinned(item)" @pin="togglePin" />
+                            </li>
+                        </ul>
+
+                        <template v-else>
+                            <button
+                                type="button"
+                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-2xs font-semibold uppercase tracking-wider text-sidebar-muted/80 hover:text-sidebar-fg"
+                                :aria-expanded="isOpen(section)"
+                                @click="toggleGroup(section)"
+                            >
+                                <span class="flex-1 text-left">{{ section.label }}</span>
+                                <span v-if="!isOpen(section) && section.items.some((i) => i.badge && badges[i.badge])" class="h-1.5 w-1.5 rounded-full bg-primary" />
+                                <ChevronDown :class="['h-3.5 w-3.5 transition-transform', !isOpen(section) && '-rotate-90']" />
+                            </button>
+                            <ul v-show="isOpen(section)" class="mb-2 space-y-0.5">
+                                <li v-for="item in section.items" :key="item.route">
+                                    <SidebarLink :item="item" :active="isActive(item)" :badge="item.badge ? badges[item.badge] : null" :pinned="isPinned(item)" @pin="togglePin" />
+                                </li>
+                            </ul>
+                        </template>
+                    </div>
+                </template>
             </nav>
 
             <div class="hidden shrink-0 border-t border-sidebar-active p-3 lg:block">
