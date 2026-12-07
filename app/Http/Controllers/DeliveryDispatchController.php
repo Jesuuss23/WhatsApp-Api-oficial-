@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DeliveryRun;
+use App\Models\DeliverySetting;
 use App\Models\Order;
 use App\Models\InternalConversation;
 use App\Models\InternalMessage;
@@ -19,6 +20,8 @@ use Inertia\Inertia;
 class DeliveryDispatchController extends Controller
 {
     private const TIMEZONE = 'America/Lima';
+
+    public function __construct(private DeliveryRoute $routes) {}
 
     public function index(Request $request, DeliverySchedulePlanner $planner)
     {
@@ -37,6 +40,7 @@ class DeliveryDispatchController extends Controller
             ->orderBy('id')
             ->get();
 
+        $deliverySettings = DeliverySetting::current();
         $departures = collect($day['runs'])->map(function (array $departure) use ($runs, $date) {
             $run = $departure['schedule_id']
                 ? $runs->first(fn (DeliveryRun $item) => (int) $item->schedule_id === (int) $departure['schedule_id'])
@@ -98,7 +102,7 @@ class DeliveryDispatchController extends Controller
             'isClosed' => $day['closed'],
             'departures' => $departures,
             'runs' => $runs->map(fn (DeliveryRun $run) => $this->presentRun($run))->values(),
-            'trackingRuns' => $runs->where('status', DeliveryRun::IN_ROUTE)->map(fn (DeliveryRun $run) => $this->presentTrackingRun($run))->values(),
+            'trackingRuns' => $runs->where('status', DeliveryRun::IN_ROUTE)->map(fn (DeliveryRun $run) => $this->presentTrackingRun($run, $deliverySettings))->values(),
             'couriers' => $couriers,
             'availableOrders' => $availableOrders,
         ]);
@@ -112,15 +116,16 @@ class DeliveryDispatchController extends Controller
         $runs = DeliveryRun::query()
             ->with([
                 'courier:id,name,nombre',
-                'orders:id,delivery_run_id,client_name,district,status,arrived_at,delivered_at',
+                'orders:id,delivery_run_id,client_name,district,status,arrived_at,delivered_at,arrival_lat,arrival_lng,delivery_lat,delivery_lng,location_source,route_position,delivery_window_start,delivery_window_end',
             ])
             ->whereDate('delivery_date', $date)
             ->where('status', DeliveryRun::IN_ROUTE)
             ->orderBy('departure_time')
             ->get();
 
+        $deliverySettings = DeliverySetting::current();
         return response()->json([
-            'runs' => $runs->map(fn (DeliveryRun $run) => $this->presentTrackingRun($run))->values(),
+            'runs' => $runs->map(fn (DeliveryRun $run) => $this->presentTrackingRun($run, $deliverySettings))->values(),
             'checked_at' => now(self::TIMEZONE)->toIso8601String(),
         ]);
     }
@@ -430,8 +435,10 @@ class DeliveryDispatchController extends Controller
         ];
     }
 
-    private function presentTrackingRun(DeliveryRun $run): array
+    private function presentTrackingRun(DeliveryRun $run, DeliverySetting $settings): array
     {
+        $orders = $run->orders->sortBy([['route_position', 'asc'], ['id', 'asc']])->values();
+        $estimates = $this->routes->estimateRun($run, $orders, $settings);
         $last = $run->last_location_at;
         $hasLocation = $run->last_lat !== null && $run->last_lng !== null;
 
@@ -447,13 +454,19 @@ class DeliveryDispatchController extends Controller
             'maps_url' => $hasLocation
                 ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($run->last_lat.','.$run->last_lng)
                 : null,
-            'orders' => $run->orders->map(fn (Order $order) => [
+            'orders' => $orders->map(fn (Order $order) => [
                 'id' => $order->id,
                 'client_name' => $order->client_name,
                 'district' => $order->district,
                 'status' => $order->status,
                 'arrived_at' => $order->arrived_at?->toIso8601String(),
                 'delivered_at' => $order->delivered_at?->toIso8601String(),
+                'estimated_at' => $estimates[$order->id]['estimated_at'] ?? null,
+                'window_start' => $estimates[$order->id]['window_start'] ?? null,
+                'window_end' => $estimates[$order->id]['window_end'] ?? null,
+                'window_risk' => $estimates[$order->id]['window_risk'] ?? false,
+                'eta_overdue' => $estimates[$order->id]['overdue'] ?? false,
+                'location_approximate' => $estimates[$order->id]['location_approximate'] ?? false,
             ])->values(),
         ];
     }
