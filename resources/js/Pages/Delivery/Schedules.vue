@@ -11,7 +11,18 @@ const props = defineProps({
     schedules: { type: Array, default: () => [] },
     exceptions: { type: Array, default: () => [] },
     preview: { type: Array, default: () => [] },
+    routeEstimates: { type: Object, default: () => ({ average_speed_kmh: 20, distance_margin_percent: 35, stop_service_minutes: 8 }) },
 });
+
+const routeEstimateForm = useForm({
+    average_speed_kmh: props.routeEstimates.average_speed_kmh,
+    distance_margin_percent: props.routeEstimates.distance_margin_percent,
+    stop_service_minutes: props.routeEstimates.stop_service_minutes,
+});
+
+function saveRouteEstimateSettings() {
+    routeEstimateForm.put(route('delivery.settings.update'), { preserveScroll: true });
+}
 
 const editingScheduleId = ref(null);
 const scheduleForm = useForm({
@@ -134,6 +145,28 @@ function deleteException(exception) {
         <UiAlert tone="info" class="mb-4">
             La hora límite puede ser el mismo día de la salida o el día anterior. El máximo de pedidos es opcional y sirve como límite operativo de esa salida.
         </UiAlert>
+
+        <UiCard title="Parámetros de ETA aproximado" class="mb-4">
+            <form class="space-y-4" @submit.prevent="saveRouteEstimateSettings">
+                <p class="text-sm text-fg-muted">
+                    El ETA usa la distancia entre coordenadas, este promedio de velocidad y el tiempo de atención. No incluye tráfico en vivo; calibra los valores con tus repartos.
+                </p>
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <UiField label="Velocidad promedio (km/h)" :error="routeEstimateForm.errors.average_speed_kmh">
+                        <UiInput v-model.number="routeEstimateForm.average_speed_kmh" type="number" min="5" max="80" step="1" required />
+                    </UiField>
+                    <UiField label="Margen por calles (%)" :error="routeEstimateForm.errors.distance_margin_percent" hint="Corrige la distancia en línea recta">
+                        <UiInput v-model.number="routeEstimateForm.distance_margin_percent" type="number" min="0" max="100" step="1" required />
+                    </UiField>
+                    <UiField label="Atención por parada (min)" :error="routeEstimateForm.errors.stop_service_minutes">
+                        <UiInput v-model.number="routeEstimateForm.stop_service_minutes" type="number" min="0" max="120" step="1" required />
+                    </UiField>
+                </div>
+                <div class="flex justify-end">
+                    <UiButton type="submit" variant="primary" :loading="routeEstimateForm.processing">Guardar parámetros</UiButton>
+                </div>
+            </form>
+        </UiCard>
 
         <div class="mb-4 grid gap-4 xl:grid-cols-2">
             <UiCard :title="editingScheduleId ? 'Editar salida semanal' : 'Agregar salida semanal'">

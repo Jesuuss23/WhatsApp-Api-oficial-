@@ -223,6 +223,13 @@ function startHint(run) {
         </UiAlert>
 
         <UiCard v-if="liveRuns.length" title="Seguimiento en vivo" :padded="false" class="mb-4">
+            <UiAlert
+                v-if="liveRuns.some((run) => run.orders.some((order) => !order.arrived_at && (order.eta_overdue || order.window_risk)))"
+                tone="danger"
+                class="mx-3 mt-3"
+            >
+                Hay paradas con más de 10 minutos de retraso estimado o con una ETA fuera de la ventana acordada.
+            </UiAlert>
             <div class="grid gap-4 p-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
                 <div class="min-w-0">
                     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -272,9 +279,18 @@ function startHint(run) {
                                 <p class="truncate text-sm font-medium text-fg">#{{ order.id }} · {{ order.client_name }}</p>
                                 <p class="text-xs text-fg-muted">{{ order.district }}</p>
                                 <p v-if="order.arrived_at" class="mt-1 text-xs text-success">Llegó {{ formatTime(order.arrived_at) }}</p>
+                                <p v-else-if="order.estimated_at" :class="['mt-1 text-xs', order.eta_overdue || order.window_risk ? 'text-danger' : 'text-fg-muted']">
+                                    ETA aprox. {{ formatTime(order.estimated_at) }}
+                                    <span v-if="order.window_start && order.window_end"> · ventana {{ order.window_start }}–{{ order.window_end }}</span>
+                                    <span v-if="order.location_approximate"> · ubicación por distrito</span>
+                                </p>
+                                <p v-else-if="!order.arrived_at" class="mt-1 text-xs text-fg-subtle">Sin ETA: falta una ubicación o el punto de partida.</p>
                             </div>
-                            <UiBadge :tone="order.status === 'entregado' ? 'success' : order.arrived_at ? 'info' : 'neutral'" size="xs">
-                                {{ order.status === 'entregado' ? 'Entregado' : order.arrived_at ? 'En la parada' : 'Pendiente' }}
+                            <UiBadge
+                                :tone="order.status === 'entregado' ? 'success' : order.arrived_at ? 'info' : order.eta_overdue || order.window_risk ? 'danger' : 'neutral'"
+                                size="xs"
+                            >
+                                {{ order.status === 'entregado' ? 'Entregado' : order.arrived_at ? 'En la parada' : order.eta_overdue ? 'Retraso >10 min' : order.window_risk ? 'Fuera de ventana' : 'Pendiente' }}
                             </UiBadge>
                         </div>
                     </div>

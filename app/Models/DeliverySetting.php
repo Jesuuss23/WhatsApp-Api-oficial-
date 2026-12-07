@@ -9,9 +9,15 @@ class DeliverySetting extends Model
 {
     use Concerns\SingleRow;
 
-    protected $fillable = ['depot_address', 'depot_lat', 'depot_lng'];
+    protected $fillable = ['depot_address', 'depot_lat', 'depot_lng', 'average_speed_kmh', 'distance_margin_percent', 'stop_service_minutes'];
 
-    protected $casts = ['depot_lat' => 'float', 'depot_lng' => 'float'];
+    protected $casts = [
+        'depot_lat' => 'float',
+        'depot_lng' => 'float',
+        'average_speed_kmh' => 'float',
+        'distance_margin_percent' => 'integer',
+        'stop_service_minutes' => 'integer',
+    ];
 
     public static function current(): self
     {

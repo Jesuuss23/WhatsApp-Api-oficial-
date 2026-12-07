@@ -345,6 +345,12 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                             <span v-if="order.reference" class="block text-xs text-fg-muted">Ref.: {{ order.reference }}</span>
                             <span v-if="order.delivery_run" class="block text-xs text-fg-muted">Salida: {{ order.delivery_run.name }} · {{ order.delivery_run.departure_time }}</span>
                             <span v-if="order.delivery_window_start && order.delivery_window_end" class="block text-xs text-fg-muted">Entregar entre {{ order.delivery_window_start }} y {{ order.delivery_window_end }}</span>
+                            <span v-if="order.estimated_at" :class="['block text-xs', order.eta_overdue || order.eta_window_risk ? 'text-danger' : 'text-fg-muted']">
+                                ETA aprox. {{ timeText(order.estimated_at) }}
+                                <span v-if="order.eta_overdue">· retraso estimado mayor a 10 min</span>
+                                <span v-else-if="order.eta_window_risk">· fuera de la ventana</span>
+                                <span v-if="order.eta_location_approximate">· ubicación por distrito</span>
+                            </span>
                             <span v-if="order.location" class="block text-2xs text-fg-subtle">Ubicación: {{ sourceLabel[order.location.source] || order.location.source }}</span>
                         </dd>
                     </div>

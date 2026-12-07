@@ -7,6 +7,7 @@ use App\Models\DeliveryRun;
 use App\Models\Message;
 use App\Models\Order;
 use App\Services\Ai\AiToolbox;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -23,6 +24,8 @@ use Illuminate\Support\Collection;
  */
 class DeliveryRoute
 {
+    private const TIMEZONE = 'America/Lima';
+
     public const ACTIVE = ['aprobado_delivery', 'en_ruta'];
 
     /** Paradas por enlace de Google Maps (destino + 9 puntos intermedios). */
@@ -287,6 +290,96 @@ class DeliveryRoute
         }
 
         return $route;
+    }
+
+    /**
+     * ETA orientativa por parada. Usa distancia geográfica con margen por calles;
+     * no consulta el tráfico ni reemplaza la navegación del repartidor.
+     *
+     * @return array<int, array{estimated_at: string, window_start: ?string, window_end: ?string, window_risk: bool, overdue: bool, location_approximate: bool}|null>
+     */
+    public function estimateRun(DeliveryRun $run, Collection $orders, DeliverySetting $settings): array
+    {
+        $ordered = $orders->sortBy([['route_position', 'asc'], ['id', 'asc']])->values();
+        $estimates = $ordered->mapWithKeys(fn (Order $order) => [$order->id => null])->all();
+        $remaining = $ordered->filter(fn (Order $order) => ! $order->arrived_at && $order->status !== 'entregado')->values();
+
+        if ($remaining->isEmpty()) {
+            return $estimates;
+        }
+
+        $origin = null;
+        $cursor = null;
+        if ($run->last_lat !== null && $run->last_lng !== null && $run->last_location_at) {
+            $origin = [(float) $run->last_lat, (float) $run->last_lng];
+            $cursor = $run->last_location_at->copy();
+        } else {
+            $lastArrived = $ordered->filter(fn (Order $order) => $order->arrived_at)
+                ->sortByDesc(fn (Order $order) => $order->arrived_at)
+                ->first();
+            if ($lastArrived) {
+                if ($lastArrived->arrival_lat !== null && $lastArrived->arrival_lng !== null) {
+                    $origin = [(float) $lastArrived->arrival_lat, (float) $lastArrived->arrival_lng];
+                } elseif ($lastArrived->delivery_lat !== null && $lastArrived->delivery_lng !== null) {
+                    $origin = [(float) $lastArrived->delivery_lat, (float) $lastArrived->delivery_lng];
+                }
+                $cursor = $lastArrived->arrived_at?->copy();
+            } elseif ($settings->hasDepot() && $run->started_at) {
+                $origin = [(float) $settings->depot_lat, (float) $settings->depot_lng];
+                $cursor = $run->started_at->copy();
+            }
+        }
+
+        if (! $origin || ! $cursor) {
+            return $estimates;
+        }
+
+        $speed = max(1, (float) ($settings->average_speed_kmh ?: 20));
+        $distanceFactor = 1 + max(0, (int) ($settings->distance_margin_percent ?? 35)) / 100;
+        $stopMinutes = max(0, (int) ($settings->stop_service_minutes ?? 8));
+        $now = now(self::TIMEZONE);
+
+        foreach ($remaining as $order) {
+            if ($order->delivery_lat === null || $order->delivery_lng === null) {
+                // Sin coordenadas no se inventa un ETA para esta parada ni las siguientes.
+                $origin = null;
+                $cursor = null;
+                continue;
+            }
+            if (! $origin || ! $cursor) {
+                continue;
+            }
+
+            $destination = [(float) $order->delivery_lat, (float) $order->delivery_lng];
+            $distanceKm = self::distanceKm($origin, $destination) * $distanceFactor;
+            $cursor->addSeconds((int) round(($distanceKm / $speed) * 3600));
+
+            $date = $run->delivery_date->format('Y-m-d');
+            $windowStart = $order->delivery_window_start
+                ? Carbon::parse($date.' '.substr((string) $order->delivery_window_start, 0, 5), self::TIMEZONE)
+                : null;
+            $windowEnd = $order->delivery_window_end
+                ? Carbon::parse($date.' '.substr((string) $order->delivery_window_end, 0, 5), self::TIMEZONE)
+                : null;
+            if ($windowStart && $cursor->lessThan($windowStart)) {
+                $cursor = $windowStart;
+            }
+
+            $eta = $cursor->copy();
+            $estimates[$order->id] = [
+                'estimated_at' => $eta->toIso8601String(),
+                'window_start' => $windowStart?->format('H:i'),
+                'window_end' => $windowEnd?->format('H:i'),
+                'window_risk' => $windowEnd ? $eta->greaterThan($windowEnd) : false,
+                'overdue' => $now->greaterThan($eta->copy()->addMinutes(10)),
+                'location_approximate' => $order->location_source === 'distrito',
+            ];
+
+            $cursor->addMinutes($stopMinutes);
+            $origin = $destination;
+        }
+
+        return $estimates;
     }
 
     public static function routeKm(Collection $orders, ?array $start): ?float
