@@ -124,6 +124,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/api/inbox/search', [ChatController::class, 'search'])->middleware('throttle:60,1')->name('chat.search');
         Route::get('/chat/{id}', [ChatController::class, 'show'])->name('chat.show');
         Route::get('/chat/{id}/messages', [ChatController::class, 'messages'])->name('chat.messages');
+        Route::post('/chat/{id}/read', [ChatController::class, 'markRead'])->name('chat.read');
         Route::post('/chat/{id}/assign', [ChatController::class, 'assign'])->name('chat.assign');
         Route::post('/contacts/{contact}/notes', [\App\Http\Controllers\ContactNoteController::class, 'store'])->name('contacts.notes.store');
         Route::delete('/contact-notes/{note}', [\App\Http\Controllers\ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');
