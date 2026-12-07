@@ -126,6 +126,7 @@ function deleteException(exception) {
 <template>
     <AuthenticatedLayout title="Horarios de delivery">
         <PageHeader title="Horarios de delivery" description="Configura las salidas regulares, la hora límite de pedidos y los días con cambios.">
+            <UiButton :href="route('delivery.dispatch')" :icon="CalendarClock" size="sm">Despacho diario</UiButton>
             <UiButton :href="route('delivery.index')" :icon="Truck" size="sm">Repartos</UiButton>
             <UiButton :href="route('delivery.settlement')" :icon="Wallet" size="sm">Caja</UiButton>
         </PageHeader>
