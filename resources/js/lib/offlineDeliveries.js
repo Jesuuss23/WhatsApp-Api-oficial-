@@ -13,23 +13,28 @@ import { cachePage } from '@/lib/offlinePages';
 
 const DB_NAME = 'reparto';
 const STORE = 'pendientes';
+const ARRIVALS_STORE = 'llegadas';
 
-export const queueState = reactive({ items: [], syncing: false, online: typeof navigator === 'undefined' ? true : navigator.onLine, needsLogin: false });
+export const queueState = reactive({ items: [], arrivalItems: [], syncing: false, online: typeof navigator === 'undefined' ? true : navigator.onLine, needsLogin: false });
 
 function openDb() {
     return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'ref' });
+        const req = indexedDB.open(DB_NAME, 2);
+        req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'ref' });
+            if (!db.objectStoreNames.contains(ARRIVALS_STORE)) db.createObjectStore(ARRIVALS_STORE, { keyPath: 'ref' });
+        };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
     });
 }
 
-async function tx(mode, fn) {
+async function tx(mode, fn, storeName = STORE) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-        const t = db.transaction(STORE, mode);
-        const store = t.objectStore(STORE);
+        const t = db.transaction(storeName, mode);
+        const store = t.objectStore(storeName);
         const result = fn(store);
         t.oncomplete = () => resolve(result?.result ?? result);
         t.onerror = () => reject(t.error);
@@ -38,10 +43,15 @@ async function tx(mode, fn) {
 
 export async function refresh() {
     try {
-        const items = await tx('readonly', (s) => s.getAll());
+        const [items, arrivals] = await Promise.all([
+            tx('readonly', (s) => s.getAll()),
+            tx('readonly', (s) => s.getAll(), ARRIVALS_STORE),
+        ]);
         queueState.items = (items || []).map(({ blob, ...rest }) => rest);
+        queueState.arrivalItems = arrivals || [];
     } catch {
         queueState.items = [];
+        queueState.arrivalItems = [];
     }
     return queueState.items;
 }
@@ -84,6 +94,29 @@ export async function enqueue({ orderId, clientName, file, cashAmount, note }) {
     return item.ref;
 }
 
+/** Guarda la llegada en el teléfono y la sincroniza cuando vuelva la conexión. */
+export async function enqueueArrival({ orderId, arrivedAt, latitude, longitude, accuracy }) {
+    const item = {
+        ref: uuid(),
+        orderId,
+        arrivedAt: arrivedAt || new Date().toISOString(),
+        latitude: latitude ?? null,
+        longitude: longitude ?? null,
+        accuracy: accuracy ?? null,
+        attempts: 0,
+        error: null,
+    };
+    await tx('readwrite', (s) => s.put(item), ARRIVALS_STORE);
+    await refresh();
+    await flush();
+    return item.ref;
+}
+
+export async function discardArrival(ref) {
+    await tx('readwrite', (s) => s.delete(ref), ARRIVALS_STORE);
+    await refresh();
+}
+
 export async function discard(ref) {
     await tx('readwrite', (s) => s.delete(ref));
     await refresh();
@@ -102,6 +135,15 @@ async function send(item) {
     return axios.post(route('delivery.complete', item.orderId), data, { timeout: 60000, headers: { Accept: 'application/json' } });
 }
 
+async function sendArrival(item) {
+    return axios.post(route('delivery.arrive', item.orderId), {
+        arrived_at: item.arrivedAt,
+        arrival_lat: item.latitude,
+        arrival_lng: item.longitude,
+        arrival_accuracy: item.accuracy,
+    }, { timeout: 30000, headers: { Accept: 'application/json' } });
+}
+
 let flushing = null;
 
 /** Sube las entregas pendientes, una por una. Devuelve cuántas subió. */
@@ -111,12 +153,13 @@ export function flush() {
         let sent = 0;
         queueState.syncing = true;
         try {
-            const items = await tx('readonly', (s) => s.getAll());
-            for (const item of items || []) {
+            // Llegadas primero: una entrega sin señal puede cerrar la salida antes de sincronizar su hora de llegada.
+            const arrivals = await tx('readonly', (s) => s.getAll(), ARRIVALS_STORE);
+            for (const item of arrivals || []) {
                 if (!navigator.onLine) break;
                 try {
-                    await send(item);
-                    await tx('readwrite', (s) => s.delete(item.ref));
+                    await sendArrival(item);
+                    await tx('readwrite', (s) => s.delete(item.ref), ARRIVALS_STORE);
                     sent++;
                     queueState.needsLogin = false;
                 } catch (e) {
@@ -126,10 +169,35 @@ export function flush() {
                         break;
                     }
                     item.attempts++;
-                    // 422: el servidor la rechazó (pedido cancelado o reasignado); queda a la vista para descartarla.
-                    item.error = status === 422 ? Object.values(e.response.data?.errors || {})[0]?.[0] || e.response.data?.message : null;
-                    await tx('readwrite', (s) => s.put(item));
-                    if (!status) break; // sin conexión: se reintenta luego
+                    item.error = status === 422
+                        ? Object.values(e.response.data?.errors || {})[0]?.[0] || e.response.data?.message
+                        : null;
+                    await tx('readwrite', (s) => s.put(item), ARRIVALS_STORE);
+                    if (!status) break;
+                }
+            }
+
+            if (!queueState.needsLogin && navigator.onLine) {
+                const items = await tx('readonly', (s) => s.getAll());
+                for (const item of items || []) {
+                    if (!navigator.onLine) break;
+                    try {
+                        await send(item);
+                        await tx('readwrite', (s) => s.delete(item.ref));
+                        sent++;
+                        queueState.needsLogin = false;
+                    } catch (e) {
+                        const status = e.response?.status;
+                        if (status === 401 || status === 419) {
+                            queueState.needsLogin = true;
+                            break;
+                        }
+                        item.attempts++;
+                        // 422: el servidor la rechazó (pedido cancelado o reasignado); queda a la vista para descartarla.
+                        item.error = status === 422 ? Object.values(e.response.data?.errors || {})[0]?.[0] || e.response.data?.message : null;
+                        await tx('readwrite', (s) => s.put(item));
+                        if (!status) break;
+                    }
                 }
             }
         } finally {
@@ -158,7 +226,7 @@ export function startSync(onSent) {
     });
     window.addEventListener('offline', () => (queueState.online = false));
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && run());
-    setInterval(() => queueState.items.length && run(), 30000);
+    setInterval(() => (queueState.items.length || queueState.arrivalItems.length) && run(), 30000);
     refresh().then(run);
 }
 
