@@ -36,8 +36,8 @@ async function tx(mode, fn, storeName = STORE) {
         const t = db.transaction(storeName, mode);
         const store = t.objectStore(storeName);
         const result = fn(store);
-        t.oncomplete = () => resolve(result?.result ?? result);
-        t.onerror = () => reject(t.error);
+        t.oncomplete = () => { const value = result?.result ?? result; db.close(); resolve(value); };
+        t.onerror = () => { db.close(); reject(t.error); };
     });
 }
 
@@ -95,10 +95,11 @@ export async function enqueue({ orderId, clientName, file, cashAmount, note }) {
 }
 
 /** Guarda la llegada en el teléfono y la sincroniza cuando vuelva la conexión. */
-export async function enqueueArrival({ orderId, arrivedAt, latitude, longitude, accuracy }) {
+export async function enqueueArrival({ orderId, clientName, arrivedAt, latitude, longitude, accuracy }) {
     const item = {
         ref: uuid(),
         orderId,
+        clientName: clientName || '',
         arrivedAt: arrivedAt || new Date().toISOString(),
         latitude: latitude ?? null,
         longitude: longitude ?? null,
@@ -151,6 +152,7 @@ export function flush() {
     if (flushing) return flushing;
     flushing = (async () => {
         let sent = 0;
+        if (navigator.onLine) queueState.needsLogin = false;
         queueState.syncing = true;
         try {
             // Llegadas primero: una entrega sin señal puede cerrar la salida antes de sincronizar su hora de llegada.
