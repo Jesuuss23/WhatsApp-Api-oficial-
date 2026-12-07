@@ -442,6 +442,14 @@ class DeliveryController extends Controller
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
+        if (in_array($data['kind'], ['override', 'extra'], true)) {
+            $this->assertCutoffBeforeDeparture([
+                'cutoff_days_before' => $data['cutoff_days_before'],
+                'cutoff_time' => $data['cutoff_time'],
+                'departure_time' => $data['departure_time'],
+            ]);
+        }
+
         $date = Carbon::parse($data['exception_date'], 'America/Lima');
         if (in_array($data['kind'], ['cancel', 'override'], true)) {
             $schedule = DeliverySchedule::findOrFail($data['schedule_id']);
