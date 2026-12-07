@@ -209,6 +209,7 @@ class DeliveryDispatchController extends Controller
         ]);
 
         if ($courierId && $courierId !== $previousCourierId) {
+            \App\Support\PushEvents::runAssigned($run);
             $this->sendInternalMessage(
                 (int) $request->user()->id,
                 $courierId,
