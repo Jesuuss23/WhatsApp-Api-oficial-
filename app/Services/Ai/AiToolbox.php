@@ -255,9 +255,14 @@ class AiToolbox
             'nombre' => $product->nombre,
             'precio' => (float) $product->precio,
             'unidad' => $product->unidad,
+            'presentacion' => $product->presentacion,
             'seccion' => $section ?? $product->categoria,
             'descripcion' => $product->descripcion,
         ], fn ($v) => $v !== null && $v !== '');
+
+        if ($product->isSoldOut()) {
+            return $data + ['disponible' => false, 'nota' => 'Agotado: no lo ofrezcas ni lo incluyas en un pedido.'];
+        }
 
         if ($product->tracksStock()) {
             // Lo apartado por pedidos que esperan pago no se ofrece.
@@ -441,6 +446,9 @@ class AiToolbox
             }
             if ($qty <= 0 || $qty > 1000) {
                 return ['error' => "Cantidad inválida para {$product->nombre}."];
+            }
+            if ($product->isSoldOut()) {
+                return ['error' => "{$product->nombre} está agotado. Ofrece una alternativa."];
             }
             if ($product->unidad === 'unidad' && floor($qty) != $qty) {
                 return ['error' => "{$product->nombre} se vende por unidad: la cantidad debe ser un número entero."];

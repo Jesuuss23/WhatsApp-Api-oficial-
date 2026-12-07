@@ -107,7 +107,7 @@ class CatalogSourceController extends Controller
     /** Se quita la conexión; los productos quedan como propios e inactivos para no romper pedidos antiguos. */
     public function destroy(CatalogSource $source)
     {
-        $source->products()->update(['activo' => false]);
+        $source->products()->update(['activo' => false, 'estado' => 'inactivo']);
         Audit::log('catalog.deleted', $source, ['name' => $source->name]);
         $source->delete();
 
