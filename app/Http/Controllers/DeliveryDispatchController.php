@@ -279,7 +279,7 @@ class DeliveryDispatchController extends Controller
                 ->where('repartidor_id', $lockedRun->repartidor_id)
                 ->whereDate('delivery_date', $today)
                 ->where('status', DeliveryRun::IN_ROUTE)
-                ->whereKeyNot($lockedRun->id)
+                ->where('id', '<>', $lockedRun->id)
                 ->exists();
             if ($otherActiveRun) {
                 throw ValidationException::withMessages(['repartidor_id' => 'El repartidor ya tiene otra salida en curso. Termínala antes de iniciar esta.']);
@@ -402,7 +402,7 @@ class DeliveryDispatchController extends Controller
             ->where('repartidor_id', $run->repartidor_id)
             ->whereDate('delivery_date', $run->delivery_date->format('Y-m-d'))
             ->where('status', DeliveryRun::IN_ROUTE)
-            ->whereKeyNot($run->id)
+            ->where('id', '<>', $run->id)
             ->exists();
     }
 
