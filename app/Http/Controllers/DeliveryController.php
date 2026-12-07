@@ -314,10 +314,6 @@ class DeliveryController extends Controller
                 if ($run->started_at && $arrivedAt->lessThan($run->started_at)) {
                     throw ValidationException::withMessages(['arrived_at' => 'La llegada no puede ser anterior al inicio de la salida.']);
                 }
-            } elseif ($fresh->status === 'entregado' && $fresh->delivered_at && $arrivedAt->greaterThan($fresh->delivered_at)) {
-                throw ValidationException::withMessages(['arrived_at' => 'La llegada no puede ser posterior a la entrega.']);
-            }
-
             if ($fresh->status === 'entregado' && $fresh->delivered_at && $arrivedAt->greaterThan($fresh->delivered_at)) {
                 throw ValidationException::withMessages(['arrived_at' => 'La llegada no puede ser posterior a la entrega.']);
             }
@@ -340,7 +336,9 @@ class DeliveryController extends Controller
                 'arrived_at' => $fresh->arrived_at?->toIso8601String(),
             ]);
 
-            rescue(fn () => app(CustomerNotifier::class)->orderArrived($fresh), report: true);
+            if ($fresh->status !== 'entregado') {
+                rescue(fn () => app(CustomerNotifier::class)->orderArrived($fresh), report: true);
+            }
             $date = $fresh->deliveryRun?->delivery_date?->format('Y-m-d');
             rescue(fn () => app(AlertService::class)->send(
                 'delivery_arrived',
