@@ -36,16 +36,17 @@ class MessageSent implements ShouldBroadcast
     {
         $data = $this->message;
 
-        $createdAt = isset($data['created_at']) ? Carbon::parse($data['created_at']) : now();
+        $createdAt = isset($data['created_at']) ? Carbon::parse($data['created_at']) : null;
+        $fallbackAt = $createdAt ?? now();
         return [
             'id'              => $data['id'] ?? null,
             'conversation_id' => $data['conversation_id'] ?? null,
             'body'            => $data['texto_cuerpo'] ?? $data['body'] ?? '',
             'tipo'            => $data['tipo'] ?? 'text',
             'from'            => 'agent', 
-            'time'            => $createdAt->format('H:i'),
-            'date'            => $createdAt->format('Y-m-d'),
-            'date_label'      => $createdAt->format('d/m/Y'),
+            'time'            => $data['time'] ?? $fallbackAt->format('H:i'),
+            'date'            => $data['date'] ?? $fallbackAt->format('Y-m-d'),
+            'date_label'      => $data['date_label'] ?? $fallbackAt->format('d/m/Y'),
             'attachment'      => $data['attachment'] ?? null,
             'location'        => $data['location'] ?? null,
             'reply_to'        => $data['reply_to'] ?? null,
