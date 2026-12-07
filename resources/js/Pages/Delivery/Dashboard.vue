@@ -60,9 +60,12 @@ function reportLocation() {
             locationError.value = 'No se pudo actualizar la ubicación. Se intentará de nuevo.';
         }
     }, (error) => {
-        locationError.value = error.code === 1
-            ? 'Permite el acceso a la ubicación en el navegador para compartirla.'
-            : 'No se pudo leer la ubicación del teléfono. Revisa el GPS y vuelve a intentar.';
+        if (error.code === 1) {
+            stopLocationSharing();
+            locationError.value = 'Permite el acceso a la ubicación en el navegador para compartirla.';
+            return;
+        }
+        locationError.value = 'No se pudo leer la ubicación del teléfono. Revisa el GPS y vuelve a intentar.';
     }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 }
 
@@ -90,7 +93,7 @@ function stopLocationSharing(notifyServer = true) {
     }
 }
 
-watch(() => props.activeRun?.id, (id) => {
+watch(() => [props.activeRun?.id, props.activeRun?.last_location_at], ([id]) => {
     currentLocationAt.value = props.activeRun?.last_location_at ?? null;
     if (!id) stopLocationSharing(false);
 });
