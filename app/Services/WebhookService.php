@@ -155,7 +155,16 @@ class WebhookService
         return $base + ['type' => 'text', 'text' => ['body' => (string) ($message['text'] ?? '')]];
     }
 
-    protected function processMessage(array $message, ?string $profileName = null, ?WhatsAppAccount $line = null, string $channel = 'whatsapp', ?MetaPage $page = null): void
+    /**
+     * Mensaje recibido en un número personal (Evolution), ya convertido al formato
+     * de Meta por PersonalInbox. Lo atiende el equipo: sin IA, flujos ni respuestas automáticas.
+     */
+    public function processPersonal(\App\Models\PersonalAccount $personal, array $message, ?string $profileName = null): void
+    {
+        $this->processMessage($message, $profileName, null, 'whatsapp', null, $personal);
+    }
+
+    protected function processMessage(array $message, ?string $profileName = null, ?WhatsAppAccount $line = null, string $channel = 'whatsapp', ?MetaPage $page = null, ?\App\Models\PersonalAccount $personal = null): void
     {
         $from      = $message['from'];
         $messageId = $message['id'];
@@ -203,9 +212,10 @@ class WebhookService
         if (!$conversation) {
             $conversation = Conversation::create([
                 'contact_id'          => $contact->id,
-                // En un grupo la IA y los flujos no responden: lo atiende el equipo.
-                'estado'              => $group ? 'humano' : 'bot',
+                // En un grupo o un número personal la IA y los flujos no responden: lo atiende el equipo.
+                'estado'              => ($group || $personal) ? 'humano' : 'bot',
                 'whatsapp_account_id' => $line?->id ?? $group?->whatsapp_account_id,
+                'personal_account_id' => $personal?->id,
                 'meta_page_id'        => $page?->id,
             ]);
             $newConversation = true;
@@ -214,6 +224,10 @@ class WebhookService
             $conversation->forceFill(['whatsapp_account_id' => $line->id])->saveQuietly();
         } elseif ($page && $conversation->meta_page_id !== $page->id) {
             $conversation->forceFill(['meta_page_id' => $page->id])->saveQuietly();
+        }
+        // Igual con los números personales: se responde por donde escribió el cliente la última vez.
+        if (! $newConversation && (int) $conversation->personal_account_id !== (int) $personal?->id && ! $page && ! $group) {
+            $conversation->forceFill(['personal_account_id' => $personal?->id])->saveQuietly();
         }
 
         // Respuesta a mensaje citado
@@ -242,6 +256,7 @@ class WebhookService
             'sender_wa_id'        => $group ? mb_substr((string) $from, 0, 32) : null,
             'sender_name'         => $group ? ($profileName ?? $group->participantName($from)) : null,
             'whatsapp_account_id' => $line?->id,
+            'personal_account_id' => $personal?->id,
             'user_id'             => null,
             'meta_message_id'     => $messageId,
             'direccion'           => 'incoming',
@@ -299,7 +314,8 @@ class WebhookService
 
             case 'contacts':
                 $contactsList = $message['contacts'] ?? [];
-                $nombres = collect($contactsList)->pluck('name')->filter()->implode(', ');
+                // Meta manda name.formatted_name; los números personales, el nombre directo.
+                $nombres = collect($contactsList)->map(fn ($c) => is_array($c['name'] ?? null) ? ($c['name']['formatted_name'] ?? null) : ($c['name'] ?? null))->filter()->implode(', ');
                 $messageData['texto_cuerpo'] = $nombres ?: 'Contacto compartido';
                 $savedMessage = Message::create($messageData);
                 break;
@@ -367,16 +383,18 @@ class WebhookService
         // Flujos visuales: reanudan esperas o arrancan por palabra clave, anuncio, etc.
         // Si un flujo se hace cargo del mensaje, la IA no lo responde.
         // BAJA / ALTA y la nota de la encuesta las atiende el sistema; si no, flujos e IA.
-        $handledBySystem = $group !== null || isset($savedMessage) && app(\App\Services\Messaging\CustomerReplies::class)->handle($savedMessage, $conversation);
+        $handledBySystem = $group !== null || $personal !== null || isset($savedMessage) && app(\App\Services\Messaging\CustomerReplies::class)->handle($savedMessage, $conversation);
         $handledByFlow = $handledBySystem || app(\App\Services\Flows\FlowTriggers::class)->incomingMessage($savedMessage, $newConversation);
 
         // Los archivos se descargan siempre; la IA responde (si está a cargo)
         // tras unos segundos de espera para agrupar mensajes seguidos.
         $jobs = [];
         if (in_array($type, ['image', 'audio', 'video', 'document', 'sticker']) && !empty($mediaId)) {
-            $jobs[] = new DownloadMetaMediaJob($savedMessage->id, $mediaId, $type);
+            $jobs[] = $personal
+                ? new \App\Jobs\DownloadPersonalMediaJob($savedMessage->id, $personal->id, $mediaId)
+                : new DownloadMetaMediaJob($savedMessage->id, $mediaId, $type);
         }
-        if ($conversation->estado === 'bot' && ! $handledByFlow && ! $group) {
+        if ($conversation->estado === 'bot' && ! $handledByFlow && ! $group && ! $personal) {
             $jobs[] = (new \App\Jobs\ProcessAiResponseJob($conversation->id, $savedMessage->id))
                 ->delay(now()->addSeconds(\App\Models\AiSetting::current()->debounce_seconds));
         }

@@ -32,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'meta.signature' => \App\Http\Middleware\VerifyMetaSignature::class,
             'api.client' => \App\Http\Middleware\AuthenticateApiClient::class,
+            'conversation.visible' => \App\Http\Middleware\EnsureConversationVisible::class,
         ]);
 
         if ($proxies = env('TRUSTED_PROXIES')) {

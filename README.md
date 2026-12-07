@@ -83,6 +83,9 @@ Aparte de la API oficial se pueden vincular números personales escaneando un QR
 - Los archivos se envían en base64 leyendo el archivo que ya existe (no se copia), así que el servidor Evolution no necesita descargarlos del panel.
 - «Sincronizar chats» trae los grupos del número y sus chats recientes (estos últimos solo si el servidor Evolution guarda mensajes). Los estados de entrega (enviado, entregado, leído) llegan por el mismo webhook.
 - Reenvío híbrido: en el chat oficial, «Reenviar» tiene dos pestañas. «API oficial» reenvía a contactos como siempre; «WhatsApp personal» elige uno de tus números conectados y reenvía el texto o archivo a hasta 5 chats, grupos o números escritos a mano. Sale por la cola con pausas y queda una nota interna en el contacto con el número usado y los destinos.
+- **Bandeja única**: los mensajes que reciben los números personales entran a «Chats» como una línea más, con el nombre del número en el chat. Los atiende el equipo: la IA, los flujos y las respuestas automáticas no contestan por esos números. Lo que el asesor responde desde Chats sale por el mismo número, por la cola con pausas, y el estado (enviado, entregado, leído o fallido) vuelve al chat. Lo escrito desde el propio celular también queda en el historial. Grupos, estados y canales no entran. Los avisos automáticos (pedidos, plantillas) siguen saliendo por la línea oficial.
+- Cada chat de un número personal solo lo ven quienes tienen ese número asignado (y el superadministrador), también en tiempo real.
+- Tras actualizar, ejecuta una vez `php artisan personal-whatsapp:sync-webhooks` para que Evolution empiece a mandar los mensajes recibidos (también se actualiza al pulsar «Actualizar» en cada número).
 
 ### Archivos: sin duplicados y por origen
 

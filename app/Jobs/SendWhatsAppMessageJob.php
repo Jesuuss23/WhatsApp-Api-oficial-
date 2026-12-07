@@ -46,6 +46,13 @@ class SendWhatsAppMessageJob implements ShouldQueue
             return;
         }
 
+        // Chat de un número personal (Evolution): lo que escribe el equipo sale por ese número.
+        if ($this->sendsByPersonal($message)) {
+            $this->queuePersonal($message);
+
+            return;
+        }
+
         Message::withoutTouching(fn () => $message->increment('send_attempts'));
 
         try {
@@ -101,6 +108,62 @@ class SendWhatsAppMessageJob implements ShouldQueue
         ]));
 
         MessageStatusUpdated::dispatch($message);
+    }
+
+    /**
+     * Solo lo que escribe una persona sale por el número personal. Avisos
+     * automáticos y plantillas siguen por la línea oficial.
+     */
+    protected function sendsByPersonal(Message $message): bool
+    {
+        return $message->conversation?->personal_account_id
+            && $message->origin === 'agent'
+            && ($message->outbound_payload['type'] ?? 'text') !== 'template';
+    }
+
+    /**
+     * Pasa el mensaje a la cola del número personal, que lo envía con pausas
+     * humanas. El estado vuelve al chat desde PersonalMessage::syncInbox().
+     */
+    protected function queuePersonal(Message $message): void
+    {
+        if (\App\Models\PersonalMessage::where('message_id', $message->id)->where('status', '!=', 'failed')->exists()) {
+            return; // ya está en la cola del número
+        }
+
+        $account = \App\Models\PersonalAccount::find($message->conversation->personal_account_id);
+        $data = $message->outbound_payload ?? [];
+        $type = $data['type'] ?? 'text';
+
+        $reason = match (true) {
+            ! $account => 'El número personal de este chat ya no existe. Ciérralo o escríbele por la línea oficial.',
+            ! $account->isConnected() => 'El número personal «'.$account->name.'» está desconectado. Vuelve a vincularlo en WhatsApp personal.',
+            $type === 'interactive' => 'Los números personales no envían botones ni listas. Escribe el texto como mensaje normal.',
+            $type !== 'text' && empty($data['media_path']) => 'Este archivo no se puede enviar por un número personal.',
+            default => null,
+        };
+        if ($reason) {
+            $this->markFailed($message, 'personal', $reason);
+
+            return;
+        }
+
+        try {
+            app(\App\Services\Evolution\PersonalSender::class)->queue($account, (string) $message->contact->whatsapp_id, [
+                'type' => $type,
+                'text' => $type === 'text' ? ($data['text'] ?? '') : ($data['caption'] ?? null),
+                'media_path' => $data['media_path'] ?? null,
+                'mime_type' => $data['mime_type'] ?? null,
+                'filename' => $data['filename'] ?? null,
+                'message_id' => $message->id,
+            ], $message->user);
+        } catch (\InvalidArgumentException $e) {
+            $this->markFailed($message, 'personal', $e->getMessage());
+
+            return;
+        }
+
+        Message::withoutTouching(fn () => $message->update(['personal_account_id' => $account->id]));
     }
 
     /** Messenger e Instagram: por la página del chat, sin plantillas. */

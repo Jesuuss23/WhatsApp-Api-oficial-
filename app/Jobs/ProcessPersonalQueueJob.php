@@ -153,6 +153,7 @@ class ProcessPersonalQueueJob implements ShouldBeUniqueUntilProcessing, ShouldQu
 
     protected function failQueued(PersonalAccount $account, string $reason): void
     {
-        $account->messages()->where('status', 'queued')->update(['status' => 'failed', 'error' => $reason, 'failed_at' => now()]);
+        $account->messages()->where('status', 'queued')->get()
+            ->each(fn (PersonalMessage $message) => $message->update(['status' => 'failed', 'error' => $reason, 'failed_at' => now()]));
     }
 }

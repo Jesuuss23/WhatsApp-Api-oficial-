@@ -35,6 +35,7 @@ class EvolutionEvents
             'logout.instance' => $this->closed($account, 'Se cerró la sesión de WhatsApp.'),
             'remove.instance' => $this->closed($account, 'La instancia se borró en el servidor Evolution.'),
             'messages.update' => $this->statuses($account, is_array($data) ? (array_is_list($data) ? $data : [$data]) : []),
+            'messages.upsert' => app(PersonalInbox::class)->receive($account, is_array($data) ? (array_is_list($data) ? $data : [$data]) : []),
             default => null,
         };
     }

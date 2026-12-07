@@ -20,7 +20,16 @@ Broadcast::channel('conversations', function (User $user) {
 
 // Mensajes de una conversación de WhatsApp
 Broadcast::channel('conversation.{conversationId}', function (User $user, $conversationId) {
-    return $user->can('chat');
+    $conversation = \App\Models\Conversation::find((int) $conversationId);
+
+    return $user->can('chat') && (! $conversation || $conversation->isVisibleTo($user));
+});
+
+// Bandeja de un número personal (Evolution): solo quienes lo tienen asignado
+Broadcast::channel('conversations.personal.{accountId}', function (User $user, $accountId) {
+    $account = \App\Models\PersonalAccount::find((int) $accountId);
+
+    return $user->can('chat') && $account && $account->canUse($user);
 });
 
 // Bandeja del chat interno de cada usuario
