@@ -98,8 +98,30 @@ class DeliveryDispatchController extends Controller
             'isClosed' => $day['closed'],
             'departures' => $departures,
             'runs' => $runs->map(fn (DeliveryRun $run) => $this->presentRun($run))->values(),
+            'trackingRuns' => $runs->where('status', DeliveryRun::IN_ROUTE)->map(fn (DeliveryRun $run) => $this->presentTrackingRun($run))->values(),
             'couriers' => $couriers,
             'availableOrders' => $availableOrders,
+        ]);
+    }
+
+    /** Ubicaciones actuales y llegadas recientes para el tablero de despacho. */
+    public function live(Request $request)
+    {
+        $data = $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
+        $date = $data['date'] ?? now(self::TIMEZONE)->toDateString();
+        $runs = DeliveryRun::query()
+            ->with([
+                'courier:id,name,nombre',
+                'orders:id,delivery_run_id,client_name,district,status,arrived_at,delivered_at',
+            ])
+            ->whereDate('delivery_date', $date)
+            ->where('status', DeliveryRun::IN_ROUTE)
+            ->orderBy('departure_time')
+            ->get();
+
+        return response()->json([
+            'runs' => $runs->map(fn (DeliveryRun $run) => $this->presentTrackingRun($run))->values(),
+            'checked_at' => now(self::TIMEZONE)->toIso8601String(),
         ]);
     }
 
@@ -400,9 +422,38 @@ class DeliveryDispatchController extends Controller
                 'details' => $order->order_details,
                 'total' => (float) $order->total,
                 'status' => $order->status,
+                'arrived_at' => $order->arrived_at?->toIso8601String(),
                 'window_start' => $order->delivery_window_start ? substr((string) $order->delivery_window_start, 0, 5) : null,
                 'window_end' => $order->delivery_window_end ? substr((string) $order->delivery_window_end, 0, 5) : null,
                 'seller' => $order->seller?->nombre ?: $order->seller?->name,
+            ])->values(),
+        ];
+    }
+
+    private function presentTrackingRun(DeliveryRun $run): array
+    {
+        $last = $run->last_location_at;
+        $hasLocation = $run->last_lat !== null && $run->last_lng !== null;
+
+        return [
+            'id' => $run->id,
+            'name' => $run->name,
+            'courier' => $run->courier ? ($run->courier->nombre ?: $run->courier->name) : null,
+            'last_lat' => $hasLocation ? (float) $run->last_lat : null,
+            'last_lng' => $hasLocation ? (float) $run->last_lng : null,
+            'last_accuracy' => $run->last_accuracy !== null ? (float) $run->last_accuracy : null,
+            'last_location_at' => $last?->toIso8601String(),
+            'stale' => ! $last || $last->lessThan(now()->subMinutes(2)),
+            'maps_url' => $hasLocation
+                ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($run->last_lat.','.$run->last_lng)
+                : null,
+            'orders' => $run->orders->map(fn (Order $order) => [
+                'id' => $order->id,
+                'client_name' => $order->client_name,
+                'district' => $order->district,
+                'status' => $order->status,
+                'arrived_at' => $order->arrived_at?->toIso8601String(),
+                'delivered_at' => $order->delivered_at?->toIso8601String(),
             ])->values(),
         ];
     }
