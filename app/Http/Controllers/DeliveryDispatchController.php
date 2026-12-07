@@ -340,6 +340,12 @@ class DeliveryDispatchController extends Controller
             'started_at' => $run->started_at?->toIso8601String(),
             'completed_at' => $run->completed_at?->toIso8601String(),
             'order_count' => $orders->count(),
+            'accepts_orders' => $run->status === DeliveryRun::PLANNED
+                && now(self::TIMEZONE)->lessThanOrEqualTo($this->cutoffAt(
+                    $run->delivery_date->format('Y-m-d'),
+                    substr((string) $run->cutoff_time, 0, 5),
+                    (int) $run->cutoff_days_before
+                )),
             'can_start' => $this->canStart($run, $orders->count()),
             'orders' => $orders->map(fn (Order $order) => [
                 'id' => $order->id,
