@@ -228,7 +228,7 @@ function startHint(run) {
                 tone="danger"
                 class="mx-3 mt-3"
             >
-                Hay paradas cuya ETA ya pasó o se proyecta fuera de la ventana acordada. Revisa el recorrido y contacta al repartidor.
+                Hay paradas con más de 10 minutos de retraso estimado o con una ETA fuera de la ventana acordada.
             </UiAlert>
             <div class="grid gap-4 p-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
                 <div class="min-w-0">
@@ -290,7 +290,7 @@ function startHint(run) {
                                 :tone="order.status === 'entregado' ? 'success' : order.arrived_at ? 'info' : order.eta_overdue || order.window_risk ? 'danger' : 'neutral'"
                                 size="xs"
                             >
-                                {{ order.status === 'entregado' ? 'Entregado' : order.arrived_at ? 'En la parada' : order.eta_overdue ? 'ETA superada' : order.window_risk ? 'Fuera de ventana' : 'Pendiente' }}
+                                {{ order.status === 'entregado' ? 'Entregado' : order.arrived_at ? 'En la parada' : order.eta_overdue ? 'Retraso >10 min' : order.window_risk ? 'Fuera de ventana' : 'Pendiente' }}
                             </UiBadge>
                         </div>
                     </div>
