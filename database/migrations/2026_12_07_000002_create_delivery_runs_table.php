@@ -41,8 +41,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('orders', function (Blueprint $table) {
-            $table->dropIndex('orders_delivery_run_status_index');
+            // En MySQL la llave foránea usa el índice: se quita primero.
             $table->dropForeign(['delivery_run_id']);
+            $table->dropIndex('orders_delivery_run_status_index');
             $table->dropColumn(['delivery_run_id', 'delivery_window_start', 'delivery_window_end']);
         });
 
