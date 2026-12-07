@@ -26,6 +26,10 @@ class DeliveryRun extends Model
         'status',
         'started_at',
         'completed_at',
+        'last_lat',
+        'last_lng',
+        'last_accuracy',
+        'last_location_at',
     ];
 
     protected $casts = [
@@ -34,6 +38,10 @@ class DeliveryRun extends Model
         'max_stops' => 'integer',
         'started_at' => 'datetime',
         'completed_at' => 'datetime',
+        'last_lat' => 'float',
+        'last_lng' => 'float',
+        'last_accuracy' => 'float',
+        'last_location_at' => 'datetime',
     ];
 
     public function schedule(): BelongsTo
