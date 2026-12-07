@@ -97,6 +97,10 @@ function onUpdated(conv) {
         estado: conv.estado ?? current.value.estado,
         asignado_id: conv.asignado_id ?? current.value.asignado_id,
         asignado_a: conv.asignado_a ?? current.value.asignado_a,
+        // El chat puede pasar de un número personal a la línea oficial (o al revés).
+        personal_line_id: conv.personal_line_id !== undefined ? conv.personal_line_id : current.value.personal_line_id,
+        personal_line: conv.personal_line !== undefined ? conv.personal_line : current.value.personal_line,
+        line_id: conv.line_id !== undefined ? conv.line_id : current.value.line_id,
         tags: conv.tags ?? current.value.tags,
     });
 }
@@ -108,6 +112,10 @@ function onKey(e) {
     if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault();
         listRef.value?.move(e.key === 'ArrowDown' ? 1 : -1);
+    } else if (e.altKey && /^Digit[0-9]$/.test(e.code)) {
+        // Alt + 1…9: línea de la pestaña; Alt + 0: todas.
+        e.preventDefault();
+        listRef.value?.selectLine(Number(e.code.slice(5)));
     } else if (e.altKey && e.key.toLowerCase() === 'i' && current.value) {
         e.preventDefault();
         panelOpen.value = !panelOpen.value;
@@ -135,6 +143,7 @@ const shortcuts = [
     ['Ctrl', 'K', 'Buscar cliente o pantalla'],
     ['/', null, 'Buscar en la lista de chats'],
     ['Alt', '↓ / ↑', 'Chat siguiente / anterior'],
+    ['Alt', '1…9 / 0', 'Cambiar de línea (0: todas)'],
     ['R', null, 'Escribir en el chat abierto'],
     ['Enter', null, 'Enviar (Shift + Enter: nueva línea)'],
     ['/', null, 'Dentro del mensaje: respuestas rápidas'],

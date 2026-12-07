@@ -1,17 +1,22 @@
 <script setup>
 import { computed } from 'vue';
-import { Bot, Instagram, MessageCircle, Phone, UserRound, UsersRound } from 'lucide-vue-next';
+import { Bot, Instagram, MessageCircle, Phone, Smartphone, UserRound, UsersRound } from 'lucide-vue-next';
 import { useLines } from '@/lib/lines';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import MessageStatus from '@/Components/Chat/MessageStatus.vue';
 import { chatTime } from '@/lib/format';
+import { draftPreview } from '@/lib/drafts';
 
 const props = defineProps({
     conv: { type: Object, required: true },
     active: { type: Boolean, default: false },
 });
-const { multi, lineName } = useLines();
+const { multi, lineName, personal } = useLines();
+// Con números personales también se dice por cuál línea oficial va cada chat.
+const showLine = computed(() => multi.value || personal.value.length > 0);
 const unread = computed(() => (props.active ? 0 : props.conv.unread_count));
+// Lo que quedó escrito sin enviar en este chat.
+const draft = computed(() => (props.active ? '' : draftPreview(props.conv.id)));
 </script>
 
 <template>
@@ -30,8 +35,9 @@ const unread = computed(() => (props.active ? 0 : props.conv.unread_count));
                 <span :class="['shrink-0 text-2xs tabular-nums', unread ? 'font-semibold text-primary' : 'text-fg-subtle']">{{ chatTime(conv.last_at) }}</span>
             </span>
             <span class="mt-0.5 flex items-center gap-1.5">
-                <MessageStatus v-if="conv.last_from === 'agent' && conv.last_status" :status="conv.last_status" class="shrink-0 text-fg-subtle" />
-                <span :class="['flex-1 truncate text-xs', unread ? 'text-fg' : 'text-fg-subtle']">
+                <MessageStatus v-if="!draft && conv.last_from === 'agent' && conv.last_status" :status="conv.last_status" class="shrink-0 text-fg-subtle" />
+                <span v-if="draft" class="flex-1 truncate text-xs text-fg-subtle"><span class="font-medium text-danger">Borrador: </span>{{ draft }}</span>
+                <span v-else :class="['flex-1 truncate text-xs', unread ? 'text-fg' : 'text-fg-subtle']">
                     <span v-if="conv.last_from === 'agent'" class="text-fg-subtle">Tú: </span>{{ conv.last_message || 'Sin mensajes aún' }}
                 </span>
                 <span v-if="unread" class="flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-2xs font-semibold text-primary-fg tabular-nums">
@@ -55,7 +61,10 @@ const unread = computed(() => (props.active ? 0 : props.conv.unread_count));
                 <span v-else-if="conv.channel === 'messenger'" class="inline-flex shrink-0 items-center gap-1 rounded bg-info-soft px-1.5 text-2xs font-medium text-info" title="Chat de Messenger">
                     <MessageCircle class="h-3 w-3" /> Messenger
                 </span>
-                <span v-else-if="multi" class="inline-flex max-w-[7rem] shrink-0 items-center gap-1 truncate rounded bg-info-soft px-1.5 text-2xs font-medium text-info" title="Número de WhatsApp del chat">
+                <span v-else-if="conv.personal_line_id" class="inline-flex max-w-[7rem] shrink-0 items-center gap-1 truncate rounded bg-warning-soft px-1.5 text-2xs font-medium text-warning" title="Número personal (WhatsApp por QR)">
+                    <Smartphone class="h-3 w-3 shrink-0" /><span class="truncate">{{ conv.personal_line || 'Personal' }}</span>
+                </span>
+                <span v-else-if="showLine" class="inline-flex max-w-[7rem] shrink-0 items-center gap-1 truncate rounded bg-info-soft px-1.5 text-2xs font-medium text-info" title="Número de WhatsApp del chat">
                     <Phone class="h-3 w-3 shrink-0" /><span class="truncate">{{ lineName(conv.line_id) }}</span>
                 </span>
                 <span

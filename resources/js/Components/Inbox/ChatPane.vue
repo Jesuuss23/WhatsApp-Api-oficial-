@@ -44,7 +44,7 @@ const floating = ref('');
 let floatTimer = null;
 
 const sender = useMessageSender(props.active.id, list);
-const { multi: multiLine, lineName } = useLines();
+const { multi: multiLine, lineName, personal: personalLines } = useLines();
 // Grupos de WhatsApp también salen por la línea y aceptan plantillas.
 const isWhatsApp = computed(() => ['whatsapp', 'group'].includes(props.active.channel ?? 'whatsapp'));
 const windowOpen = computed(() => props.active.window_open ?? true);
@@ -241,7 +241,8 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
                     <span class="block truncate text-sm font-semibold text-fg">{{ active.contact_name }}</span>
                     <span class="block truncate text-2xs text-fg-subtle">
                         {{ contactHandle(active) }}
-                        <template v-if="multiLine && isWhatsApp"> · por {{ lineName(active.line_id) }}</template>
+                        <template v-if="active.personal_line_id"> · por {{ active.personal_line || 'número personal' }} (personal)</template>
+                        <template v-else-if="(multiLine || personalLines.length) && isWhatsApp"> · por {{ lineName(active.line_id) }}</template>
                         <template v-if="active.asignado_a"> · {{ active.asignado_a }}</template>
                         <template v-if="!windowOpen"> · ventana de 24 h cerrada</template>
                     </span>

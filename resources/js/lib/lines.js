@@ -17,7 +17,15 @@ export function useLines() {
         const line = lines.value.find((l) => l.id === id) ?? lines.value.find((l) => l.is_default) ?? lines.value[0];
         return line?.label ?? '';
     };
-    return { lines, multi, lineName, lineLabel };
+    // Números personales (Evolution) que atiende el usuario.
+    const personal = computed(() => page.props.inbox?.personal ?? []);
+    const personalName = (id) => personal.value.find((p) => p.id === id)?.name ?? 'Número personal';
+    // Pestañas de líneas: solo si hay más de una entre oficiales y personales.
+    const tabs = computed(() => [
+        ...lines.value.map((l) => ({ key: `o${l.id}`, kind: 'official', id: l.id, name: l.name, label: l.label })),
+        ...personal.value.map((p) => ({ key: `p${p.id}`, kind: 'personal', id: p.id, name: p.name, label: p.phone ? `${p.name} · +${p.phone}` : p.name, connected: p.connected })),
+    ]);
+    return { lines, multi, lineName, lineLabel, personal, personalName, tabs };
 }
 
 export const CHANNELS = { whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', group: 'Grupo de WhatsApp' };

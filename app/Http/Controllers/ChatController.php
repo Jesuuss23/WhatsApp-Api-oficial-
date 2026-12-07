@@ -95,6 +95,32 @@ class ChatController extends Controller
         ]);
     }
 
+    /**
+     * Chats con mensajes sin leer por línea, para las pestañas de la bandeja:
+     * líneas oficiales (sin línea guardada = la principal) y números personales.
+     */
+    public function lineCounts(Request $request)
+    {
+        $rows = Conversation::visibleTo($request->user())
+            ->where('estado', '!=', 'cerrada')
+            ->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))
+            ->selectRaw('whatsapp_account_id, personal_account_id, count(*) as total')
+            ->groupBy('whatsapp_account_id', 'personal_account_id')
+            ->get();
+        $default = \App\Models\WhatsAppAccount::current()?->id;
+        $official = [];
+        $personal = [];
+        foreach ($rows as $row) {
+            if ($row->personal_account_id) {
+                $personal[$row->personal_account_id] = ($personal[$row->personal_account_id] ?? 0) + (int) $row->total;
+            } elseif ($line = $row->whatsapp_account_id ?? $default) {
+                $official[$line] = ($official[$line] ?? 0) + (int) $row->total;
+            }
+        }
+
+        return response()->json(['all' => (int) $rows->sum('total'), 'official' => (object) $official, 'personal' => (object) $personal]);
+    }
+
     /** Mensajes anteriores a un id (al subir en el chat). */
     public function messages(Request $request, $id)
     {
@@ -176,6 +202,7 @@ class ChatController extends Controller
                 'asignado_a' => $request->query('asignado_a'),
                 'no_leidos' => $request->boolean('no_leidos'),
                 'linea' => $request->integer('linea') ?: null,
+                'personal' => $request->query('personal') === 'todos' ? 'todos' : ($request->integer('personal') ?: null),
                 'canal' => in_array($request->query('canal'), ['whatsapp', 'messenger', 'instagram', 'group'], true) ? $request->query('canal') : null,
             ],
         ];
