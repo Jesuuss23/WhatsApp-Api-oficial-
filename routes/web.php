@@ -195,6 +195,12 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('can:delivery.settle')->group(function () {
+        Route::get('/delivery/schedules', [DeliveryController::class, 'schedules'])->name('delivery.schedules');
+        Route::post('/delivery/schedules', [DeliveryController::class, 'storeSchedule'])->name('delivery.schedules.store');
+        Route::put('/delivery/schedules/{schedule}', [DeliveryController::class, 'updateSchedule'])->name('delivery.schedules.update');
+        Route::delete('/delivery/schedules/{schedule}', [DeliveryController::class, 'destroySchedule'])->name('delivery.schedules.destroy');
+        Route::post('/delivery/schedule-exceptions', [DeliveryController::class, 'storeScheduleException'])->name('delivery.schedule-exceptions.store');
+        Route::delete('/delivery/schedule-exceptions/{exception}', [DeliveryController::class, 'destroyScheduleException'])->name('delivery.schedule-exceptions.destroy');
         Route::get('/delivery/settlement', [DeliveryController::class, 'settlement'])->name('delivery.settlement');
         Route::post('/delivery/settlement', [DeliveryController::class, 'close'])->name('delivery.settlement.close');
         Route::put('/delivery/settings', [DeliveryController::class, 'updateSettings'])->name('delivery.settings.update');
