@@ -247,6 +247,16 @@ Cada producto tiene **Código SKU**, **Categoría**, **Producto**, **Peso / Pres
 - Estado: **Activo** se vende; **Agotado** se sigue viendo, pero la IA avisa que no hay y no entra a pedidos; **Inactivo** se oculta.
 - Los productos existentes quedan con unidad «kg» o «unidad» según cómo se vendían, y con estado «activo» o «inactivo».
 
+### Importar desde Excel
+
+En «Productos → Importar desde Excel» se sube un .xlsx, .xls, .ods o .csv (hasta 5 MB y 2000 productos). Los títulos no tienen que llamarse igual que los campos.
+
+1. Se busca la fila de títulos y se proponen las columnas de cada campo por su nombre. Si la IA está configurada, revisa los títulos y unas filas de ejemplo, corrige las columnas y traduce unidades y estados que no se reconocen («Atado» → paquete). Las columnas que eligió la IA llevan la marca «IA».
+2. Cada fila sale como **Nuevo**, **Actualiza** (mismo SKU), **Ya existe** (si no quieres actualizar) o **Error**, con el motivo: sin SKU, SKU repetido, precio o unidad no válidos, producto del catálogo externo. Se pueden cambiar las columnas, la unidad para todos (si no hay columna) y el estado por defecto, y la revisión se repite sola.
+3. Solo se guardan las filas marcadas, en segundo plano. Al actualizar, una celda vacía no borra lo que el producto ya tenía. Al final se ve cuántos se crearon, actualizaron y rechazaron, y las filas rechazadas se pueden descargar.
+
+Hay una plantilla para descargar en la misma pantalla. Las importaciones se borran a los 30 días.
+
 ## Catálogo externo y fuentes de información
 
 En **Configuración → Catálogo externo** se conecta el endpoint JSON de otro sistema (inventario,

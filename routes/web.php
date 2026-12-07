@@ -230,6 +230,11 @@ Route::middleware('auth')->group(function () {
     */
     Route::middleware('can:products.manage')->group(function () {
         Route::get('/admin/products', [ProductController::class, 'index'])->name('admin.products.index');
+        Route::get('/admin/products/import', [\App\Http\Controllers\ProductImportController::class, 'index'])->name('admin.products.import');
+        Route::post('/admin/products/import', [\App\Http\Controllers\ProductImportController::class, 'analyze'])->middleware('throttle:20,1')->name('admin.products.import.analyze');
+        Route::post('/admin/products/import/{import}/preview', [\App\Http\Controllers\ProductImportController::class, 'preview'])->name('admin.products.import.preview');
+        Route::post('/admin/products/import/{import}/confirm', [\App\Http\Controllers\ProductImportController::class, 'confirm'])->name('admin.products.import.confirm');
+        Route::get('/admin/products/import/{import}', [\App\Http\Controllers\ProductImportController::class, 'show'])->name('admin.products.import.show');
         Route::post('/admin/products', [ProductController::class, 'store'])->name('admin.products.store');
         Route::put('/admin/products/{product}', [ProductController::class, 'update'])->name('admin.products.update');
         Route::delete('/admin/products/{product}', [ProductController::class, 'destroy'])->name('admin.products.destroy');
