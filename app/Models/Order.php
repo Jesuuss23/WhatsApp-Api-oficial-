@@ -18,6 +18,7 @@ class Order extends Model
     'external_ref', 'fulfillment_status', 'fulfillment_note', 'fulfillment_at', 'stock_committed_at',
     'delivery_lat', 'delivery_lng', 'location_source', 'route_position', 'cash_collected', 'delivery_note',
     'offline_ref', 'delivery_synced_at', 'cash_settlement_id', 'internal_conversation_id',
+    'delivery_run_id', 'delivery_window_start', 'delivery_window_end',
 ];
 
     protected $casts = [
@@ -72,6 +73,11 @@ class Order extends Model
     public function repartidor()
     {
         return $this->belongsTo(User::class, 'repartidor_id');
+    }
+
+    public function deliveryRun()
+    {
+        return $this->belongsTo(DeliveryRun::class, 'delivery_run_id');
     }
 
     public function paymentMethod()

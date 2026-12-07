@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\DeliverySetting;
 use App\Models\DeliverySchedule;
 use App\Models\DeliveryScheduleException;
+use App\Models\DeliveryRun;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Delivery\CashBook;
 use App\Services\Delivery\DeliveryRoute;
+use App\Services\Delivery\DeliverySchedulePlanner;
 use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -59,12 +61,16 @@ class DeliveryController extends Controller
     /** Pedidos activos del repartidor en el orden de la ruta (se calcula si falta). */
     private function route(int $courierId)
     {
-        $orders = Order::with(['seller:id,name,nombre', 'paymentMethod:id,type,title'])
-            ->where('repartidor_id', $courierId)->whereIn('status', DeliveryRoute::ACTIVE)->get();
+        $orders = Order::with(['seller:id,name,nombre', 'paymentMethod:id,type,title', 'deliveryRun'])
+            ->where('repartidor_id', $courierId)
+            ->whereIn('status', DeliveryRoute::ACTIVE)
+            ->where(fn ($query) => $query->whereNull('delivery_run_id')
+                ->orWhereHas('deliveryRun', fn ($run) => $run->where('status', DeliveryRun::IN_ROUTE)))
+            ->get();
 
         if ($orders->contains(fn ($o) => $o->route_position === null)) {
             $this->routes->optimize($courierId);
-            $orders = $orders->fresh(['seller:id,name,nombre', 'paymentMethod:id,type,title']);
+            $orders = $orders->fresh(['seller:id,name,nombre', 'paymentMethod:id,type,title', 'deliveryRun']);
         }
 
         return $orders->sortBy([['route_position', 'asc'], ['id', 'asc']])->values();
@@ -83,6 +89,12 @@ class DeliveryController extends Controller
             'total' => $o->total,
             'status' => $o->status,
             'route_position' => $o->route_position,
+            'delivery_window_start' => $o->delivery_window_start ? substr((string) $o->delivery_window_start, 0, 5) : null,
+            'delivery_window_end' => $o->delivery_window_end ? substr((string) $o->delivery_window_end, 0, 5) : null,
+            'delivery_run' => $o->deliveryRun ? [
+                'name' => $o->deliveryRun->name,
+                'departure_time' => substr((string) $o->deliveryRun->departure_time, 0, 5),
+            ] : null,
             'payment' => [
                 'title' => $o->paymentMethod?->title,
                 'on_delivery' => $o->paysOnDelivery(),
@@ -128,9 +140,13 @@ class DeliveryController extends Controller
         $this->authorizeOrder($request, $order);
         $direction = $request->validate(['direction' => ['required', 'in:up,down']])['direction'];
         abort_unless(in_array($order->status, DeliveryRoute::ACTIVE, true), 422, 'Este pedido no está en reparto.');
+        abort_if($order->delivery_run_id && $order->deliveryRun?->status !== DeliveryRun::IN_ROUTE, 422, 'Esta salida todavía no está en ruta.');
 
         DB::transaction(function () use ($order, $direction) {
-            $list = Order::where('repartidor_id', $order->repartidor_id)->whereIn('status', DeliveryRoute::ACTIVE)
+            $list = Order::where('repartidor_id', $order->repartidor_id)
+                ->whereIn('status', DeliveryRoute::ACTIVE)
+                ->where(fn ($query) => $query->whereNull('delivery_run_id')
+                    ->orWhereHas('deliveryRun', fn ($run) => $run->where('status', DeliveryRun::IN_ROUTE)))
                 ->orderBy('route_position')->orderBy('id')->lockForUpdate()->get()->values();
             $i = $list->search(fn ($o) => $o->id === $order->id);
             $j = $direction === 'up' ? $i - 1 : $i + 1;
@@ -171,6 +187,9 @@ class DeliveryController extends Controller
         if (! in_array($order->status, DeliveryRoute::ACTIVE, true)) {
             return $this->failed($request, 'Este pedido ya no está en reparto (pudo cancelarse o reasignarse).');
         }
+        if ($order->delivery_run_id && $order->deliveryRun?->status !== DeliveryRun::IN_ROUTE) {
+            return $this->failed($request, 'La salida asignada todavía no está en ruta.');
+        }
 
         $onDelivery = $order->loadMissing('paymentMethod')->paysOnDelivery();
         $amount = null;
@@ -206,6 +225,16 @@ class DeliveryController extends Controller
                 'offline_ref' => $data['offline_ref'] ?? null,
                 'delivery_synced_at' => filled($data['offline_ref'] ?? null) ? now() : null,
             ]);
+
+            if ($fresh->delivery_run_id) {
+                $run = DeliveryRun::whereKey($fresh->delivery_run_id)->lockForUpdate()->first();
+                $activeStopsRemain = Order::where('delivery_run_id', $fresh->delivery_run_id)
+                    ->whereIn('status', DeliveryRoute::ACTIVE)
+                    ->exists();
+                if ($run && $run->status === DeliveryRun::IN_ROUTE && ! $activeStopsRemain) {
+                    $run->update(['status' => DeliveryRun::COMPLETED, 'completed_at' => $deliveredAt]);
+                }
+            }
 
             return true;
         });
@@ -365,7 +394,7 @@ class DeliveryController extends Controller
                 'max_stops' => $exception->max_stops,
                 'note' => $exception->note,
             ])->values(),
-            'preview' => $this->schedulePreview($schedules),
+            'preview' => $this->schedulePreview(),
         ]);
     }
 
@@ -412,6 +441,14 @@ class DeliveryController extends Controller
             'max_stops' => ['nullable', 'integer', 'min:1', 'max:250'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
+
+        if (in_array($data['kind'], ['override', 'extra'], true)) {
+            $this->assertCutoffBeforeDeparture([
+                'cutoff_days_before' => $data['cutoff_days_before'],
+                'cutoff_time' => $data['cutoff_time'],
+                'departure_time' => $data['departure_time'],
+            ]);
+        }
 
         $date = Carbon::parse($data['exception_date'], 'America/Lima');
         if (in_array($data['kind'], ['cancel', 'override'], true)) {
@@ -510,65 +547,9 @@ class DeliveryController extends Controller
         }
     }
 
-    private function schedulePreview($schedules): array
+    private function schedulePreview(): array
     {
-        $from = Carbon::today('America/Lima');
-        $to = $from->copy()->addDays(13);
-        $exceptions = DeliveryScheduleException::query()
-            ->whereBetween('exception_date', [$from->toDateString(), $to->toDateString()])
-            ->orderBy('departure_time')
-            ->get()
-            ->groupBy(fn (DeliveryScheduleException $exception) => $exception->exception_date->format('Y-m-d'));
-        $weekdays = [
-            1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves',
-            5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo',
-        ];
-
-        return collect(range(0, 13))->map(function (int $offset) use ($from, $schedules, $exceptions, $weekdays) {
-            $date = $from->copy()->addDays($offset);
-            $dateKey = $date->toDateString();
-            $dayExceptions = $exceptions->get($dateKey, collect());
-            $closed = $dayExceptions->firstWhere('kind', 'closed');
-            $runs = [];
-
-            if (! $closed) {
-                foreach ($schedules->where('weekday', $date->isoWeekday())->where('is_active', true) as $schedule) {
-                    $cancelled = $dayExceptions->contains(fn ($exception) => $exception->kind === 'cancel' && (int) $exception->schedule_id === $schedule->id);
-                    if ($cancelled) {
-                        continue;
-                    }
-                    $override = $dayExceptions->first(fn ($exception) => $exception->kind === 'override' && (int) $exception->schedule_id === $schedule->id);
-                    $runs[] = [
-                        'name' => $override?->name ?: $schedule->name,
-                        'departure_time' => substr((string) ($override?->departure_time ?? $schedule->departure_time), 0, 5),
-                        'cutoff_time' => substr((string) ($override?->cutoff_time ?? $schedule->cutoff_time), 0, 5),
-                        'cutoff_days_before' => (int) ($override?->cutoff_days_before ?? $schedule->cutoff_days_before),
-                        'max_stops' => $override?->max_stops ?? $schedule->max_stops,
-                    ];
-                }
-            }
-
-            foreach ($dayExceptions->where('kind', 'extra') as $extra) {
-                $runs[] = [
-                    'name' => $extra->name,
-                    'departure_time' => substr((string) $extra->departure_time, 0, 5),
-                    'cutoff_time' => substr((string) $extra->cutoff_time, 0, 5),
-                    'cutoff_days_before' => (int) $extra->cutoff_days_before,
-                    'max_stops' => $extra->max_stops,
-                ];
-            }
-
-            usort($runs, fn ($a, $b) => strcmp($a['departure_time'], $b['departure_time']));
-
-            return [
-                'date' => $dateKey,
-                'weekday' => $weekdays[$date->isoWeekday()],
-                'closed' => (bool) $closed,
-                'note' => $closed?->note,
-                'runs' => $runs,
-            ];
-        })->values()->all();
+        return app(DeliverySchedulePlanner::class)->preview(14);
     }
-
 
 }

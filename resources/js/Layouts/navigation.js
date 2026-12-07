@@ -17,6 +17,7 @@ export const sections = [
             { label: 'Chats', route: 'chat.index', match: 'chat.*', icon: MessageCircle, can: 'chat', badge: 'unreadChats' },
             { label: 'Pedidos', route: 'orders.index', match: 'orders.*', icon: ClipboardList, can: 'orders' },
             { label: 'Delivery', route: 'delivery.index', match: 'delivery.index', icon: Truck, can: 'delivery' },
+            { label: 'Despacho diario', route: 'delivery.dispatch', match: 'delivery.dispatch*', icon: CalendarClock, can: 'delivery.settle' },
             { label: 'Caja del reparto', route: 'delivery.settlement', match: 'delivery.settlement', icon: Wallet, can: 'delivery.settle' },
             { label: 'Horarios de delivery', route: 'delivery.schedules', match: 'delivery.schedules', icon: CalendarClock, can: 'delivery.settle' },
             { label: 'Alertas', route: 'ai-alerts.index', match: 'ai-alerts.*', icon: BellRing, can: 'alerts' },

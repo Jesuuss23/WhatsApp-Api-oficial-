@@ -3,6 +3,7 @@
 namespace App\Services\Delivery;
 
 use App\Models\DeliverySetting;
+use App\Models\DeliveryRun;
 use App\Models\Message;
 use App\Models\Order;
 use App\Services\Ai\AiToolbox;
@@ -175,7 +176,13 @@ class DeliveryRoute
      */
     public function optimize(int $repartidorId): Collection
     {
-        $orders = Order::with('paymentMethod')->where('repartidor_id', $repartidorId)->whereIn('status', self::ACTIVE)->orderBy('id')->get();
+        $orders = Order::with('paymentMethod')
+            ->where('repartidor_id', $repartidorId)
+            ->whereIn('status', self::ACTIVE)
+            ->where(fn ($query) => $query->whereNull('delivery_run_id')
+                ->orWhereHas('deliveryRun', fn ($run) => $run->where('status', DeliveryRun::IN_ROUTE)))
+            ->orderBy('id')
+            ->get();
         $sorted = $this->sort($orders);
 
         Order::withoutEvents(function () use ($sorted) {
