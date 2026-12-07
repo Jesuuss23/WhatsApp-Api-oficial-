@@ -112,6 +112,7 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
         <PageHeader :title="isRepartidor ? 'Mis repartos' : 'Repartos'" :description="isRepartidor ? 'Tus entregas en el orden sugerido. Funciona aunque se vaya la señal.' : 'Ruta y entregas de cada repartidor.'">
             <UiBadge v-if="isRepartidor && !queueState.online" tone="warning" :icon="CloudOff">Sin señal</UiBadge>
             <UiBadge tone="primary" :icon="Package">{{ pending }} por entregar</UiBadge>
+            <UiButton v-if="canSettle" :href="route('delivery.schedules')" size="sm">Horarios</UiButton>
             <UiButton v-if="canSettle" :href="route('delivery.settlement')" :icon="Wallet" size="sm">Caja del día</UiButton>
         </PageHeader>
 
