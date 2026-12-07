@@ -236,4 +236,24 @@ class PersonalInboxTest extends TestCase
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/webhook/set/'.$this->account->instance_name)
             && in_array('MESSAGES_UPSERT', $r['webhook']['events'], true));
     }
+
+    public function test_line_tabs_count_unread_chats_per_line_for_each_user(): void
+    {
+        $this->upsert($this->text('AAA1', 'Hola'));
+        $official = Contact::create(['whatsapp_id' => '51922222222', 'contador_sin_leer' => 2]);
+        Conversation::create(['contact_id' => $official->id, 'estado' => 'bot']);
+        $other = User::factory()->role('Asesor')->create();
+
+        $this->actingAs($this->owner)->getJson(route('chat.line-counts'))->assertOk()
+            ->assertJsonPath('all', 2)
+            ->assertJsonPath('personal.'.$this->account->id, 1);
+        $this->actingAs($other)->getJson(route('chat.line-counts'))->assertOk()
+            ->assertJsonPath('all', 1)
+            ->assertJsonMissingPath('personal.'.$this->account->id);
+
+        $this->actingAs($this->owner)->get(route('chat.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('inbox.personal.0.name', 'Celular ventas')->where('inbox.unread', 2));
+        $this->actingAs($other)->get(route('chat.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('inbox.personal', [])->where('inbox.unread', 1));
+    }
 }

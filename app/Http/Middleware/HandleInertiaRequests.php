@@ -56,12 +56,15 @@ class HandleInertiaRequests extends Middleware
             ] : null,
             'inbox' => $user && $user->can('chat') ? [
                 // Conversaciones abiertas con mensajes sin leer (contador del menú).
-                'unread' => fn () => \App\Models\Conversation::where('estado', '!=', 'cerrada')
+                'unread' => fn () => \App\Models\Conversation::visibleTo($user)->where('estado', '!=', 'cerrada')
                     ->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))
                     ->count(),
                 // Líneas de WhatsApp activas: con más de una, la bandeja muestra por cuál va cada chat.
                 'lines' => fn () => rescue(fn () => \App\Models\WhatsAppAccount::lines()
                     ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'label' => $a->label(), 'is_default' => $a->is_default])->values(), [], false),
+                // Números personales (Evolution) que el usuario atiende: cada uno es una línea más de la bandeja.
+                'personal' => fn () => rescue(fn () => \App\Models\PersonalAccount::visibleTo($user)->orderBy('name')->get()
+                    ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'phone' => $a->phone, 'connected' => $a->isConnected()])->values(), [], false),
                 // Canales con algo conectado además de WhatsApp (para el filtro de la bandeja).
                 'channels' => fn () => rescue(fn () => array_merge(
                     \App\Models\MetaPage::where('is_active', true)->exists() ? ['whatsapp', 'messenger', 'instagram'] : ['whatsapp'],

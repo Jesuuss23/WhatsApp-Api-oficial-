@@ -122,6 +122,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/chat/new-conversation', [ChatController::class, 'newConversation'])->name('chat.new-conversation');
         Route::post('/chat/availability', [\App\Http\Controllers\ChatRoutingController::class, 'availability'])->name('chat.availability');
         Route::get('/chat/list', [ChatController::class, 'list'])->name('chat.list');
+        Route::get('/chat/line-counts', [ChatController::class, 'lineCounts'])->name('chat.line-counts');
         Route::get('/api/inbox/search', [ChatController::class, 'search'])->middleware('throttle:60,1')->name('chat.search');
         Route::get('/chat/{id}', [ChatController::class, 'show'])->name('chat.show');
         Route::get('/chat/{id}/messages', [ChatController::class, 'messages'])->name('chat.messages');

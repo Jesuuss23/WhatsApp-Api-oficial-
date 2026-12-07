@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { Filter, Loader2, Plus, Search, X } from 'lucide-vue-next';
+import { Filter, Loader2, Phone, Plus, Search, Smartphone, X } from 'lucide-vue-next';
 import echo from '@/echo';
 import ConversationItem from '@/Components/Inbox/ConversationItem.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -24,14 +24,14 @@ const props = defineProps({
     activeId: { type: Number, default: null },
 });
 const emit = defineEmits(['open', 'new']);
-const { lines, multi: multiLine } = useLines();
+const { lines, multi: multiLine, personal, tabs: lineTabs } = useLines();
 const page = usePage();
 const channels = computed(() => page.props.inbox?.channels ?? ['whatsapp']);
 
 const items = ref([...(props.initial.items ?? [])]);
 const nextPage = ref(props.initial.next_page);
 const loading = ref(false);
-const showFilters = ref(!!(props.filters.tag_id || props.filters.asignado_a || props.filters.no_leidos || props.filters.linea || props.filters.canal));
+const showFilters = ref(!!(props.filters.tag_id || props.filters.asignado_a || props.filters.no_leidos || props.filters.canal));
 const searchInput = ref(null);
 
 const f = reactive({
@@ -41,15 +41,58 @@ const f = reactive({
     tag_id: props.filters.tag_id || null,
     no_leidos: !!props.filters.no_leidos,
     linea: props.filters.linea || null,
+    personal: props.filters.personal || null,
     canal: props.filters.canal || null,
 });
+
+/*
+ * Pestañas por línea (oficiales y números personales) con chats sin leer.
+ * Cambiar de pestaña filtra la lista al instante; Alt + 1…9 salta a una, Alt + 0 a «Todas».
+ */
+const showLineTabs = computed(() => lineTabs.value.length > 1);
+const counts = ref({ all: 0, official: {}, personal: {} });
+const lineTab = computed({
+    get: () => (f.personal ? `p${f.personal}` : f.linea ? `o${f.linea}` : 'all'),
+    set: (key) => {
+        const tab = lineTabs.value.find((t) => t.key === key);
+        f.linea = tab?.kind === 'official' ? tab.id : null;
+        f.personal = tab?.kind === 'personal' ? tab.id : null;
+    },
+});
+const lineTabOptions = computed(() => [
+    { value: 'all', label: 'Todas', count: counts.value.all || null },
+    ...lineTabs.value.map((t) => ({
+        value: t.key,
+        label: t.name,
+        icon: t.kind === 'personal' ? Smartphone : Phone,
+        count: (t.kind === 'personal' ? counts.value.personal?.[t.id] : counts.value.official?.[t.id]) || null,
+    })),
+]);
+let countsTimer = null;
+async function loadCounts() {
+    if (!showLineTabs.value) return;
+    try {
+        const { data } = await axios.get(route('chat.line-counts'));
+        counts.value = data;
+    } catch {
+        /* se reintenta con el próximo cambio */
+    }
+}
+const refreshCounts = () => {
+    clearTimeout(countsTimer);
+    countsTimer = setTimeout(loadCounts, 800);
+};
+function selectLine(index) {
+    const option = lineTabOptions.value[index];
+    if (option) lineTab.value = option.value;
+}
 
 const estadoTabs = [
     { value: null, label: 'Todos' },
     { value: 'humano', label: 'Asesor' },
     { value: 'bot', label: 'IA' },
 ];
-const activeFilterCount = computed(() => [f.asignado_a, f.tag_id, f.no_leidos, f.linea, f.canal].filter(Boolean).length);
+const activeFilterCount = computed(() => [f.asignado_a, f.tag_id, f.no_leidos, !showLineTabs.value && f.linea, f.canal].filter(Boolean).length);
 
 const params = (page = 1) => ({
     page,
@@ -59,6 +102,7 @@ const params = (page = 1) => ({
     tag_id: f.tag_id || undefined,
     no_leidos: f.no_leidos ? 1 : undefined,
     linea: f.linea || undefined,
+    personal: f.personal || undefined,
     canal: f.canal || undefined,
 });
 
@@ -95,10 +139,11 @@ watch(() => f.search, () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(reload, 300);
 });
-watch(() => [f.estado, f.asignado_a, f.tag_id, f.no_leidos, f.linea, f.canal], reload);
+watch(() => [f.estado, f.asignado_a, f.tag_id, f.no_leidos, f.linea, f.personal, f.canal], reload);
 
 function clearFilters() {
-    Object.assign(f, { asignado_a: null, tag_id: null, no_leidos: false, linea: null, canal: null });
+    Object.assign(f, { asignado_a: null, tag_id: null, no_leidos: false, canal: null });
+    if (!showLineTabs.value) f.linea = null;
 }
 
 // Lista virtual
@@ -122,16 +167,23 @@ watch(rows, (r) => {
 });
 
 // Tiempo real: la conversación que cambia sube al primer lugar.
+function lineMatches(conv) {
+    if (f.linea) {
+        if (conv.personal_line_id) return false;
+        const line = conv.line_id ?? lines.value.find((l) => l.is_default)?.id;
+        if (line !== f.linea) return false;
+    }
+    if (f.personal === 'todos' && !conv.personal_line_id) return false;
+    if (f.personal && f.personal !== 'todos' && conv.personal_line_id !== f.personal) return false;
+    return true;
+}
 function matches(conv) {
     if (f.estado === 'bot' && conv.estado !== 'bot') return false;
     if (f.estado === 'humano' && conv.estado === 'bot') return false;
     if (f.asignado_a === 'sin_asignar' && conv.asignado_id) return false;
     if (f.no_leidos && !conv.unread_count) return false;
     if (f.canal && (conv.channel ?? 'whatsapp') !== f.canal) return false;
-    if (f.linea) {
-        const line = conv.line_id ?? lines.value.find((l) => l.is_default)?.id;
-        if (line !== f.linea) return false;
-    }
+    if (!lineMatches(conv)) return false;
     if (f.tag_id && !conv.tags?.some((t) => t.id === f.tag_id)) return false;
     if (f.search) {
         const q = f.search.toLowerCase();
@@ -144,18 +196,27 @@ function onUpdated(data) {
     if (!conv?.id || conv.contact_name === undefined) return;
     const index = items.value.findIndex((c) => c.id === conv.id);
     if (index !== -1) items.value.splice(index, 1);
-    if (conv.estado !== 'cerrada' && (index !== -1 || matches(conv))) items.value.unshift({ ...(items.value[index] ?? {}), ...conv });
+    const before = index !== -1 ? items.value[index] : null;
+    // Si el chat cambió de línea y ya no corresponde a la pestaña, sale de la lista.
+    const merged = { ...(before ?? {}), ...conv };
+    if (conv.estado !== 'cerrada' && (before ? lineMatches(merged) : matches(merged))) items.value.unshift(merged);
+    refreshCounts();
 }
+// Cada número personal tiene su propio canal: solo lo escuchan quienes lo atienden.
+const personalChannels = computed(() => personal.value.map((p) => `conversations.personal.${p.id}`));
 onMounted(() => {
     try {
         echo.private('conversations').listen('.conversation.updated', onUpdated);
+        personalChannels.value.forEach((name) => echo.private(name).listen('.conversation.updated', onUpdated));
     } catch {
         /* sin tiempo real */
     }
+    loadCounts();
 });
 onBeforeUnmount(() => {
     try {
         echo.private('conversations').stopListening('.conversation.updated', onUpdated);
+        personalChannels.value.forEach((name) => echo.leave(name));
     } catch {
         /* nada */
     }
@@ -174,11 +235,14 @@ function move(delta) {
 /** El chat abierto se marca como leído en la lista. */
 function markRead(id) {
     const conv = items.value.find((c) => c.id === id);
-    if (conv) conv.unread_count = 0;
+    if (conv?.unread_count) {
+        conv.unread_count = 0;
+        refreshCounts();
+    }
 }
 watch(() => props.activeId, (id) => id && markRead(id), { immediate: true });
 
-defineExpose({ move, focusSearch: () => searchInput.value?.focus(), reload });
+defineExpose({ move, selectLine, focusSearch: () => searchInput.value?.focus(), reload });
 </script>
 
 <template>
@@ -194,6 +258,7 @@ defineExpose({ move, focusSearch: () => searchInput.value?.focus(), reload });
                     <button type="button" class="rounded p-1 text-fg-subtle hover:text-fg" aria-label="Limpiar búsqueda" @click="f.search = ''"><X class="h-3.5 w-3.5" /></button>
                 </template>
             </UiInput>
+            <UiTabs v-if="showLineTabs" v-model="lineTab" :options="lineTabOptions" variant="underline" size="sm" aria-label="Líneas de WhatsApp" />
             <UiTabs v-model="f.estado" :options="estadoTabs" size="sm" class="w-full [&>button]:flex-1 [&>button]:justify-center" />
             <div v-if="showFilters" class="grid grid-cols-2 gap-2">
                 <UiSelect v-model="f.asignado_a" size="sm" aria-label="Asignación">
@@ -209,7 +274,7 @@ defineExpose({ move, focusSearch: () => searchInput.value?.focus(), reload });
                     <option :value="null">Todos los canales</option>
                     <option v-for="c in channels" :key="c" :value="c">{{ CHANNELS[c] }}</option>
                 </UiSelect>
-                <UiSelect v-if="multiLine" v-model="f.linea" size="sm" aria-label="Número de WhatsApp" class="col-span-2">
+                <UiSelect v-if="multiLine && !showLineTabs" v-model="f.linea" size="sm" aria-label="Número de WhatsApp" class="col-span-2">
                     <option :value="null">Todos los números</option>
                     <option v-for="l in lines" :key="l.id" :value="l.id">{{ l.label }}</option>
                 </UiSelect>

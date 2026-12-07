@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { clearDraft, readDraft, saveDraft } from '@/lib/drafts';
 import { FileText, Mic, Pause, Paperclip, Play, SendHorizontal, X, Zap } from 'lucide-vue-next';
 import CommandPopup from '@/Components/CommandPopup.vue';
 import MediaPicker from '@/Components/Inbox/MediaPicker.vue';
@@ -25,6 +26,24 @@ const sendingCommand = ref(false);
 const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
 const commandMode = computed(() => text.value.startsWith('/'));
 
+// Borrador por chat: al cambiar de conversación y volver, lo escrito sigue ahí.
+onMounted(() => {
+    const draft = readDraft(props.conversationId);
+    if (draft) {
+        text.value = draft;
+        nextTick(resize);
+    }
+});
+let draftTimer = null;
+watch(text, (value) => {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => saveDraft(props.conversationId, value), 300);
+});
+onBeforeUnmount(() => {
+    clearTimeout(draftTimer);
+    saveDraft(props.conversationId, text.value);
+});
+
 function resize() {
     const el = textarea.value;
     if (!el) return;
@@ -36,6 +55,7 @@ function send() {
     const value = text.value;
     if (!value.trim()) return;
     text.value = '';
+    clearDraft(props.conversationId);
     emit('send-text', value, replyTo.value);
     replyTo.value = null;
     nextTick(resize);
