@@ -147,17 +147,27 @@ class DeliveryDispatchController extends Controller
     public function assignCourier(Request $request, DeliveryRun $run)
     {
         $data = $request->validate(['repartidor_id' => ['nullable', 'integer', 'exists:users,id']]);
-        if ($run->status !== DeliveryRun::PLANNED) {
-            throw ValidationException::withMessages(['repartidor_id' => 'El repartidor solo puede cambiarse antes de iniciar la salida.']);
-        }
-
         $courierId = $data['repartidor_id'] ? (int) $data['repartidor_id'] : null;
         if ($courierId && ! User::whereKey($courierId)->whereHas('rol', fn ($query) => $query->where('nombre', 'Repartidor'))->exists()) {
             throw ValidationException::withMessages(['repartidor_id' => 'Elige un usuario con rol de repartidor.']);
         }
 
-        $previousCourierId = $run->repartidor_id;
-        $run->update(['repartidor_id' => $courierId]);
+        $assignment = DB::transaction(function () use ($run, $courierId) {
+            $lockedRun = DeliveryRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if ($lockedRun->status !== DeliveryRun::PLANNED) {
+                throw ValidationException::withMessages(['repartidor_id' => 'El repartidor solo puede cambiarse antes de iniciar la salida.']);
+            }
+            if ($lockedRun->delivery_date->format('Y-m-d') < now(self::TIMEZONE)->toDateString()) {
+                throw ValidationException::withMessages(['repartidor_id' => 'No se puede asignar un repartidor a una salida pasada.']);
+            }
+
+            $previousCourierId = $lockedRun->repartidor_id;
+            $lockedRun->update(['repartidor_id' => $courierId]);
+
+            return ['run' => $lockedRun->fresh(), 'previous_id' => $previousCourierId];
+        });
+        $run = $assignment['run'];
+        $previousCourierId = $assignment['previous_id'];
         Audit::log('delivery.run_courier_assigned', $run, [
             'previous_repartidor_id' => $previousCourierId,
             'repartidor_id' => $courierId,
@@ -207,6 +217,14 @@ class DeliveryDispatchController extends Controller
             if ($lockedRun->status !== DeliveryRun::PLANNED || $lockedOrder->status !== 'aprobado_delivery' || $lockedOrder->delivery_run_id) {
                 throw ValidationException::withMessages(['order' => 'La salida o el pedido cambió. Actualiza el tablero e inténtalo de nuevo.']);
             }
+            $lockedCutoffAt = $this->cutoffAt(
+                $lockedRun->delivery_date->format('Y-m-d'),
+                substr((string) $lockedRun->cutoff_time, 0, 5),
+                (int) $lockedRun->cutoff_days_before
+            );
+            if (now(self::TIMEZONE)->greaterThan($lockedCutoffAt)) {
+                throw ValidationException::withMessages(['run' => 'La hora límite para agregar pedidos a esta salida ya pasó.']);
+            }
             $count = $lockedRun->orders()->count();
             if ($lockedRun->max_stops && $count >= $lockedRun->max_stops) {
                 throw ValidationException::withMessages(['order' => 'Esta salida ya alcanzó su máximo de pedidos.']);
@@ -238,17 +256,21 @@ class DeliveryDispatchController extends Controller
 
     public function removeOrder(Request $request, DeliveryRun $run, Order $order)
     {
-        if ($run->status !== DeliveryRun::PLANNED || (int) $order->delivery_run_id !== (int) $run->id) {
-            throw ValidationException::withMessages(['order' => 'El pedido no se puede retirar de esta salida.']);
-        }
+        DB::transaction(function () use ($run, $order) {
+            $lockedRun = DeliveryRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($lockedRun->status !== DeliveryRun::PLANNED || (int) $lockedOrder->delivery_run_id !== (int) $lockedRun->id) {
+                throw ValidationException::withMessages(['order' => 'El pedido no se puede retirar de esta salida.']);
+            }
 
-        $order->update([
-            'delivery_run_id' => null,
-            'delivery_window_start' => null,
-            'delivery_window_end' => null,
-            'route_position' => null,
-        ]);
-        Audit::log('delivery.run_order_removed', $order, ['delivery_run_id' => $run->id]);
+            $lockedOrder->update([
+                'delivery_run_id' => null,
+                'delivery_window_start' => null,
+                'delivery_window_end' => null,
+                'route_position' => null,
+            ]);
+        });
+        Audit::log('delivery.run_order_removed', $order->fresh(), ['delivery_run_id' => $run->id]);
 
         return back()->with('success', "Pedido #{$order->id} retirado de la salida.");
     }
