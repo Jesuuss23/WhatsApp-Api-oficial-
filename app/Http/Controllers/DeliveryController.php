@@ -326,6 +326,8 @@ class DeliveryController extends Controller
                 if ($run->started_at && $arrivedAt->lessThan($run->started_at)) {
                     throw ValidationException::withMessages(['arrived_at' => 'La llegada no puede ser anterior al inicio de la salida.']);
                 }
+            }
+
             if ($fresh->status === 'entregado' && $fresh->delivered_at && $arrivedAt->greaterThan($fresh->delivered_at)) {
                 throw ValidationException::withMessages(['arrived_at' => 'La llegada no puede ser posterior a la entrega.']);
             }
