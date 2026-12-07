@@ -41,14 +41,26 @@ class DeliveryController extends Controller
 
         $courierId = $isCourier ? $user->id : ($request->integer('repartidor_id') ?: null);
         $orders = $courierId ? $this->route($courierId) : collect();
-        $activeRun = $isCourier
-            ? DeliveryRun::query()->where('repartidor_id', $user->id)->where('status', DeliveryRun::IN_ROUTE)->latest('started_at')->first()
+        $activeRun = $courierId
+            ? DeliveryRun::query()->where('repartidor_id', $courierId)->where('status', DeliveryRun::IN_ROUTE)->latest('started_at')->first()
             : null;
         $depot = DeliverySetting::current();
         $start = $depot->hasDepot() ? [$depot->depot_lat, $depot->depot_lng] : null;
+        $estimates = $activeRun
+            ? $this->routes->estimateRun($activeRun, $orders->where('delivery_run_id', $activeRun->id), $depot)
+            : [];
 
         return Inertia::render('Delivery/Dashboard', [
-            'orders' => $orders->map(fn (Order $o) => self::present($o))->values(),
+            'orders' => $orders->map(function (Order $o) use ($estimates) {
+                $presented = self::present($o);
+                $estimate = $estimates[$o->id] ?? null;
+                $presented['estimated_at'] = $estimate['estimated_at'] ?? null;
+                $presented['eta_window_risk'] = $estimate['window_risk'] ?? false;
+                $presented['eta_overdue'] = $estimate['overdue'] ?? false;
+                $presented['eta_location_approximate'] = $estimate['location_approximate'] ?? false;
+
+                return $presented;
+            })->values(),
             'activeRun' => $activeRun ? [
                 'id' => $activeRun->id,
                 'name' => $activeRun->name,
@@ -481,23 +493,44 @@ class DeliveryController extends Controller
     /** Punto de partida de las rutas: un enlace de Google Maps o «-12.05, -77.04». */
     public function updateSettings(Request $request)
     {
-        $data = $request->validate(['depot_address' => ['nullable', 'string', 'max:255']]);
+        $data = $request->validate([
+            'depot_address' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'average_speed_kmh' => ['sometimes', 'required', 'numeric', 'between:5,80'],
+            'distance_margin_percent' => ['sometimes', 'required', 'integer', 'between:0,100'],
+            'stop_service_minutes' => ['sometimes', 'required', 'integer', 'between:0,120'],
+        ]);
         $settings = DeliverySetting::current();
-        $text = trim((string) ($data['depot_address'] ?? ''));
+        $changes = [];
 
-        if ($text === '') {
-            $settings->update(['depot_address' => null, 'depot_lat' => null, 'depot_lng' => null]);
-        } else {
-            $coords = DeliveryRoute::fromText($text);
-            if (! $coords) {
-                throw ValidationException::withMessages(['depot_address' => 'Pega un enlace de Google Maps que tenga coordenadas (con «@-12.0…,-77.0…») o escríbelas así: -12.0464, -77.0428.']);
+        if (array_key_exists('depot_address', $data)) {
+            $text = trim((string) ($data['depot_address'] ?? ''));
+            if ($text === '') {
+                $changes['depot_address'] = null;
+                $changes['depot_lat'] = null;
+                $changes['depot_lng'] = null;
+            } else {
+                $coords = DeliveryRoute::fromText($text);
+                if (! $coords) {
+                    throw ValidationException::withMessages(['depot_address' => 'Pega un enlace de Google Maps que tenga coordenadas (con «@-12.0…,-77.0…») o escríbelas así: -12.0464, -77.0428.']);
+                }
+                $changes['depot_address'] = $text;
+                $changes['depot_lat'] = $coords[0];
+                $changes['depot_lng'] = $coords[1];
             }
-            $settings->update(['depot_address' => $text, 'depot_lat' => $coords[0], 'depot_lng' => $coords[1]]);
         }
 
-        Audit::log('delivery.settings_updated', $settings, ['depot' => $settings->depot_address]);
+        foreach (['average_speed_kmh', 'distance_margin_percent', 'stop_service_minutes'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $changes[$field] = $data[$field];
+            }
+        }
 
-        return back()->with('success', 'Punto de partida guardado. Las rutas nuevas salen desde ahí.');
+        if ($changes) {
+            $settings->update($changes);
+        }
+        Audit::log('delivery.settings_updated', $settings, ['updated_fields' => array_keys($changes)]);
+
+        return back()->with('success', 'Parámetros de ubicación y estimación guardados.');
     }
 
     // ---------------------------------------------------------------------
@@ -507,6 +540,7 @@ class DeliveryController extends Controller
     public function schedules()
     {
         $today = now('America/Lima')->toDateString();
+        $routeSettings = DeliverySetting::current();
         $schedules = DeliverySchedule::query()->orderBy('weekday')->orderBy('departure_time')->get();
         $exceptions = DeliveryScheduleException::query()
             ->with('schedule')
@@ -551,6 +585,11 @@ class DeliveryController extends Controller
                 'note' => $exception->note,
             ])->values(),
             'preview' => $this->schedulePreview(),
+            'routeEstimates' => [
+                'average_speed_kmh' => (float) $routeSettings->average_speed_kmh,
+                'distance_margin_percent' => (int) $routeSettings->distance_margin_percent,
+                'stop_service_minutes' => (int) $routeSettings->stop_service_minutes,
+            ],
         ]);
     }
 
