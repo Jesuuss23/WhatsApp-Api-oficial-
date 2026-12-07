@@ -211,6 +211,8 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                         <dd class="min-w-0 break-words text-fg">
                             {{ order.address }}
                             <span v-if="order.reference" class="block text-xs text-fg-muted">Ref.: {{ order.reference }}</span>
+                            <span v-if="order.delivery_run" class="block text-xs text-fg-muted">Salida: {{ order.delivery_run.name }} · {{ order.delivery_run.departure_time }}</span>
+                            <span v-if="order.delivery_window_start && order.delivery_window_end" class="block text-xs text-fg-muted">Entregar entre {{ order.delivery_window_start }} y {{ order.delivery_window_end }}</span>
                             <span v-if="order.location" class="block text-2xs text-fg-subtle">Ubicación: {{ sourceLabel[order.location.source] || order.location.source }}</span>
                         </dd>
                     </div>
