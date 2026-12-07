@@ -1,0 +1,286 @@
+<script setup>
+import { computed, ref, watch } from 'vue';
+import { router, useForm } from '@inertiajs/vue3';
+import {
+    CalendarClock, Clock3, MapPin, Package, Play, Plus, Search, Trash2, Truck, UserRound, X,
+} from 'lucide-vue-next';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiEmpty, UiField, UiInput } from '@/Components/ui';
+
+const props = defineProps({
+    date: { type: String, required: true },
+    today: { type: String, required: true },
+    closure: { type: String, default: null },
+    departures: { type: Array, default: () => [] },
+    runs: { type: Array, default: () => [] },
+    couriers: { type: Array, default: () => [] },
+    availableOrders: { type: Array, default: () => [] },
+});
+
+const selectedDate = ref(props.date);
+const search = ref('');
+const selectedOrder = ref(null);
+const showAssign = ref(false);
+const orderForm = useForm({
+    run_id: null,
+    delivery_window_start: '',
+    delivery_window_end: '',
+});
+
+watch(() => props.date, (value) => { selectedDate.value = value; });
+watch(selectedDate, (value) => {
+    if (value && value !== props.date) {
+        router.get(route('delivery.dispatch'), { date: value }, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    }
+});
+
+const filteredOrders = computed(() => {
+    const term = search.value.trim().toLowerCase();
+    if (!term) return props.availableOrders;
+    return props.availableOrders.filter((order) =>
+        [order.client_name, order.phone, order.district, order.address, order.details, String(order.id)]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(term),
+    );
+});
+
+function canAddOrder(run) {
+    return run.status === 'planned'
+        && run.accepts_orders
+        && (!run.max_stops || run.order_count < run.max_stops);
+}
+
+function openAssign(order) {
+    selectedOrder.value = order;
+    orderForm.reset();
+    orderForm.clearErrors();
+    orderForm.run_id = props.runs.find(canAddOrder)?.id ?? null;
+    showAssign.value = true;
+}
+
+function assignOrder() {
+    if (!selectedOrder.value || !orderForm.run_id) return;
+    orderForm.post(route('delivery.dispatch.runs.orders.store', {
+        run: orderForm.run_id,
+        order: selectedOrder.value.id,
+    }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            showAssign.value = false;
+            selectedOrder.value = null;
+            orderForm.reset();
+        },
+    });
+}
+
+function createRun(departure) {
+    router.post(route('delivery.dispatch.runs.store'), {
+        date: props.date,
+        source_type: departure.source_type,
+        source_id: departure.source_id,
+    }, { preserveScroll: true });
+}
+
+function changeCourier(run, event) {
+    router.put(route('delivery.dispatch.runs.courier', { run: run.id }), {
+        repartidor_id: event.target.value || null,
+    }, { preserveScroll: true });
+}
+
+function removeOrder(run, order) {
+    if (!confirm('¿Retirar el pedido #' + order.id + ' de esta salida?')) return;
+    router.delete(route('delivery.dispatch.runs.orders.destroy', {
+        run: run.id,
+        order: order.id,
+    }), { preserveScroll: true });
+}
+
+function startRun(run) {
+    if (!confirm('¿Iniciar la salida ' + run.name + '? Sus pedidos pasarán a “en ruta” y aparecerán en el recorrido del repartidor.')) return;
+    router.post(route('delivery.runs.start', { run: run.id }), {}, { preserveScroll: true });
+}
+
+function statusLabel(status) {
+    return ({
+        planned: 'Programada',
+        in_route: 'En ruta',
+        completed: 'Completada',
+        cancelled: 'Cancelada',
+    })[status] ?? status;
+}
+
+function statusTone(status) {
+    return status === 'completed' ? 'success' : status === 'in_route' ? 'info' : status === 'cancelled' ? 'danger' : 'warning';
+}
+
+function startHint(run) {
+    if (!run.repartidor_id) return 'Asigna un repartidor para iniciar.';
+    if (!run.order_count) return 'Agrega al menos un pedido.';
+    if (props.date !== props.today) return 'La salida se inicia el día programado.';
+    return 'Disponible desde las ' + run.departure_time + '.';
+}
+</script>
+
+<template>
+    <AuthenticatedLayout title="Despacho diario">
+        <PageHeader title="Despacho diario" description="Programa pedidos aprobados en una salida, asigna al repartidor e inicia la ruta cuando llegue la hora.">
+            <UiButton :href="route('delivery.schedules')" :icon="CalendarClock" size="sm">Horarios</UiButton>
+            <UiButton :href="route('delivery.index')" :icon="Truck" size="sm">Repartos activos</UiButton>
+        </PageHeader>
+
+        <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <UiField label="Fecha del despacho">
+                <UiInput v-model="selectedDate" type="date" />
+            </UiField>
+            <p class="text-sm text-fg-muted">Las salidas futuras quedan programadas; el repartidor las recibe al iniciar el recorrido.</p>
+        </div>
+
+        <UiAlert v-if="closure" tone="warning" class="mb-4">
+            Este día está marcado como cerrado: {{ closure }} Las salidas adicionales autorizadas siguen disponibles abajo.
+        </UiAlert>
+
+        <UiCard title="Salidas del calendario" :padded="false" class="mb-4">
+            <UiEmpty v-if="!departures.length" :icon="CalendarClock" title="No hay salidas para esta fecha" description="Agrega un horario semanal o una salida excepcional desde Horarios de delivery." compact />
+            <div v-else class="divide-y divide-line">
+                <div v-for="departure in departures" :key="departure.source_type + '-' + departure.source_id" class="flex flex-wrap items-center justify-between gap-3 p-3">
+                    <div class="min-w-0">
+                        <p class="font-medium text-fg">{{ departure.name }} <span class="text-fg-subtle">· sale {{ departure.departure_time }}</span></p>
+                        <p class="text-sm text-fg-muted">
+                            Pedidos hasta {{ departure.cutoff_days_before ? 'el día anterior' : 'hoy' }} a las {{ departure.cutoff_time }}
+                            <span v-if="departure.max_stops"> · máximo {{ departure.max_stops }} pedidos</span>
+                        </p>
+                    </div>
+                    <div v-if="departure.run_id" class="flex items-center gap-2">
+                        <UiBadge :tone="statusTone(departure.run_status)">{{ statusLabel(departure.run_status) }}</UiBadge>
+                        <a :href="'#run-' + departure.run_id" class="text-sm font-medium text-accent hover:underline">Ver salida</a>
+                    </div>
+                    <UiButton v-else-if="departure.can_create" variant="primary" size="sm" :icon="Plus" @click="createRun(departure)">
+                        Agregar al despacho
+                    </UiButton>
+                    <span v-else class="text-sm text-fg-subtle">La hora límite de pedidos ya pasó</span>
+                </div>
+            </div>
+        </UiCard>
+
+        <div class="mb-4 grid gap-4 xl:grid-cols-2">
+            <UiCard title="Pedidos disponibles" :padded="false">
+                <template #actions>
+                    <div class="relative w-full max-w-64">
+                        <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
+                        <UiInput v-model="search" class="pl-9" placeholder="Buscar cliente, distrito o pedido" />
+                    </div>
+                </template>
+                <UiEmpty v-if="!filteredOrders.length" :icon="Package" title="No hay pedidos aprobados disponibles" description="Los pedidos aprobados para delivery aparecerán aquí hasta que se programen." compact />
+                <div v-else class="max-h-[34rem] divide-y divide-line overflow-y-auto">
+                    <div v-for="order in filteredOrders" :key="order.id" class="flex items-start justify-between gap-3 p-3">
+                        <div class="min-w-0">
+                            <p class="font-medium text-fg">#{{ order.id }} · {{ order.client_name }}</p>
+                            <p class="text-sm text-fg-muted">{{ order.district }} · {{ order.address }}</p>
+                            <p class="mt-1 truncate text-xs text-fg-subtle">{{ order.details }}</p>
+                            <p class="mt-1 text-xs text-fg-subtle">{{ order.phone }} <span v-if="order.seller">· {{ order.seller }}</span></p>
+                        </div>
+                        <div class="shrink-0 text-right">
+                            <p class="mb-2 text-sm font-medium text-fg">S/ {{ Number(order.total).toFixed(2) }}</p>
+                            <UiButton size="xs" variant="primary" :disabled="!runs.some(canAddOrder)" @click="openAssign(order)">Programar</UiButton>
+                        </div>
+                    </div>
+                </div>
+            </UiCard>
+
+            <div class="space-y-4">
+                <UiCard v-for="run in runs" :id="'run-' + run.id" :key="run.id" :padded="false">
+                    <template #title>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span>{{ run.name }} · {{ run.departure_time }}</span>
+                            <UiBadge :tone="statusTone(run.status)">{{ statusLabel(run.status) }}</UiBadge>
+                        </div>
+                    </template>
+                    <div class="border-b border-line p-3">
+                        <UiField label="Repartidor">
+                            <select
+                                :value="run.repartidor_id || ''"
+                                :disabled="run.status !== 'planned'"
+                                class="ui-input w-full"
+                                @change="changeCourier(run, $event)"
+                            >
+                                <option value="">Sin asignar</option>
+                                <option v-for="courier in couriers" :key="courier.id" :value="courier.id">{{ courier.name }}</option>
+                            </select>
+                        </UiField>
+                        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-sm text-fg-muted">
+                                {{ run.order_count }} pedido{{ run.order_count === 1 ? '' : 's' }}
+                                <span v-if="run.max_stops">· máximo {{ run.max_stops }}</span>
+                                <span v-if="run.courier">· {{ run.courier }}</span>
+                            </p>
+                            <div class="flex items-center gap-2">
+                                <span v-if="run.status === 'planned'" class="text-xs text-fg-subtle">{{ startHint(run) }}</span>
+                                <UiButton v-if="run.status === 'planned'" variant="primary" size="sm" :icon="Play" :disabled="!run.can_start" @click="startRun(run)">Iniciar salida</UiButton>
+                                <p v-else-if="run.started_at" class="text-xs text-fg-muted">Inició {{ new Date(run.started_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <UiEmpty v-if="!run.orders.length" :icon="Package" title="Aún no hay pedidos" description="Agrega pedidos aprobados a esta salida." compact />
+                    <div v-else class="divide-y divide-line">
+                        <div v-for="order in run.orders" :key="order.id" class="flex items-start justify-between gap-3 p-3">
+                            <div class="min-w-0">
+                                <p class="font-medium text-fg">#{{ order.id }} · {{ order.client_name }} <span v-if="order.window_start" class="text-fg-subtle">· {{ order.window_start }}–{{ order.window_end }}</span></p>
+                                <p class="text-sm text-fg-muted">{{ order.district }} · {{ order.address }}</p>
+                                <p class="mt-1 truncate text-xs text-fg-subtle">{{ order.details }}</p>
+                            </div>
+                            <div class="flex shrink-0 items-center gap-2">
+                                <UiBadge v-if="run.status !== 'planned'" :tone="order.status === 'entregado' ? 'success' : 'info'">{{ order.status === 'entregado' ? 'Entregado' : 'En ruta' }}</UiBadge>
+                                <span class="text-sm font-medium text-fg">S/ {{ Number(order.total).toFixed(2) }}</span>
+                                <UiButton v-if="run.status === 'planned'" size="xs" variant="danger-soft" icon-only :icon="Trash2" aria-label="Retirar pedido" @click="removeOrder(run, order)" />
+                            </div>
+                        </div>
+                    </div>
+                </UiCard>
+                <UiEmpty v-if="!runs.length" :icon="Truck" title="Todavía no hay salidas en despacho" description="Agrega una de las salidas disponibles para comenzar a organizar los pedidos." compact />
+            </div>
+        </div>
+
+        <div v-if="showAssign && selectedOrder" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="showAssign = false">
+            <UiCard class="w-full max-w-lg" :padded="false">
+                <template #title>
+                    <div class="flex items-center justify-between gap-3">
+                        <span>Programar pedido #{{ selectedOrder.id }}</span>
+                        <UiButton size="xs" variant="ghost" icon-only :icon="X" aria-label="Cerrar" @click="showAssign = false" />
+                    </div>
+                </template>
+                <form class="space-y-4 p-4" @submit.prevent="assignOrder">
+                    <p class="text-sm text-fg-muted">{{ selectedOrder.client_name }} · {{ selectedOrder.district }} · {{ selectedOrder.address }}</p>
+                    <UiField label="Salida programada" :error="orderForm.errors.run">
+                        <select v-model.number="orderForm.run_id" class="ui-input w-full" required>
+                            <option :value="null" disabled>Elige una salida disponible</option>
+                            <option v-for="run in runs.filter(canAddOrder)" :key="run.id" :value="run.id">
+                                {{ run.name }} · {{ run.departure_time }} · {{ run.order_count }} pedidos
+                            </option>
+                        </select>
+                    </UiField>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <UiField label="Ventana de entrega desde" :error="orderForm.errors.delivery_window_start" hint="Opcional">
+                            <UiInput v-model="orderForm.delivery_window_start" type="time" />
+                        </UiField>
+                        <UiField label="Ventana hasta" :error="orderForm.errors.delivery_window_end" hint="Opcional; debe ser posterior">
+                            <UiInput v-model="orderForm.delivery_window_end" type="time" />
+                        </UiField>
+                    </div>
+                    <UiAlert v-if="orderForm.errors.order" tone="warning">{{ orderForm.errors.order }}</UiAlert>
+                </form>
+                <template #footer>
+                    <div class="flex justify-end gap-2">
+                        <UiButton variant="ghost" :icon="X" @click="showAssign = false">Cancelar</UiButton>
+                        <UiButton variant="primary" :icon="Package" :loading="orderForm.processing" :disabled="!orderForm.run_id" @click="assignOrder">Programar pedido</UiButton>
+                    </div>
+                </template>
+            </UiCard>
+        </div>
+    </AuthenticatedLayout>
+</template>
