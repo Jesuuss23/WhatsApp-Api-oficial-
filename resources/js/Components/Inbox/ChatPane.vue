@@ -106,9 +106,46 @@ function onScroll() {
     floatTimer = setTimeout(() => (floating.value = ''), 1200);
 }
 
+let readRequestPending = false;
+let readAgain = false;
+let pendingReadWhenVisible = false;
+let paneDisposed = false;
+
+function markActiveConversationRead() {
+    if (document.visibilityState !== 'visible') {
+        pendingReadWhenVisible = true;
+        return;
+    }
+    if (readRequestPending) {
+        readAgain = true;
+        return;
+    }
+
+    readRequestPending = true;
+    pendingReadWhenVisible = false;
+    axios.post(route('chat.read', props.active.id))
+        .catch(() => {
+            pendingReadWhenVisible = true;
+        })
+        .finally(() => {
+            readRequestPending = false;
+            if (!paneDisposed && readAgain && document.visibilityState === 'visible') {
+                readAgain = false;
+                markActiveConversationRead();
+            }
+        });
+}
+
+function onVisibilityChange() {
+    if (document.visibilityState === 'visible' && pendingReadWhenVisible) {
+        markActiveConversationRead();
+    }
+}
+
 function incoming(data) {
     const known = list.value.some((m) => (data.id && m.id === data.id) || (data.client_id && m.client_id === data.client_id));
     sender.upsert(data);
+    if (data.from === 'contact') markActiveConversationRead();
     if (atBottom.value || data.from === 'agent') scrollToBottom(true);
     else if (!known) unseen.value++;
 }
@@ -157,6 +194,7 @@ async function toggleFavorite(ruta) {
 
 const channel = `conversation.${props.active.id}`;
 onMounted(() => {
+    document.addEventListener('visibilitychange', onVisibilityChange);
     scrollToBottom();
     requestAnimationFrame(() => scrollToBottom());
     if (window.ResizeObserver && scroller.value) {
@@ -176,6 +214,8 @@ onMounted(() => {
     }
 });
 onBeforeUnmount(() => {
+    paneDisposed = true;
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     resizer?.disconnect();
     try {
         echo.leave(channel);

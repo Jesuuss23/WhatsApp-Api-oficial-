@@ -36,8 +36,6 @@ class ChatController extends Controller
     public function show(Request $request, $id)
     {
         $conversation = Conversation::with(['contact.tags', 'user'])->findOrFail($id);
-        $contact = $conversation->contact;
-
         // Últimos mensajes; los anteriores se piden al desplazarse hacia arriba.
         $page = $conversation->messages()
             ->with(['attachments', 'location', 'replyTo', 'quickReply.archivo', 'user'])
@@ -48,15 +46,8 @@ class ChatController extends Controller
         $messages = $page->take(self::MESSAGES_PAGE)->reverse()->values()
             ->map(fn ($message) => MessagePresenter::toArray($message));
 
-        // Lectura: este usuario la leyó y el cliente ve el doble check azul.
-        MessageRead::updateOrCreate(
-            ['conversation_id' => $conversation->id, 'user_id' => auth()->id()],
-            ['read_at' => now()]
-        );
-        \App\Jobs\MarkMessagesAsReadJob::dispatch($conversation->id);
-        $contact->update(['contador_sin_leer' => 0]);
-        $conversation->update(['ultimo_lector_id' => auth()->id()]);
-        ConversationPresenter::broadcast($conversation);
+        $this->markConversationAsRead($conversation);
+
 
         return Inertia::render('Chat/Inbox', $this->inboxProps($request) + [
             'active' => $this->activeConversation($conversation),
@@ -66,6 +57,27 @@ class ChatController extends Controller
             'paymentMethods' => fn () => PaymentMethod::where('is_active', true)->get(),
             'deliveryZones' => fn () => DeliveryZone::where('is_active', true)->get(),
         ]);
+    }
+
+    /** Marca como leído un chat que sigue abierto en la bandeja. */
+    public function markRead($id)
+    {
+        $conversation = Conversation::with('contact')->findOrFail($id);
+        $this->markConversationAsRead($conversation);
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function markConversationAsRead(Conversation $conversation): void
+    {
+        MessageRead::updateOrCreate(
+            ['conversation_id' => $conversation->id, 'user_id' => auth()->id()],
+            ['read_at' => now()]
+        );
+        \App\Jobs\MarkMessagesAsReadJob::dispatch($conversation->id);
+        $conversation->contact->update(['contador_sin_leer' => 0]);
+        $conversation->update(['ultimo_lector_id' => auth()->id()]);
+        ConversationPresenter::broadcast($conversation);
     }
 
     /** Siguiente página de la lista de conversaciones (desplazamiento infinito). */
