@@ -120,6 +120,7 @@ function statusTone(status) {
 }
 
 function startHint(run) {
+    if (run.courier_busy) return 'El repartidor tiene otra salida en curso.';
     if (!run.repartidor_id) return 'Asigna un repartidor para iniciar.';
     if (!run.order_count) return 'Agrega al menos un pedido.';
     if (props.date !== props.today) return 'La salida se inicia el día programado.';
