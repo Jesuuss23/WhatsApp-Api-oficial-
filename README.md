@@ -393,6 +393,12 @@ o automático según el equipo (se elige en el menú del usuario o en Perfil).
 - En el despacho, «Mapa del despacho» muestra las salidas planificadas (un color por salida) y los pedidos sin programar, y avisa cuántos pedidos solo tienen el centro del distrito. Desde ahí, o con el botón del pin en cada pedido, se fija la ubicación exacta. El seguimiento en vivo usa el mismo mapa con las paradas y el repartidor.
 - El repartidor puede abrir el mapa de su ruta con «Ver mapa» (necesita señal).
 
+### Rutas por calles con Google (opcional)
+
+En «Horarios de delivery» el superadministrador puede guardar una clave de Google Cloud (Routes API, con facturación) y un tope de consultas al mes. Con clave y punto de partida, el orden de las paradas se pide a Google (`computeRoutes` con `optimizeWaypointOrder`, por calles y tráfico): la última parada del cálculo por distancia queda como destino y Google ordena las demás. Cada reordenamiento es una consulta y el uso del mes se ve en la misma tarjeta.
+
+Sin clave, sin punto de partida, con más de 26 paradas, al llegar al tope o si Google falla (el último error se muestra ahí), se usa el cálculo por distancia de siempre. La clave se guarda cifrada y nunca se muestra.
+
 ## Avisos al cliente y campañas
 
 - **Avisos automáticos** (Automatización → Avisos automáticos): pedido confirmado, en camino y

@@ -223,6 +223,8 @@ class DeliveryRoute
 
         $start = $depot->hasDepot() ? [$depot->depot_lat, $depot->depot_lng] : null;
         $route = self::twoOpt(self::nearestNeighbor($points, $start), $points, $start);
+        // Con clave de Google, el orden se calcula por calles y tráfico.
+        $route = app(GoogleRoutes::class)->order($depot, $points, $route) ?? $route;
         $byId = $orders->keyBy('id');
 
         return collect($route)->map(fn ($id) => $byId[$id])->concat($unknown)->values();
