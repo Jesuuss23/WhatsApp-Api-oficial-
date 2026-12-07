@@ -18,6 +18,7 @@ export const sections = [
             { label: 'Pedidos', route: 'orders.index', match: 'orders.*', icon: ClipboardList, can: 'orders' },
             { label: 'Delivery', route: 'delivery.index', match: 'delivery.index', icon: Truck, can: 'delivery' },
             { label: 'Caja del reparto', route: 'delivery.settlement', match: 'delivery.settlement', icon: Wallet, can: 'delivery.settle' },
+            { label: 'Horarios de delivery', route: 'delivery.schedules', match: 'delivery.schedules', icon: CalendarClock, can: 'delivery.settle' },
             { label: 'Alertas', route: 'ai-alerts.index', match: 'ai-alerts.*', icon: BellRing, can: 'alerts' },
             { label: 'Equipo', route: 'internal-chat.index', match: 'internal-chat.*', icon: MessagesSquare },
             { label: 'Turnos de chats', route: 'chat-routing.index', match: 'chat-routing.*', icon: CalendarClock, can: 'chat.routing' },

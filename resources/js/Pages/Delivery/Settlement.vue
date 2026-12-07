@@ -68,6 +68,7 @@ function saveDepot() {
     <AuthenticatedLayout title="Caja del reparto">
         <PageHeader title="Caja del reparto" description="Efectivo que cada repartidor debía cobrar en el día, lo que marcó como cobrado y lo que entregó.">
             <UiButton :href="route('delivery.index')" :icon="Package" size="sm">Repartos</UiButton>
+            <UiButton :href="route('delivery.schedules')" size="sm">Horarios</UiButton>
         </PageHeader>
 
         <!-- Selector de día -->
