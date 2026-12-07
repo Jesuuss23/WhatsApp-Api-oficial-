@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\DeliverySetting;
+use App\Models\DeliverySchedule;
+use App\Models\DeliveryScheduleException;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Delivery\CashBook;
@@ -312,4 +314,261 @@ class DeliveryController extends Controller
 
         return back()->with('success', 'Punto de partida guardado. Las rutas nuevas salen desde ahí.');
     }
+
+    // ---------------------------------------------------------------------
+    // Calendario semanal de salidas y excepciones por fecha
+    // ---------------------------------------------------------------------
+
+    public function schedules()
+    {
+        $today = now('America/Lima')->toDateString();
+        $schedules = DeliverySchedule::query()->orderBy('weekday')->orderBy('departure_time')->get();
+        $exceptions = DeliveryScheduleException::query()
+            ->with('schedule')
+            ->whereDate('exception_date', '>=', $today)
+            ->orderBy('exception_date')
+            ->orderBy('departure_time')
+            ->orderBy('id')
+            ->get();
+
+        return Inertia::render('Delivery/Schedules', [
+            'today' => $today,
+            'weekdays' => [
+                ['value' => 1, 'label' => 'Lunes'],
+                ['value' => 2, 'label' => 'Martes'],
+                ['value' => 3, 'label' => 'Miércoles'],
+                ['value' => 4, 'label' => 'Jueves'],
+                ['value' => 5, 'label' => 'Viernes'],
+                ['value' => 6, 'label' => 'Sábado'],
+                ['value' => 7, 'label' => 'Domingo'],
+            ],
+            'schedules' => $schedules->map(fn (DeliverySchedule $schedule) => [
+                'id' => $schedule->id,
+                'name' => $schedule->name,
+                'weekday' => (int) $schedule->weekday,
+                'departure_time' => substr((string) $schedule->departure_time, 0, 5),
+                'cutoff_time' => substr((string) $schedule->cutoff_time, 0, 5),
+                'cutoff_days_before' => (int) $schedule->cutoff_days_before,
+                'max_stops' => $schedule->max_stops,
+                'is_active' => (bool) $schedule->is_active,
+            ])->values(),
+            'exceptions' => $exceptions->map(fn (DeliveryScheduleException $exception) => [
+                'id' => $exception->id,
+                'exception_date' => $exception->exception_date->format('Y-m-d'),
+                'kind' => $exception->kind,
+                'schedule_id' => $exception->schedule_id,
+                'schedule_name' => $exception->schedule?->name,
+                'name' => $exception->name,
+                'departure_time' => $exception->departure_time ? substr((string) $exception->departure_time, 0, 5) : null,
+                'cutoff_time' => $exception->cutoff_time ? substr((string) $exception->cutoff_time, 0, 5) : null,
+                'cutoff_days_before' => $exception->cutoff_days_before,
+                'max_stops' => $exception->max_stops,
+                'note' => $exception->note,
+            ])->values(),
+            'preview' => $this->schedulePreview($schedules),
+        ]);
+    }
+
+    public function storeSchedule(Request $request)
+    {
+        $data = $this->validatedSchedule($request);
+        $schedule = DeliverySchedule::create($data);
+        Audit::log('delivery.schedule_created', $schedule, $schedule->only([
+            'name', 'weekday', 'departure_time', 'cutoff_time', 'cutoff_days_before', 'max_stops', 'is_active',
+        ]));
+
+        return back()->with('success', 'Salida semanal guardada.');
+    }
+
+    public function updateSchedule(Request $request, DeliverySchedule $schedule)
+    {
+        $data = $this->validatedSchedule($request);
+        $schedule->update($data);
+        Audit::log('delivery.schedule_updated', $schedule, Audit::diff($schedule));
+
+        return back()->with('success', 'Salida semanal actualizada.');
+    }
+
+    public function destroySchedule(DeliverySchedule $schedule)
+    {
+        $summary = $schedule->only(['name', 'weekday', 'departure_time']);
+        $schedule->delete();
+        Audit::log('delivery.schedule_deleted', $schedule, $summary);
+
+        return back()->with('success', 'Salida semanal eliminada.');
+    }
+
+    public function storeScheduleException(Request $request)
+    {
+        $today = now('America/Lima')->toDateString();
+        $data = $request->validate([
+            'exception_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$today],
+            'kind' => ['required', 'in:closed,cancel,override,extra'],
+            'schedule_id' => ['nullable', 'required_if:kind,cancel,override', 'integer', 'exists:delivery_schedules,id'],
+            'name' => ['nullable', 'required_if:kind,extra', 'string', 'max:80'],
+            'departure_time' => ['nullable', 'required_if:kind,override,extra', 'date_format:H:i'],
+            'cutoff_time' => ['nullable', 'required_if:kind,override,extra', 'date_format:H:i'],
+            'cutoff_days_before' => ['nullable', 'required_if:kind,override,extra', 'integer', 'in:0,1'],
+            'max_stops' => ['nullable', 'integer', 'min:1', 'max:250'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $date = Carbon::parse($data['exception_date'], 'America/Lima');
+        if (in_array($data['kind'], ['cancel', 'override'], true)) {
+            $schedule = DeliverySchedule::findOrFail($data['schedule_id']);
+            if ((int) $schedule->weekday !== $date->isoWeekday()) {
+                throw ValidationException::withMessages([
+                    'schedule_id' => 'Elige una salida semanal que corresponda al día de la excepción.',
+                ]);
+            }
+            $alreadyChanged = DeliveryScheduleException::query()
+                ->whereDate('exception_date', $data['exception_date'])
+                ->where('schedule_id', $schedule->id)
+                ->whereIn('kind', ['cancel', 'override'])
+                ->exists();
+            if ($alreadyChanged) {
+                throw ValidationException::withMessages([
+                    'schedule_id' => 'Esa salida ya tiene una excepción para esta fecha.',
+                ]);
+            }
+        }
+
+        if ($data['kind'] === 'closed' && DeliveryScheduleException::query()
+            ->whereDate('exception_date', $data['exception_date'])
+            ->where('kind', 'closed')
+            ->exists()) {
+            throw ValidationException::withMessages(['kind' => 'Ese día ya figura como cerrado.']);
+        }
+
+        if (in_array($data['kind'], ['override', 'extra'], true)) {
+            $this->assertCutoffBeforeDeparture($data);
+        }
+
+        $payload = [
+            'exception_date' => $data['exception_date'],
+            'kind' => $data['kind'],
+            'note' => filled($data['note'] ?? null) ? trim($data['note']) : null,
+        ];
+        if (in_array($data['kind'], ['cancel', 'override'], true)) {
+            $payload['schedule_id'] = $data['schedule_id'];
+        }
+        if ($data['kind'] === 'override') {
+            $payload += [
+                'departure_time' => $data['departure_time'],
+                'cutoff_time' => $data['cutoff_time'],
+                'cutoff_days_before' => (int) $data['cutoff_days_before'],
+                'max_stops' => $data['max_stops'] ?? null,
+            ];
+        }
+        if ($data['kind'] === 'extra') {
+            $payload += [
+                'name' => trim($data['name']),
+                'departure_time' => $data['departure_time'],
+                'cutoff_time' => $data['cutoff_time'],
+                'cutoff_days_before' => (int) $data['cutoff_days_before'],
+                'max_stops' => $data['max_stops'] ?? null,
+            ];
+        }
+
+        $exception = DeliveryScheduleException::create($payload);
+        Audit::log('delivery.schedule_exception_created', $exception, $payload);
+
+        return back()->with('success', 'Excepción de calendario guardada.');
+    }
+
+    public function destroyScheduleException(DeliveryScheduleException $exception)
+    {
+        $summary = $exception->only(['exception_date', 'kind', 'schedule_id', 'name', 'note']);
+        $exception->delete();
+        Audit::log('delivery.schedule_exception_deleted', $exception, $summary);
+
+        return back()->with('success', 'Excepción eliminada.');
+    }
+
+    private function validatedSchedule(Request $request): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'weekday' => ['required', 'integer', 'between:1,7'],
+            'departure_time' => ['required', 'date_format:H:i'],
+            'cutoff_time' => ['required', 'date_format:H:i'],
+            'cutoff_days_before' => ['required', 'integer', 'in:0,1'],
+            'max_stops' => ['nullable', 'integer', 'min:1', 'max:250'],
+            'is_active' => ['required', 'boolean'],
+        ]);
+        $this->assertCutoffBeforeDeparture($data);
+
+        return $data;
+    }
+
+    private function assertCutoffBeforeDeparture(array $data): void
+    {
+        if ((int) $data['cutoff_days_before'] === 0 && $data['cutoff_time'] >= $data['departure_time']) {
+            throw ValidationException::withMessages([
+                'cutoff_time' => 'La hora límite debe ser anterior a la salida. Si recibes pedidos el día anterior, elige esa opción.',
+            ]);
+        }
+    }
+
+    private function schedulePreview($schedules): array
+    {
+        $from = Carbon::today('America/Lima');
+        $to = $from->copy()->addDays(13);
+        $exceptions = DeliveryScheduleException::query()
+            ->whereBetween('exception_date', [$from->toDateString(), $to->toDateString()])
+            ->orderBy('departure_time')
+            ->get()
+            ->groupBy(fn (DeliveryScheduleException $exception) => $exception->exception_date->format('Y-m-d'));
+        $weekdays = [
+            1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves',
+            5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo',
+        ];
+
+        return collect(range(0, 13))->map(function (int $offset) use ($from, $schedules, $exceptions, $weekdays) {
+            $date = $from->copy()->addDays($offset);
+            $dateKey = $date->toDateString();
+            $dayExceptions = $exceptions->get($dateKey, collect());
+            $closed = $dayExceptions->firstWhere('kind', 'closed');
+            $runs = [];
+
+            if (! $closed) {
+                foreach ($schedules->where('weekday', $date->isoWeekday())->where('is_active', true) as $schedule) {
+                    $cancelled = $dayExceptions->contains(fn ($exception) => $exception->kind === 'cancel' && (int) $exception->schedule_id === $schedule->id);
+                    if ($cancelled) {
+                        continue;
+                    }
+                    $override = $dayExceptions->first(fn ($exception) => $exception->kind === 'override' && (int) $exception->schedule_id === $schedule->id);
+                    $runs[] = [
+                        'name' => $override?->name ?: $schedule->name,
+                        'departure_time' => substr((string) ($override?->departure_time ?? $schedule->departure_time), 0, 5),
+                        'cutoff_time' => substr((string) ($override?->cutoff_time ?? $schedule->cutoff_time), 0, 5),
+                        'cutoff_days_before' => (int) ($override?->cutoff_days_before ?? $schedule->cutoff_days_before),
+                        'max_stops' => $override?->max_stops ?? $schedule->max_stops,
+                    ];
+                }
+            }
+
+            foreach ($dayExceptions->where('kind', 'extra') as $extra) {
+                $runs[] = [
+                    'name' => $extra->name,
+                    'departure_time' => substr((string) $extra->departure_time, 0, 5),
+                    'cutoff_time' => substr((string) $extra->cutoff_time, 0, 5),
+                    'cutoff_days_before' => (int) $extra->cutoff_days_before,
+                    'max_stops' => $extra->max_stops,
+                ];
+            }
+
+            usort($runs, fn ($a, $b) => strcmp($a['departure_time'], $b['departure_time']));
+
+            return [
+                'date' => $dateKey,
+                'weekday' => $weekdays[$date->isoWeekday()],
+                'closed' => (bool) $closed,
+                'note' => $closed?->note,
+                'runs' => $runs,
+            ];
+        })->values()->all();
+    }
+
+
 }
