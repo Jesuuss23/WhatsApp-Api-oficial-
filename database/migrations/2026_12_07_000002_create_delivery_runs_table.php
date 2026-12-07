@@ -42,8 +42,8 @@ return new class extends Migration
     {
         Schema::table('orders', function (Blueprint $table) {
             $table->dropIndex('orders_delivery_run_status_index');
-            $table->dropConstrainedForeignId('delivery_run_id');
-            $table->dropColumn(['delivery_window_start', 'delivery_window_end']);
+            $table->dropForeign(['delivery_run_id']);
+            $table->dropColumn(['delivery_run_id', 'delivery_window_start', 'delivery_window_end']);
         });
 
         Schema::dropIfExists('delivery_runs');
