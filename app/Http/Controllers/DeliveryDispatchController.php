@@ -274,6 +274,17 @@ class DeliveryDispatchController extends Controller
                 throw ValidationException::withMessages(['repartidor_id' => 'Asigna un repartidor antes de iniciar la salida.']);
             }
 
+            User::whereKey($lockedRun->repartidor_id)->lockForUpdate()->firstOrFail();
+            $otherActiveRun = DeliveryRun::query()
+                ->where('repartidor_id', $lockedRun->repartidor_id)
+                ->whereDate('delivery_date', $today)
+                ->where('status', DeliveryRun::IN_ROUTE)
+                ->whereKeyNot($lockedRun->id)
+                ->exists();
+            if ($otherActiveRun) {
+                throw ValidationException::withMessages(['repartidor_id' => 'El repartidor ya tiene otra salida en curso. Termínala antes de iniciar esta.']);
+            }
+
             $departureAt = Carbon::parse($today.' '.substr((string) $lockedRun->departure_time, 0, 5), self::TIMEZONE);
             if (now(self::TIMEZONE)->lessThan($departureAt)) {
                 throw ValidationException::withMessages(['run' => 'La hora programada de salida todavía no llega.']);
@@ -325,6 +336,7 @@ class DeliveryDispatchController extends Controller
             ['route_position', 'asc'],
             ['id', 'asc'],
         ])->values();
+        $courierBusy = $this->hasAnotherActiveRun($run);
 
         return [
             'id' => $run->id,
@@ -340,13 +352,14 @@ class DeliveryDispatchController extends Controller
             'started_at' => $run->started_at?->toIso8601String(),
             'completed_at' => $run->completed_at?->toIso8601String(),
             'order_count' => $orders->count(),
+            'courier_busy' => $courierBusy,
             'accepts_orders' => $run->status === DeliveryRun::PLANNED
                 && now(self::TIMEZONE)->lessThanOrEqualTo($this->cutoffAt(
                     $run->delivery_date->format('Y-m-d'),
                     substr((string) $run->cutoff_time, 0, 5),
                     (int) $run->cutoff_days_before
                 )),
-            'can_start' => $this->canStart($run, $orders->count()),
+            'can_start' => ! $courierBusy && $this->canStart($run, $orders->count()),
             'orders' => $orders->map(fn (Order $order) => [
                 'id' => $order->id,
                 'client_name' => $order->client_name,
@@ -377,6 +390,20 @@ class DeliveryDispatchController extends Controller
         $departureAt = Carbon::parse($today->toDateString().' '.substr((string) $run->departure_time, 0, 5), self::TIMEZONE);
 
         return $today->greaterThanOrEqualTo($departureAt);
+    }
+
+    private function hasAnotherActiveRun(DeliveryRun $run): bool
+    {
+        if (! $run->repartidor_id || $run->status !== DeliveryRun::PLANNED) {
+            return false;
+        }
+
+        return DeliveryRun::query()
+            ->where('repartidor_id', $run->repartidor_id)
+            ->whereDate('delivery_date', $run->delivery_date->format('Y-m-d'))
+            ->where('status', DeliveryRun::IN_ROUTE)
+            ->whereKeyNot($run->id)
+            ->exists();
     }
 
     private function cutoffAt(string $date, string $time, int $daysBefore): Carbon
