@@ -185,6 +185,9 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:delivery')->group(function () {
         Route::get('/delivery', [DeliveryController::class, 'index'])->name('delivery.index');
         Route::post('/delivery/orders/{order}/complete', [DeliveryController::class, 'completeOrder'])->middleware('throttle:60,1')->name('delivery.complete');
+        Route::post('/delivery/orders/{order}/arrive', [DeliveryController::class, 'arriveOrder'])->middleware('throttle:30,1')->name('delivery.arrive');
+        Route::post('/delivery/runs/{run}/location', [DeliveryController::class, 'shareLocation'])->middleware('throttle:6,1')->name('delivery.runs.location');
+        Route::delete('/delivery/runs/{run}/location', [DeliveryController::class, 'stopLocationSharing'])->name('delivery.runs.location.stop');
         Route::post('/delivery/orders/{order}/move', [DeliveryController::class, 'move'])->name('delivery.move');
         Route::post('/delivery/route/optimize', [DeliveryController::class, 'optimize'])->name('delivery.optimize');
         Route::post('/delivery/runs/{run}/start', [DeliveryDispatchController::class, 'startRun'])->name('delivery.runs.start');
@@ -198,6 +201,7 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('can:delivery.settle')->group(function () {
         Route::get('/delivery/dispatch', [DeliveryDispatchController::class, 'index'])->name('delivery.dispatch');
+        Route::get('/delivery/dispatch/live', [DeliveryDispatchController::class, 'live'])->middleware('throttle:60,1')->name('delivery.dispatch.live');
         Route::post('/delivery/dispatch/runs', [DeliveryDispatchController::class, 'storeRun'])->name('delivery.dispatch.runs.store');
         Route::put('/delivery/dispatch/runs/{run}/courier', [DeliveryDispatchController::class, 'assignCourier'])->name('delivery.dispatch.runs.courier');
         Route::post('/delivery/dispatch/runs/{run}/orders/{order}', [DeliveryDispatchController::class, 'assignOrder'])->name('delivery.dispatch.runs.orders.store');
