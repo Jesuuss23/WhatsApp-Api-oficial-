@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
-import { Megaphone, Clock, MessageSquareHeart, ShoppingCart, Star, Truck, UserX, PackageCheck, CheckCircle2, ChefHat, PackageOpen } from 'lucide-vue-next';
+import { Megaphone, Clock, MessageSquareHeart, ShoppingCart, Star, Truck, UserX, PackageCheck, CheckCircle2, ChefHat, PackageOpen, MapPin } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiButton, UiCard, UiField, UiInput, UiStat, UiSwitch, UiTextarea } from '@/Components/ui';
 import TemplateFields from '@/Components/Messaging/TemplateFields.vue';
@@ -26,6 +26,7 @@ const sections = [
     { key: 'order_preparing', icon: ChefHat, when: 'Cuando tu otro sistema avisa que el pedido se está preparando (ver Sistema de pedidos).' },
     { key: 'order_dispatched', icon: PackageOpen, when: 'Cuando tu otro sistema avisa que el pedido salió del local o almacén.' },
     { key: 'order_on_route', icon: Truck, when: 'Cuando el pedido pasa a «En ruta» con su repartidor.' },
+    { key: 'order_arrived', icon: MapPin, when: 'Cuando el repartidor marca que llegó a la dirección. El aviso está apagado hasta que lo actives.' },
     { key: 'order_delivered', icon: PackageCheck, when: 'Cuando el repartidor confirma la entrega con la foto.' },
     { key: 'cart_reminder', icon: ShoppingCart, when: 'La IA buscó productos o cotizó el envío, el cliente dejó de escribir y no hizo el pedido. Una vez por cotización; nunca a quien pidió la baja.' },
     { key: 'survey', icon: Star, when: 'Después de entregar. El cliente responde del 1 al 5; si da 1 o 2 llega una alerta al equipo.' },
