@@ -371,7 +371,7 @@ class DeliveryRoute
                 'window_start' => $windowStart?->format('H:i'),
                 'window_end' => $windowEnd?->format('H:i'),
                 'window_risk' => $windowEnd ? $eta->greaterThan($windowEnd) : false,
-                'overdue' => $now->greaterThan($eta),
+                'overdue' => $now->greaterThan($eta->copy()->addMinutes(10)),
                 'location_approximate' => $order->location_source === 'distrito',
             ];
 
