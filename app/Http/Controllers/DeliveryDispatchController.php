@@ -95,7 +95,30 @@ class DeliveryDispatchController extends Controller
             ])
             ->values();
 
+        $failedOrders = Order::query()
+            ->with(['deliveryRun:id,name,delivery_date', 'repartidor:id,name,nombre'])
+            ->where('status', 'no_entregado')
+            ->orderByDesc('failed_at')
+            ->limit(100)
+            ->get()
+            ->map(fn (Order $order) => [
+                'id' => $order->id,
+                'client_name' => $order->client_name,
+                'phone' => $order->phone,
+                'district' => $order->district,
+                'address' => $order->address,
+                'total' => (float) $order->total,
+                'attempts' => $order->delivery_attempts,
+                'failed_at' => $order->failed_at?->toIso8601String(),
+                'reason' => Order::FAILURE_REASONS[$order->failure_reason] ?? $order->failure_reason,
+                'note' => $order->failure_note,
+                'run' => $order->deliveryRun ? $order->deliveryRun->name.' · '.$order->deliveryRun->delivery_date->format('d/m') : null,
+                'courier' => $order->repartidor ? ($order->repartidor->nombre ?: $order->repartidor->name) : null,
+            ])
+            ->values();
+
         return Inertia::render('Delivery/Dispatch', [
+            'failedOrders' => $failedOrders,
             'date' => $date,
             'today' => $today,
             'closure' => $day['closed'] ? $day['note'] : null,
@@ -320,7 +343,12 @@ class DeliveryDispatchController extends Controller
             abort_unless($user->can('delivery.settle'), 403);
         }
 
-        $started = DB::transaction(function () use ($run) {
+        $loaded = $request->validate([
+            'loaded_order_ids' => ['sometimes', 'array', 'min:1'],
+            'loaded_order_ids.*' => ['integer'],
+        ])['loaded_order_ids'] ?? null;
+
+        $started = DB::transaction(function () use ($run, $loaded, $user) {
             $lockedRun = DeliveryRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
             $today = now(self::TIMEZONE)->toDateString();
             if ($lockedRun->delivery_date->format('Y-m-d') !== $today) {
@@ -350,6 +378,18 @@ class DeliveryDispatchController extends Controller
             }
 
             $orders = $lockedRun->orders()->lockForUpdate()->get();
+            // Carga: lo que no subió al vehículo vuelve a pedidos por programar.
+            if ($loaded !== null) {
+                $loadedIds = array_map('intval', $loaded);
+                $left = $orders->reject(fn (Order $order) => in_array($order->id, $loadedIds, true));
+                $orders = $orders->filter(fn (Order $order) => in_array($order->id, $loadedIds, true))->values();
+                if ($orders->isEmpty()) {
+                    throw ValidationException::withMessages(['run' => 'Marca al menos un pedido cargado para iniciar la salida.']);
+                }
+                foreach ($left as $order) {
+                    $order->update(['delivery_run_id' => null, 'delivery_window_start' => null, 'delivery_window_end' => null, 'route_position' => null]);
+                }
+            }
             if ($orders->isEmpty()) {
                 throw ValidationException::withMessages(['run' => 'Agrega al menos un pedido antes de iniciar la salida.']);
             }
@@ -369,6 +409,8 @@ class DeliveryDispatchController extends Controller
                     'repartidor_id' => $lockedRun->repartidor_id,
                     'status' => 'en_ruta',
                     'route_position' => null,
+                    'loaded_at' => now(),
+                    'loaded_by' => $user->id,
                 ]);
             }
 
@@ -387,6 +429,65 @@ class DeliveryDispatchController extends Controller
         );
 
         return redirect()->route('delivery.index')->with('success', 'Salida iniciada. Los pedidos ya aparecen en la ruta del repartidor.');
+    }
+
+    /** Un pedido «No entregado» vuelve a la lista de pedidos por programar. */
+    public function rescheduleOrder(Request $request, Order $order)
+    {
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:255']]);
+
+        $previousRun = DB::transaction(function () use ($order) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'no_entregado') {
+                throw ValidationException::withMessages(['order' => 'Solo se reprograman pedidos «No entregado».']);
+            }
+            $previous = $locked->delivery_run_id;
+            $locked->update([
+                'status' => 'aprobado_delivery',
+                'delivery_run_id' => null,
+                'repartidor_id' => null,
+                'delivery_window_start' => null,
+                'delivery_window_end' => null,
+                'route_position' => null,
+                'arrived_at' => null,
+                'arrival_lat' => null,
+                'arrival_lng' => null,
+                'arrival_accuracy' => null,
+                'loaded_at' => null,
+                'loaded_by' => null,
+            ]);
+
+            return $previous;
+        });
+
+        Audit::log('delivery.order_rescheduled', $order->fresh(), [
+            'previous_run_id' => $previousRun,
+            'failure_reason' => $order->failure_reason,
+            'note' => $data['note'] ?? null,
+        ]);
+
+        return back()->with('success', "Pedido #{$order->id} listo para programar en otra salida.");
+    }
+
+    /** Un pedido «No entregado» que ya no se va a entregar (devuelto a base). */
+    public function cancelFailedOrder(Request $request, Order $order)
+    {
+        $data = $request->validate(['note' => ['required', 'string', 'max:255']]);
+
+        DB::transaction(function () use ($order) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'no_entregado') {
+                throw ValidationException::withMessages(['order' => 'Solo se cancelan aquí pedidos «No entregado».']);
+            }
+            $locked->update(['status' => 'cancelado', 'route_position' => null]);
+        });
+
+        Audit::log('delivery.order_cancelled_after_failure', $order->fresh(), [
+            'failure_reason' => $order->failure_reason,
+            'note' => $data['note'],
+        ]);
+
+        return back()->with('success', "Pedido #{$order->id} cancelado.");
     }
 
     private function presentRun(DeliveryRun $run): array
@@ -429,6 +530,7 @@ class DeliveryDispatchController extends Controller
                 'total' => (float) $order->total,
                 'status' => $order->status,
                 'arrived_at' => $order->arrived_at?->toIso8601String(),
+                'failure_reason' => $order->failure_reason ? (Order::FAILURE_REASONS[$order->failure_reason] ?? $order->failure_reason) : null,
                 'window_start' => $order->delivery_window_start ? substr((string) $order->delivery_window_start, 0, 5) : null,
                 'window_end' => $order->delivery_window_end ? substr((string) $order->delivery_window_end, 0, 5) : null,
                 'seller' => $order->seller?->nombre ?: $order->seller?->name,

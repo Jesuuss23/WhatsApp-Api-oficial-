@@ -343,6 +343,13 @@ o automático según el equipo (se elige en el menú del usuario o en Perfil).
   desde el punto de partida (vecino más cercano + 2-opt). Las que no se pueden ubicar van al final.
   El repartidor puede subir o bajar paradas y abrir la ruta completa en Google Maps (tramos de
   10 paradas, partiendo de donde está el teléfono).
+- **No entregado y cierre de salida**: en cada parada el repartidor puede marcar «No entregado» con
+  un motivo (cliente no responde, dirección, otro horario, rechazo u otro), también sin señal. La
+  salida se cierra sola cuando no le quedan paradas activas (entregadas, no entregadas o canceladas)
+  o con «Terminar salida», que deja lo no visitado como «No entregado». En el tablero de despacho
+  esos pedidos se **reprograman** (vuelven a pedidos disponibles, sin reenviar la confirmación al
+  cliente) o se cancelan con motivo. Al iniciar una salida se confirma qué pedidos se cargaron; los
+  no cargados vuelven a pedidos disponibles. Alerta «Pedido no entregado» para supervisores.
 - **Sin señal**: al confirmar una entrega, la foto (comprimida a 1600 px) y la hora real se guardan
   en el teléfono y se suben al volver la conexión, al abrir la pantalla o cada 30 segundos. Cada
   entrega lleva un identificador propio, así que un reenvío no la registra dos veces. La hora del

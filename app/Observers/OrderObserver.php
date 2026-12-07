@@ -45,11 +45,29 @@ class OrderObserver implements ShouldHandleEventsAfterCommit
             app(FlowTriggers::class)->orderChanged($order);
         }
 
+        if ($statusChanged && $order->status === 'cancelado' && $order->delivery_run_id) {
+            $this->leaveRun($order);
+        }
+
         if ($statusChanged) {
             app(StockService::class)->statusChanged($order);
             app(OrderSync::class)->orderStatusChanged($order);
             app(CustomerNotifier::class)->orderStatusChanged($order);
             app(\App\Services\Integrations\Webhooks::class)->orderStatusChanged($order);
+        }
+    }
+
+    /**
+     * Pedido cancelado dentro de una salida: si aún no salió, se retira de ella;
+     * si ya está en ruta y era la última parada, la salida se cierra.
+     */
+    private function leaveRun(Order $order): void
+    {
+        $run = \App\Models\DeliveryRun::find($order->delivery_run_id);
+        if ($run?->status === \App\Models\DeliveryRun::PLANNED) {
+            $order->forceFill(['delivery_run_id' => null, 'delivery_window_start' => null, 'delivery_window_end' => null, 'route_position' => null])->saveQuietly();
+        } elseif ($run?->status === \App\Models\DeliveryRun::IN_ROUTE) {
+            \Illuminate\Support\Facades\DB::transaction(fn () => app(\App\Services\Delivery\DeliveryRuns::class)->closeIfFinished($run->id));
         }
     }
 }

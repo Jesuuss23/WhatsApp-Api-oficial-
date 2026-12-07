@@ -149,6 +149,12 @@ return [
             'roles' => [],
             'channels' => ['panel', 'push'],
         ],
+        'delivery_failed' => [
+            'label' => 'Pedido no entregado (para reprogramar)',
+            'severity' => 'media',
+            'roles' => ['Supervisor'],
+            'channels' => ['panel', 'push'],
+        ],
         'delivery_arrived' => [
             'label' => 'Repartidor llegó a una entrega',
             'severity' => 'media',

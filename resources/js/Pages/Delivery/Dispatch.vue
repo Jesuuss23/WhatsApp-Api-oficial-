@@ -3,10 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { router, useForm } from '@inertiajs/vue3';
 import {
-    CalendarClock, ExternalLink, MapPin, Package, Play, Plus, Search, Trash2, Truck, X,
+    CalendarClock, CircleSlash, ExternalLink, Flag, MapPin, Package, Play, Plus, RotateCcw, Search, Trash2, Truck, X,
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiEmpty, UiField, UiInput } from '@/Components/ui';
+import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty, UiField, UiInput, UiModal } from '@/Components/ui';
 
 const props = defineProps({
     date: { type: String, required: true },
@@ -18,6 +18,7 @@ const props = defineProps({
     couriers: { type: Array, default: () => [] },
     availableOrders: { type: Array, default: () => [] },
     trackingRuns: { type: Array, default: () => [] },
+    failedOrders: { type: Array, default: () => [] },
 });
 
 const selectedDate = ref(props.date);
@@ -171,9 +172,44 @@ function removeOrder(run, order) {
     }), { preserveScroll: true });
 }
 
+// Iniciar = confirmar qué pedidos se cargaron. Lo que no subió vuelve a «Pedidos disponibles».
+const loading = ref(null);
+const loadedIds = ref([]);
+const startForm = useForm({ loaded_order_ids: [] });
+
 function startRun(run) {
-    if (!confirm('¿Iniciar la salida ' + run.name + '? Sus pedidos pasarán a “en ruta” y aparecerán en el recorrido del repartidor.')) return;
-    router.post(route('delivery.runs.start', { run: run.id }), {}, { preserveScroll: true });
+    loading.value = run;
+    loadedIds.value = run.orders.map((order) => order.id);
+}
+
+function confirmStart() {
+    startForm.loaded_order_ids = loadedIds.value;
+    startForm.post(route('delivery.runs.start', { run: loading.value.id }), {
+        preserveScroll: true,
+        onSuccess: () => (loading.value = null),
+    });
+}
+
+function finishRun(run) {
+    if (!confirm('¿Terminar la salida ' + run.name + '? Los pedidos que sigan en ruta quedarán como «No entregado» para reprogramarlos.')) return;
+    router.post(route('delivery.runs.finish', { run: run.id }), {}, { preserveScroll: true });
+}
+
+function rescheduleOrder(order) {
+    router.post(route('delivery.dispatch.orders.reschedule', { order: order.id }), {}, { preserveScroll: true });
+}
+
+function cancelFailedOrder(order) {
+    const note = prompt('¿Por qué se cancela el pedido #' + order.id + '? (queda registrado)');
+    if (!note || !note.trim()) return;
+    router.post(route('delivery.dispatch.orders.cancel', { order: order.id }), { note: note.trim() }, { preserveScroll: true });
+}
+
+function orderBadge(order) {
+    if (order.status === 'entregado') return { tone: 'success', text: 'Entregado' };
+    if (order.status === 'no_entregado') return { tone: 'danger', text: 'No entregado' + (order.failure_reason ? ': ' + order.failure_reason : '') };
+    if (order.status === 'cancelado') return { tone: 'neutral', text: 'Cancelado' };
+    return { tone: 'info', text: 'En ruta' };
 }
 
 function statusLabel(status) {
@@ -321,6 +357,26 @@ function startHint(run) {
             </div>
         </UiCard>
 
+        <UiCard v-if="failedOrders.length" title="No entregados: por reprogramar" :padded="false" class="mb-4">
+            <div class="divide-y divide-line">
+                <div v-for="order in failedOrders" :key="order.id" class="flex flex-wrap items-start justify-between gap-3 p-3">
+                    <div class="min-w-0">
+                        <p class="font-medium text-fg">#{{ order.id }} · {{ order.client_name }} <span class="text-fg-subtle">· intento {{ order.attempts }}</span></p>
+                        <p class="text-sm text-fg-muted">{{ order.district }} · {{ order.address }} · {{ order.phone }}</p>
+                        <p class="mt-1 text-sm text-danger">{{ order.reason }}<span v-if="order.note" class="text-fg-muted"> · {{ order.note }}</span></p>
+                        <p class="mt-1 text-xs text-fg-subtle">
+                            <span v-if="order.run">{{ order.run }}</span><span v-if="order.courier"> · {{ order.courier }}</span><span v-if="order.failed_at"> · {{ new Date(order.failed_at).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) }}</span>
+                        </p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <span class="text-sm font-medium text-fg">S/ {{ Number(order.total).toFixed(2) }}</span>
+                        <UiButton size="xs" variant="primary" :icon="RotateCcw" @click="rescheduleOrder(order)">Reprogramar</UiButton>
+                        <UiButton size="xs" variant="danger-soft" :icon="CircleSlash" @click="cancelFailedOrder(order)">Cancelar</UiButton>
+                    </div>
+                </div>
+            </div>
+        </UiCard>
+
         <div class="mb-4 grid gap-4 xl:grid-cols-2">
             <UiCard title="Pedidos disponibles" :padded="false">
                 <template #actions>
@@ -376,6 +432,7 @@ function startHint(run) {
                                 <span v-if="run.status === 'planned'" class="text-xs text-fg-subtle">{{ startHint(run) }}</span>
                                 <UiButton v-if="run.status === 'planned'" variant="primary" size="sm" :icon="Play" :disabled="!run.can_start" @click="startRun(run)">Iniciar salida</UiButton>
                                 <p v-else-if="run.started_at" class="text-xs text-fg-muted">Inició {{ new Date(run.started_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) }}</p>
+                                <UiButton v-if="run.status === 'in_route'" size="sm" variant="secondary" :icon="Flag" @click="finishRun(run)">Terminar salida</UiButton>
                             </div>
                         </div>
                     </div>
@@ -388,7 +445,7 @@ function startHint(run) {
                                 <p class="mt-1 truncate text-xs text-fg-subtle">{{ order.details }}</p>
                             </div>
                             <div class="flex shrink-0 items-center gap-2">
-                                <UiBadge v-if="run.status !== 'planned'" :tone="order.status === 'entregado' ? 'success' : 'info'">{{ order.status === 'entregado' ? 'Entregado' : 'En ruta' }}</UiBadge>
+                                <UiBadge v-if="run.status !== 'planned'" :tone="orderBadge(order).tone">{{ orderBadge(order).text }}</UiBadge>
                                 <span class="text-sm font-medium text-fg">S/ {{ Number(order.total).toFixed(2) }}</span>
                                 <UiButton v-if="run.status === 'planned'" size="xs" variant="danger-soft" icon-only :icon="Trash2" aria-label="Retirar pedido" @click="removeOrder(run, order)" />
                             </div>
@@ -435,5 +492,17 @@ function startHint(run) {
                 </template>
             </UiCard>
         </div>
+        <UiModal :show="Boolean(loading)" :title="loading ? 'Iniciar ' + loading.name : ''" description="Marca los pedidos que subieron al vehículo. Los que no marques vuelven a «Pedidos disponibles»." @close="loading = null">
+            <div v-if="loading" class="space-y-2">
+                <div v-for="order in loading.orders" :key="order.id" class="rounded-lg border border-line p-2.5">
+                    <UiCheckbox v-model="loadedIds" :value="order.id" :label="'#' + order.id + ' · ' + order.client_name" :description="order.district + ' · S/ ' + Number(order.total).toFixed(2)" />
+                </div>
+                <UiAlert v-if="startForm.errors.run || startForm.errors.repartidor_id" tone="warning">{{ startForm.errors.run || startForm.errors.repartidor_id }}</UiAlert>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" @click="loading = null">Cancelar</UiButton>
+                <UiButton variant="primary" :icon="Play" :loading="startForm.processing" :disabled="!loadedIds.length" @click="confirmStart">Confirmar carga e iniciar</UiButton>
+            </template>
+        </UiModal>
     </AuthenticatedLayout>
 </template>

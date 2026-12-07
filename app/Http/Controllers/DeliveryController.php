@@ -12,11 +12,13 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Delivery\CashBook;
 use App\Services\Delivery\DeliveryRoute;
+use App\Services\Delivery\DeliveryRuns;
 use App\Services\Delivery\DeliverySchedulePlanner;
 use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -68,6 +70,7 @@ class DeliveryController extends Controller
                 'last_location_at' => $activeRun->last_location_at?->toIso8601String(),
             ] : null,
             'repartidores' => $repartidores,
+            'failureReasons' => collect(Order::FAILURE_REASONS)->except('no_visitado')->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'selectedRepartidorId' => $isCourier ? null : $courierId,
             'routePlan' => [
                 'links' => DeliveryRoute::mapsLinks($orders),
@@ -103,6 +106,7 @@ class DeliveryController extends Controller
     {
         return [
             'id' => $o->id,
+            'status' => $o->status,
             'client_name' => $o->client_name,
             'phone' => $o->phone,
             'address' => $o->address,
@@ -253,22 +257,7 @@ class DeliveryController extends Controller
                 'delivery_synced_at' => filled($data['offline_ref'] ?? null) ? now() : null,
             ]);
 
-            if ($fresh->delivery_run_id) {
-                $run = DeliveryRun::whereKey($fresh->delivery_run_id)->lockForUpdate()->first();
-                $activeStopsRemain = Order::where('delivery_run_id', $fresh->delivery_run_id)
-                    ->whereIn('status', DeliveryRoute::ACTIVE)
-                    ->exists();
-                if ($run && $run->status === DeliveryRun::IN_ROUTE && ! $activeStopsRemain) {
-                    $run->update([
-                        'status' => DeliveryRun::COMPLETED,
-                        'completed_at' => $deliveredAt,
-                        'last_lat' => null,
-                        'last_lng' => null,
-                        'last_accuracy' => null,
-                        'last_location_at' => null,
-                    ]);
-                }
-            }
+            app(DeliveryRuns::class)->closeIfFinished($fresh->delivery_run_id, $deliveredAt);
 
             return true;
         });
@@ -281,6 +270,152 @@ class DeliveryController extends Controller
 
         // El aviso al cliente y la encuesta salen solos al pasar a «entregado».
         return $this->completed($request, $order->fresh(), false);
+    }
+
+    /**
+     * «No entregado»: el repartidor no pudo entregar y deja el motivo. Igual que
+     * las entregas, puede llegar después (sin señal) con su hora y un identificador.
+     */
+    public function failOrder(Request $request, Order $order)
+    {
+        $this->authorizeOrder($request, $order);
+
+        $data = $request->validate([
+            'reason' => ['required', Rule::in(array_keys(Order::FAILURE_REASONS))],
+            'note' => ['nullable', 'string', 'max:255', Rule::requiredIf($request->input('reason') === 'otro')],
+            'failed_at' => ['nullable', 'date'],
+            'offline_ref' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],
+        ]);
+
+        $ref = $data['offline_ref'] ?? null;
+        if (filled($ref) && $order->failure_ref === $ref) {
+            return $this->failedRecorded($request, $order, true);
+        }
+        if ($order->status !== 'en_ruta') {
+            return $this->failed($request, $order->status === 'entregado'
+                ? 'Este pedido ya figura como entregado.'
+                : 'Este pedido no está en ruta (pudo cancelarse o reasignarse).');
+        }
+        if ($order->delivery_run_id && $order->deliveryRun?->status !== DeliveryRun::IN_ROUTE) {
+            return $this->failed($request, 'La salida asignada no está en ruta.');
+        }
+
+        $failedAt = now();
+        if (filled($data['failed_at'] ?? null)) {
+            $at = Carbon::parse($data['failed_at']);
+            if ($at->lessThanOrEqualTo(now()) && $at->greaterThan(now()->subHours(72))) {
+                $failedAt = $at;
+            }
+        }
+
+        $done = DB::transaction(function () use ($order, $data, $failedAt, $ref) {
+            $fresh = Order::whereKey($order->id)->lockForUpdate()->first();
+            if ($fresh->status !== 'en_ruta') {
+                return false;
+            }
+            $fresh->update([
+                'status' => 'no_entregado',
+                'delivery_attempts' => $fresh->delivery_attempts + 1,
+                'failed_at' => $failedAt,
+                'failure_reason' => $data['reason'],
+                'failure_note' => $data['note'] ?? null,
+                'failure_ref' => $ref,
+                'route_position' => null,
+            ]);
+            app(DeliveryRuns::class)->closeIfFinished($fresh->delivery_run_id, $failedAt);
+
+            return true;
+        });
+
+        if (! $done) {
+            return $this->failed($request, 'Este pedido ya no está en ruta.');
+        }
+
+        $fresh = $order->fresh(['deliveryRun']);
+        Audit::log('delivery.order_failed', $fresh, [
+            'delivery_run_id' => $fresh->delivery_run_id,
+            'reason' => $fresh->failure_reason,
+            'note' => $fresh->failure_note,
+            'attempt' => $fresh->delivery_attempts,
+        ]);
+        $this->alertFailure($fresh);
+
+        return $this->failedRecorded($request, $fresh, false);
+    }
+
+    /**
+     * Terminar la salida aunque queden paradas: las que no se visitaron pasan a
+     * «No entregado» para que despacho las reprograme.
+     */
+    public function finishRun(Request $request, DeliveryRun $run)
+    {
+        $user = $request->user();
+        if ($user->rol?->nombre === 'Repartidor') {
+            abort_unless((int) $run->repartidor_id === (int) $user->id, 403);
+        } else {
+            abort_unless($user->can('delivery.settle'), 403);
+        }
+
+        $pending = DB::transaction(function () use ($run) {
+            $locked = DeliveryRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== DeliveryRun::IN_ROUTE) {
+                throw ValidationException::withMessages(['run' => 'La salida no está en ruta.']);
+            }
+            $orders = Order::where('delivery_run_id', $locked->id)->whereIn('status', DeliveryRoute::ACTIVE)->lockForUpdate()->get();
+            foreach ($orders as $order) {
+                $order->update([
+                    'status' => 'no_entregado',
+                    'delivery_attempts' => $order->delivery_attempts + 1,
+                    'failed_at' => now(),
+                    'failure_reason' => 'no_visitado',
+                    'failure_note' => null,
+                    'route_position' => null,
+                ]);
+            }
+            app(DeliveryRuns::class)->closeIfFinished($locked->id);
+
+            return $orders;
+        });
+
+        Audit::log('delivery.run_finished', $run->fresh(), ['not_visited' => $pending->pluck('id')->values()->all()]);
+        $pending->each(fn (Order $order) => $this->alertFailure($order->fresh()));
+
+        $message = $pending->isEmpty()
+            ? 'Salida terminada.'
+            : 'Salida terminada. '.$pending->count().' pedido(s) quedaron como «No entregado» para reprogramar.';
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'not_visited' => $pending->pluck('id')->values()]);
+        }
+
+        return back()->with('success', $message);
+    }
+
+    private function failedRecorded(Request $request, Order $order, bool $repeated)
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'order_id' => $order->id,
+                'repeated' => $repeated,
+                'failed_at' => $order->failed_at?->toIso8601String(),
+            ]);
+        }
+
+        return back()->with('success', 'Registrado como «No entregado».');
+    }
+
+    private function alertFailure(Order $order): void
+    {
+        $date = $order->deliveryRun?->delivery_date?->format('Y-m-d');
+        rescue(fn () => app(AlertService::class)->send(
+            'delivery_failed',
+            "No entregado · pedido #{$order->id}",
+            trim(($order->client_name ?: 'Cliente').' · '.(Order::FAILURE_REASONS[$order->failure_reason] ?? 'Sin motivo').($order->failure_note ? " · {$order->failure_note}" : '')),
+            [
+                'url' => $date ? route('delivery.dispatch', ['date' => $date], false) : route('delivery.dispatch', [], false),
+                'data' => ['order_id' => $order->id, 'delivery_run_id' => $order->delivery_run_id],
+            ],
+        ), report: true);
     }
 
     /** El repartidor confirma que llegó a la dirección, aunque aún no termine la entrega. */

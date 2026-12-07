@@ -34,6 +34,7 @@ return [
         'aprobado_delivery' => 'Aprobado para delivery',
         'en_ruta' => 'En ruta',
         'entregado' => 'Entregado',
+        'no_entregado' => 'No entregado',
         'cancelado' => 'Cancelado',
     ],
 

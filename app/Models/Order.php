@@ -20,7 +20,18 @@ class Order extends Model
     'offline_ref', 'delivery_synced_at', 'cash_settlement_id', 'internal_conversation_id',
     'delivery_run_id', 'delivery_window_start', 'delivery_window_end',
     'arrived_at', 'arrival_lat', 'arrival_lng', 'arrival_accuracy',
+    'delivery_attempts', 'failed_at', 'failure_reason', 'failure_note', 'failure_ref', 'loaded_at', 'loaded_by',
 ];
+
+    /** Motivos de «No entregado». */
+    public const FAILURE_REASONS = [
+        'no_responde' => 'Cliente no responde',
+        'direccion' => 'Dirección incorrecta o no ubicada',
+        'otro_horario' => 'Pidió otro horario',
+        'rechazo' => 'Rechazó el pedido',
+        'no_visitado' => 'No se llegó a visitar',
+        'otro' => 'Otro motivo',
+    ];
 
     protected $casts = [
         'referral_data' => 'array',
@@ -46,6 +57,9 @@ class Order extends Model
         'arrival_lat' => 'float',
         'arrival_lng' => 'float',
         'arrival_accuracy' => 'float',
+        'delivery_attempts' => 'integer',
+        'failed_at' => 'datetime',
+        'loaded_at' => 'datetime',
     ];
 
     /** ¿Se cobra en la puerta (efectivo o contra entrega)? */
