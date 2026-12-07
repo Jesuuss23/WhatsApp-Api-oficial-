@@ -92,6 +92,7 @@ class DeliveryDispatchController extends Controller
                 'total' => (float) $order->total,
                 'created_at' => $order->created_at?->toIso8601String(),
                 'seller' => $order->seller?->nombre ?: $order->seller?->name,
+                'location' => $this->location($order),
             ])
             ->values();
 
@@ -128,6 +129,7 @@ class DeliveryDispatchController extends Controller
             'trackingRuns' => $runs->where('status', DeliveryRun::IN_ROUTE)->map(fn (DeliveryRun $run) => $this->presentTrackingRun($run, $deliverySettings))->values(),
             'couriers' => $couriers,
             'availableOrders' => $availableOrders,
+            'depot' => $deliverySettings->hasDepot() ? ['lat' => $deliverySettings->depot_lat, 'lng' => $deliverySettings->depot_lng] : null,
         ]);
     }
 
@@ -534,6 +536,7 @@ class DeliveryDispatchController extends Controller
                 'window_start' => $order->delivery_window_start ? substr((string) $order->delivery_window_start, 0, 5) : null,
                 'window_end' => $order->delivery_window_end ? substr((string) $order->delivery_window_end, 0, 5) : null,
                 'seller' => $order->seller?->nombre ?: $order->seller?->name,
+                'location' => $this->location($order),
             ])->values(),
         ];
     }
@@ -570,8 +573,19 @@ class DeliveryDispatchController extends Controller
                 'window_risk' => $estimates[$order->id]['window_risk'] ?? false,
                 'eta_overdue' => $estimates[$order->id]['overdue'] ?? false,
                 'location_approximate' => $estimates[$order->id]['location_approximate'] ?? false,
+                'location' => \App\Http\Controllers\OrderLocationController::present($order),
             ])->values(),
         ];
+    }
+
+    /** Ubicación de la entrega; si aún no tiene, se busca (WhatsApp, enlace o distrito) y se guarda. */
+    private function location(Order $order): ?array
+    {
+        if ($order->delivery_lat === null) {
+            $this->routes->locate($order);
+        }
+
+        return \App\Http\Controllers\OrderLocationController::present($order);
     }
 
     private function canStart(DeliveryRun $run, int $orderCount): bool

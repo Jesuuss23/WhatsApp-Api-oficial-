@@ -107,7 +107,15 @@ class OrderController extends Controller
             'payment_method_id' => ['nullable', 'exists:payment_methods,id'],
             'context' => ['nullable', 'string', 'max:2000'],
             'payment_proof' => ['nullable', 'image', 'max:4096'],
+            // Pin confirmado en el mapa (opcional).
+            'delivery_lat' => ['nullable', 'required_with:delivery_lng', 'numeric', 'between:-90,90'],
+            'delivery_lng' => ['nullable', 'required_with:delivery_lat', 'numeric', 'between:-180,180'],
         ]);
+        $pinned = isset($data['delivery_lat'], $data['delivery_lng'])
+            && \App\Services\Delivery\DeliveryRoute::valid((float) $data['delivery_lat'], (float) $data['delivery_lng']);
+        if (! $pinned) {
+            unset($data['delivery_lat'], $data['delivery_lng']);
+        }
 
         $method = isset($data['payment_method_id']) ? PaymentMethod::find($data['payment_method_id']) : null;
         $proof = $request->hasFile('payment_proof')
@@ -123,6 +131,7 @@ class OrderController extends Controller
             'user_id' => $request->user()->id,
             'payment_proof_photo' => $proof,
             'status' => ($proof || $method?->type === 'efectivo') ? 'pago_revision' : 'pendiente_pago',
+            'location_source' => $pinned ? 'pin' : null,
         ]);
 
         return back()->with('success', "Pedido #{$order->id} registrado.");

@@ -23,6 +23,17 @@ class Order extends Model
     'delivery_attempts', 'failed_at', 'failure_reason', 'failure_note', 'failure_ref', 'loaded_at', 'loaded_by',
 ];
 
+    /** Ubicaciones exactas; «distrito» es solo el centro del distrito. «pin» = confirmada en el mapa. */
+    public const PRECISE_SOURCES = ['pin', 'whatsapp', 'enlace', 'manual'];
+
+    public const LOCATION_SOURCES = [
+        'pin' => 'Pin confirmado',
+        'whatsapp' => 'Ubicación de WhatsApp',
+        'enlace' => 'Enlace o coordenadas',
+        'manual' => 'Escrita a mano',
+        'distrito' => 'Centro del distrito',
+    ];
+
     /** Motivos de «No entregado». */
     public const FAILURE_REASONS = [
         'no_responde' => 'Cliente no responde',

@@ -101,6 +101,17 @@ class DeliveryRoute
         return $found;
     }
 
+    /**
+     * Dónde poner el pin al registrar un pedido: ubicación enviada por WhatsApp,
+     * enlace o coordenadas en la dirección, o el centro del distrito.
+     */
+    public function suggest(?int $conversationId, string $address, string $district): ?array
+    {
+        $probe = new Order(['conversation_id' => $conversationId]);
+
+        return $this->fromWhatsApp($probe) ?? self::fromText($address) ?? self::fromDistrict($district);
+    }
+
     private function fromWhatsApp(Order $order): ?array
     {
         if (! $order->conversation_id) {
@@ -428,7 +439,7 @@ class DeliveryRoute
     /** Lo que se le pasa a Google Maps para una parada: coordenadas precisas o la dirección. */
     public static function stop(Order $order): string
     {
-        if ($order->delivery_lat !== null && in_array($order->location_source, ['whatsapp', 'enlace', 'manual'], true)) {
+        if ($order->delivery_lat !== null && in_array($order->location_source, Order::PRECISE_SOURCES, true)) {
             return round($order->delivery_lat, 6).','.round($order->delivery_lng, 6);
         }
         $address = trim(preg_replace('/https?:\/\/\S+/', '', (string) $order->address));
