@@ -95,7 +95,7 @@ class CatalogSyncService
     {
         $ids = array_values(array_filter(array_map(fn ($id) => is_scalar($id) ? Str::limit((string) $id, 100, '') : null, $ids)));
         $count = Product::where('catalog_source_id', $source->id)->whereIn('external_id', $ids)->where('activo', true)
-            ->update(['activo' => false, 'synced_at' => now()]);
+            ->update(['activo' => false, 'estado' => 'inactivo', 'synced_at' => now()]);
 
         return $this->record($source, 'webhook', 'ok', ['received' => count($ids), 'deactivated' => $count], null, 0, touchSync: false);
     }
@@ -247,7 +247,7 @@ class CatalogSyncService
                 $deactivated = Product::where('catalog_source_id', $source->id)
                     ->whereNotIn('external_id', array_map('strval', array_keys($items)))
                     ->where('activo', true)
-                    ->update(['activo' => false, 'synced_at' => $now]);
+                    ->update(['activo' => false, 'estado' => 'inactivo', 'synced_at' => $now]);
             }
 
             return compact('created', 'updated', 'deactivated');

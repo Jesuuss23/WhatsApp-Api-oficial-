@@ -6,8 +6,14 @@ use Illuminate\Database\Eloquent\Model;
 
 class Product extends Model
 {
+    /** Unidades de medida: kg se vende por peso; el resto, por cantidad entera. */
+    public const UNITS = ['kg' => 'Kilogramo (kg)', 'g' => 'Gramo (g)', 'unidad' => 'Unidad', 'paquete' => 'Paquete', 'caja' => 'Caja', 'litro' => 'Litro'];
+
+    /** activo: se vende · inactivo: oculto · agotado: visible pero no se vende. */
+    public const STATES = ['activo' => 'Activo', 'inactivo' => 'Inactivo', 'agotado' => 'Agotado'];
+
     protected $fillable = [
-        'nombre', 'unidad', 'precio', 'descripcion', 'activo',
+        'sku', 'nombre', 'presentacion', 'unidad', 'unidad_medida', 'precio', 'descripcion', 'activo', 'estado',
         'catalog_source_id', 'external_id', 'stock', 'categoria', 'imagen_url', 'synced_at',
     ];
 
@@ -19,6 +25,30 @@ class Product extends Model
     ];
 
     protected $appends = ['is_external'];
+
+    protected static function booted(): void
+    {
+        // «unidad» (kilo o unidad) es lo que usan pedidos, stock y la IA para las cantidades.
+        static::saving(function (self $product) {
+            if ($product->isDirty('unidad_medida') && $product->unidad_medida) {
+                $product->unidad = $product->unidad_medida === 'kg' ? 'kilo' : 'unidad';
+            } elseif (! $product->unidad_medida && $product->unidad) {
+                $product->unidad_medida = $product->unidad === 'kilo' ? 'kg' : 'unidad';
+            }
+
+            // «activo» sigue indicando si el producto está a la venta o oculto.
+            if ($product->isDirty('estado')) {
+                $product->activo = $product->estado !== 'inactivo';
+            } elseif ($product->isDirty('activo')) {
+                $product->estado = $product->activo ? ($product->estado === 'inactivo' ? 'activo' : ($product->estado ?? 'activo')) : 'inactivo';
+            }
+        });
+    }
+
+    public function isSoldOut(): bool
+    {
+        return $this->estado === 'agotado';
+    }
 
     public function iaSections()
     {
@@ -44,6 +74,6 @@ class Product extends Model
 
     public function scopeAvailable($query)
     {
-        return $query->where('activo', true)->where(fn ($q) => $q->whereNull('stock')->orWhere('stock', '>', 0));
+        return $query->where('activo', true)->where('estado', '!=', 'agotado')->where(fn ($q) => $q->whereNull('stock')->orWhere('stock', '>', 0));
     }
 }

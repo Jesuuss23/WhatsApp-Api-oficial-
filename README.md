@@ -238,6 +238,15 @@ Necesita un worker de colas activo (`php artisan queue:work`).
   webhook, cola de trabajos y llaves de Culqi. Una falla crítica avisa sin depender de la cola.
 - Para el canal de correo configura `MAIL_*` en `.env`.
 
+## Productos
+
+Cada producto tiene **Código SKU**, **Categoría**, **Producto**, **Peso / Presentación**, **Unidad de medida** (kg, g, unidad, paquete, caja o litro), **Precio (S/)**, **Descripción** y **Estado**.
+
+- El SKU es obligatorio y único en los productos nuevos (se guarda en mayúsculas). Los productos antiguos sin código se pueden seguir editando hasta que se les ponga uno.
+- Por kilogramo se vende con decimales (1,5 kg); las demás unidades, en cantidades enteras.
+- Estado: **Activo** se vende; **Agotado** se sigue viendo, pero la IA avisa que no hay y no entra a pedidos; **Inactivo** se oculta.
+- Los productos existentes quedan con unidad «kg» o «unidad» según cómo se vendían, y con estado «activo» o «inactivo».
+
 ## Catálogo externo y fuentes de información
 
 En **Configuración → Catálogo externo** se conecta el endpoint JSON de otro sistema (inventario,

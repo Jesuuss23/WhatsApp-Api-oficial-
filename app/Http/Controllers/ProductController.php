@@ -14,6 +14,9 @@ class ProductController extends Controller
         $products = Product::with('catalogSource:id,name')->orderBy('nombre')->get();
         return Inertia::render('Products/Index', [
             'products' => $products,
+            'units' => collect(Product::UNITS)->map(fn ($label, $value) => compact('value', 'label'))->values(),
+            'states' => collect(Product::STATES)->map(fn ($label, $value) => compact('value', 'label'))->values(),
+            'categories' => Product::whereNotNull('categoria')->where('categoria', '!=', '')->distinct()->orderBy('categoria')->pluck('categoria'),
         ]);
     }
 
@@ -24,24 +27,18 @@ class ProductController extends Controller
         $products = Product::available()
             ->where(function ($query) use ($q) {
                 $query->where('nombre', 'like', "%{$q}%")
+                      ->orWhere('sku', 'like', "%{$q}%")
                       ->orWhere('descripcion', 'like', "%{$q}%");
             })
             ->limit(20)
-            ->get(['id', 'nombre', 'unidad', 'precio', 'stock', 'catalog_source_id']);
+            ->get(['id', 'sku', 'nombre', 'presentacion', 'unidad', 'precio', 'stock', 'catalog_source_id']);
         return response()->json($products);
     }
 
     // Crear producto
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'nombre'      => 'required|string|max:255',
-            'unidad'      => 'required|in:kilo,unidad',
-            'precio'      => 'required|numeric|min:0',
-            'descripcion' => 'nullable|string',
-        ]);
-
-        Product::create($validated);
+        Product::create($this->validated($request, null));
         return back()->with('success', 'Producto creado.');
     }
 
@@ -49,15 +46,40 @@ class ProductController extends Controller
     public function update(Request $request, Product $product)
     {
         $this->ensureLocal($product);
-        $validated = $request->validate([
-            'nombre'      => 'required|string|max:255',
-            'unidad'      => 'required|in:kilo,unidad',
-            'precio'      => 'required|numeric|min:0',
-            'descripcion' => 'nullable|string',
-        ]);
-
-        $product->update($validated);
+        $product->update($this->validated($request, $product));
         return back()->with('success', 'Producto actualizado.');
+    }
+
+    /**
+     * Código SKU obligatorio en productos nuevos (y en los que ya tienen uno);
+     * los antiguos sin código se pueden seguir editando.
+     */
+    private function validated(Request $request, ?Product $product): array
+    {
+        $request->merge(['sku' => self::cleanSku($request->input('sku'))]);
+        $skuRequired = ! $product || filled($product->sku);
+
+        return $request->validate([
+            'sku'           => [$skuRequired ? 'required' : 'nullable', 'string', 'max:64', \Illuminate\Validation\Rule::unique('products', 'sku')->ignore($product?->id)],
+            'categoria'     => 'nullable|string|max:100',
+            'nombre'        => 'required|string|max:255',
+            'presentacion'  => 'nullable|string|max:60',
+            'unidad_medida' => ['required', \Illuminate\Validation\Rule::in(array_keys(Product::UNITS))],
+            'precio'        => 'required|numeric|min:0|max:99999999',
+            'descripcion'   => 'nullable|string|max:5000',
+            'estado'        => ['required', \Illuminate\Validation\Rule::in(array_keys(Product::STATES))],
+        ], [
+            'sku.required' => 'Escribe el código SKU.',
+            'sku.unique' => 'Ya hay otro producto con ese código SKU.',
+        ]);
+    }
+
+    /** « ab-12 » → «AB-12»: sin espacios a los lados y en mayúsculas. */
+    public static function cleanSku(mixed $sku): ?string
+    {
+        $sku = mb_strtoupper(trim((string) $sku));
+
+        return $sku === '' ? null : preg_replace('/\s+/', ' ', $sku);
     }
 
     // Eliminar producto
