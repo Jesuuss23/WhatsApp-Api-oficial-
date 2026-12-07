@@ -4,10 +4,10 @@ import axios from 'axios';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowDown, ArrowUp, Banknote, Bike, Camera, CheckCircle2, CloudOff, CloudUpload, LogIn, MapPin, MessageSquare, Navigation,
-    Package, PartyPopper, Phone, Route as RouteIcon, Trash2, User, Wallet, Wand2, X,
+    CircleSlash, Flag, Package, PartyPopper, Phone, Route as RouteIcon, Trash2, User, Wallet, Wand2, X,
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiEmpty, UiInput } from '@/Components/ui';
+import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiEmpty, UiInput, UiModal } from '@/Components/ui';
 import { money } from '@/lib/format';
 import { discard, discardArrival, enableOfflinePage, enqueue, enqueueArrival, flush, queueState, startSync } from '@/lib/offlineDeliveries';
 
@@ -19,6 +19,7 @@ const props = defineProps({
     day: { type: Object, default: null },
     canSettle: Boolean,
     activeRun: { type: Object, default: null },
+    failureReasons: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -28,6 +29,7 @@ const isRepartidor = computed(() => page.props.auth?.rol === 'Repartidor');
 // Entregas pendientes de subir (sin señal)
 // ---------------------------------------------------------------------
 const queuedIds = computed(() => new Set(queueState.items.map((i) => i.orderId)));
+const queuedFailedIds = computed(() => new Set(queueState.items.filter((i) => i.kind === 'failed').map((i) => i.orderId)));
 const visibleOrders = computed(() => [...props.orders].sort((a, b) => queuedIds.value.has(a.id) - queuedIds.value.has(b.id)));
 const pending = computed(() => props.orders.filter((o) => !queuedIds.value.has(o.id)).length);
 const queuedArrivalIds = computed(() => new Set(queueState.arrivalItems.map((i) => i.orderId)));
@@ -139,6 +141,43 @@ async function markArrived(order) {
 }
 
 // ---------------------------------------------------------------------
+// No entregado
+// ---------------------------------------------------------------------
+const failing = ref(null);
+const failReason = ref('');
+const failNote = ref('');
+const failError = ref(null);
+const failSending = ref(false);
+
+function openFailure(order) {
+    failing.value = order;
+    failReason.value = '';
+    failNote.value = '';
+    failError.value = null;
+}
+
+async function confirmFailure() {
+    if (!failReason.value) return (failError.value = 'Elige el motivo.');
+    if (failReason.value === 'otro' && !failNote.value.trim()) return (failError.value = 'Cuenta brevemente qué pasó.');
+    failSending.value = true;
+    try {
+        await enqueueFailure({ orderId: failing.value.id, clientName: failing.value.client_name, reason: failReason.value, note: failNote.value.trim() });
+        failing.value = null;
+        if (active.value) toggle(null);
+    } catch {
+        failError.value = 'No se pudo guardar en el teléfono. Intenta de nuevo.';
+    } finally {
+        failSending.value = false;
+    }
+}
+
+function finishRun() {
+    if (!props.activeRun) return;
+    if (!confirm('¿Terminar la salida? Los pedidos que no entregaste quedarán como «No entregado» para que despacho los reprograme.')) return;
+    router.post(route('delivery.runs.finish', props.activeRun.id), {}, { preserveScroll: true });
+}
+
+// ---------------------------------------------------------------------
 // Confirmar entrega
 // ---------------------------------------------------------------------
 const active = ref(null);
@@ -234,7 +273,7 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                 <p class="font-medium">
                     <template v-if="queueState.needsLogin">Tu sesión venció: entra de nuevo para subir {{ pendingUploads }} elemento(s) pendiente(s).</template>
                     <template v-else-if="queueState.syncing">Subiendo {{ pendingUploads }} elemento(s)…</template>
-                    <template v-else>{{ queueState.items.length }} entrega(s) y {{ queueState.arrivalItems.length }} llegada(s) guardadas en el teléfono. Se suben solas cuando vuelva la señal.</template>
+                    <template v-else>{{ queueState.items.length }} entrega(s) o «no entregado» y {{ queueState.arrivalItems.length }} llegada(s) guardadas en el teléfono. Se suben solas cuando vuelva la señal.</template>
                 </p>
                 <UiButton v-if="queueState.needsLogin" size="sm" :icon="LogIn" :href="route('login')">Entrar</UiButton>
                 <UiButton v-else size="sm" :loading="queueState.syncing" @click="retryNow">Subir ahora</UiButton>
@@ -276,9 +315,12 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                     <p class="text-xs text-fg-muted">Comparte tu ubicación con despacho mientras esta salida esté en curso.</p>
                     <p v-if="currentLocationAt" class="mt-1 text-xs text-fg-subtle">Último punto enviado: {{ timeText(currentLocationAt) }}</p>
                 </div>
-                <UiButton :variant="locationSharing ? 'secondary' : 'primary'" :icon="MapPin" @click="locationSharing ? stopLocationSharing() : startLocationSharing()">
-                    {{ locationSharing ? 'Dejar de compartir' : 'Compartir ubicación' }}
-                </UiButton>
+                <div class="flex flex-wrap gap-2">
+                    <UiButton :variant="locationSharing ? 'secondary' : 'primary'" :icon="MapPin" @click="locationSharing ? stopLocationSharing() : startLocationSharing()">
+                        {{ locationSharing ? 'Dejar de compartir' : 'Compartir ubicación' }}
+                    </UiButton>
+                    <UiButton variant="secondary" :icon="Flag" :disabled="!queueState.online" @click="finishRun">Terminar salida</UiButton>
+                </div>
             </div>
             <UiAlert v-if="locationError" tone="warning" class="mt-3">{{ locationError }}</UiAlert>
         </UiCard>
@@ -328,7 +370,8 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                     </div>
                     <div class="shrink-0 text-right">
                         <p class="font-semibold tabular-nums text-fg">{{ money(order.total) }}</p>
-                        <UiBadge v-if="queuedIds.has(order.id)" tone="warning" size="xs" :icon="CloudUpload">Entregado · por subir</UiBadge>
+                        <UiBadge v-if="queuedFailedIds.has(order.id)" tone="danger" size="xs" :icon="CloudUpload">No entregado · por subir</UiBadge>
+                        <UiBadge v-else-if="queuedIds.has(order.id)" tone="warning" size="xs" :icon="CloudUpload">Entregado · por subir</UiBadge>
                         <div v-else-if="!queueState.items.length || !isRepartidor" class="mt-0.5 flex justify-end gap-0.5">
                             <button type="button" class="rounded p-1 text-fg-subtle hover:bg-subtle disabled:opacity-30" :disabled="idx === 0 || !queueState.online" aria-label="Subir parada" @click="move(order, 'up')"><ArrowUp class="h-4 w-4" /></button>
                             <button type="button" class="rounded p-1 text-fg-subtle hover:bg-subtle disabled:opacity-30" :disabled="idx === orders.length - 1 || !queueState.online" aria-label="Bajar parada" @click="move(order, 'down')"><ArrowDown class="h-4 w-4" /></button>
@@ -380,6 +423,7 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                     <UiButton :variant="active === order.id ? 'secondary' : 'primary'" size="lg" block :icon="active === order.id ? X : CheckCircle2" @click="toggle(order)">
                         {{ active === order.id ? 'Cancelar' : 'Marcar como entregado' }}
                     </UiButton>
+                    <UiButton v-if="order.status === 'en_ruta' && active !== order.id" variant="danger-soft" block :icon="CircleSlash" @click="openFailure(order)">No entregado</UiButton>
 
                     <div v-if="active === order.id" class="space-y-3 rounded-lg border border-line bg-surface p-3">
                         <label class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong p-4 text-center text-sm text-fg-muted hover:bg-subtle">
@@ -404,5 +448,22 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
         <UiCard v-else>
             <UiEmpty :icon="PartyPopper" :title="isRepartidor ? 'No tienes repartos pendientes' : 'Sin pedidos para mostrar'" :description="repartidores.length && !selectedRepartidorId ? 'Elige un repartidor para ver su ruta.' : null" />
         </UiCard>
+        <UiModal :show="Boolean(failing)" :title="failing ? 'No entregado · #' + failing.id : ''" description="Despacho lo verá para reprogramarlo." size="sm" @close="failing = null">
+            <div v-if="failing" class="space-y-3">
+                <div class="space-y-1.5">
+                    <label v-for="r in failureReasons" :key="r.value" class="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line p-2.5 text-sm" :class="failReason === r.value && 'border-primary bg-primary-soft'">
+                        <input v-model="failReason" type="radio" name="failure-reason" :value="r.value" class="ui-checkbox rounded-full" />
+                        {{ r.label }}
+                    </label>
+                </div>
+                <UiInput v-model="failNote" maxlength="255" :placeholder="failReason === 'otro' ? 'Qué pasó (obligatorio)' : 'Nota (opcional)'" />
+                <UiAlert v-if="failError" tone="danger">{{ failError }}</UiAlert>
+                <p v-if="!queueState.online" class="text-2xs text-fg-subtle">Sin señal: se guarda en el teléfono y se sube al volver la conexión.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" @click="failing = null">Volver</UiButton>
+                <UiButton variant="danger" :icon="CircleSlash" :loading="failSending" @click="confirmFailure">Registrar</UiButton>
+            </template>
+        </UiModal>
     </AuthenticatedLayout>
 </template>

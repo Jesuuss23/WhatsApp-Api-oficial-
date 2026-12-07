@@ -123,7 +123,34 @@ export async function discard(ref) {
     await refresh();
 }
 
+/** «No entregado»: también se guarda en el teléfono y se sube igual que las entregas. */
+export async function enqueueFailure({ orderId, clientName, reason, note }) {
+    const item = {
+        ref: uuid(),
+        kind: 'failed',
+        orderId,
+        clientName,
+        reason,
+        note: note || null,
+        failedAt: new Date().toISOString(),
+        attempts: 0,
+        error: null,
+    };
+    await tx('readwrite', (s) => s.put(item));
+    await refresh();
+    flush();
+    return item.ref;
+}
+
 async function send(item) {
+    if (item.kind === 'failed') {
+        return axios.post(route('delivery.fail', item.orderId), {
+            reason: item.reason,
+            note: item.note,
+            failed_at: item.failedAt,
+            offline_ref: item.ref,
+        }, { timeout: 30000, headers: { Accept: 'application/json' } });
+    }
     const data = new FormData();
     data.append('evidence', item.blob, `entrega-${item.orderId}.jpg`);
     data.append('offline_ref', item.ref);

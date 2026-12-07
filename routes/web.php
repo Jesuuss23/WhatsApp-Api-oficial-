@@ -185,6 +185,8 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:delivery')->group(function () {
         Route::get('/delivery', [DeliveryController::class, 'index'])->name('delivery.index');
         Route::post('/delivery/orders/{order}/complete', [DeliveryController::class, 'completeOrder'])->middleware('throttle:60,1')->name('delivery.complete');
+        Route::post('/delivery/orders/{order}/fail', [DeliveryController::class, 'failOrder'])->middleware('throttle:60,1')->name('delivery.fail');
+        Route::post('/delivery/runs/{run}/finish', [DeliveryController::class, 'finishRun'])->name('delivery.runs.finish');
         Route::post('/delivery/orders/{order}/arrive', [DeliveryController::class, 'arriveOrder'])->middleware('throttle:30,1')->name('delivery.arrive');
         Route::post('/delivery/runs/{run}/location', [DeliveryController::class, 'shareLocation'])->middleware('throttle:6,1')->name('delivery.runs.location');
         Route::delete('/delivery/runs/{run}/location', [DeliveryController::class, 'stopLocationSharing'])->name('delivery.runs.location.stop');
@@ -206,6 +208,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/delivery/dispatch/runs/{run}/courier', [DeliveryDispatchController::class, 'assignCourier'])->name('delivery.dispatch.runs.courier');
         Route::post('/delivery/dispatch/runs/{run}/orders/{order}', [DeliveryDispatchController::class, 'assignOrder'])->name('delivery.dispatch.runs.orders.store');
         Route::delete('/delivery/dispatch/runs/{run}/orders/{order}', [DeliveryDispatchController::class, 'removeOrder'])->name('delivery.dispatch.runs.orders.destroy');
+        Route::post('/delivery/dispatch/orders/{order}/reschedule', [DeliveryDispatchController::class, 'rescheduleOrder'])->name('delivery.dispatch.orders.reschedule');
+        Route::post('/delivery/dispatch/orders/{order}/cancel', [DeliveryDispatchController::class, 'cancelFailedOrder'])->name('delivery.dispatch.orders.cancel');
         Route::get('/delivery/schedules', [DeliveryController::class, 'schedules'])->name('delivery.schedules');
         Route::post('/delivery/schedules', [DeliveryController::class, 'storeSchedule'])->name('delivery.schedules.store');
         Route::put('/delivery/schedules/{schedule}', [DeliveryController::class, 'updateSchedule'])->name('delivery.schedules.update');

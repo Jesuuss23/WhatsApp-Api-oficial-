@@ -74,6 +74,10 @@ class CustomerNotifier
     public function orderStatusChanged(Order $order): void
     {
         $key = CustomerMessageSetting::ORDER_EVENTS[$order->status] ?? null;
+        // Un pedido reprogramado tras un intento fallido no se vuelve a «confirmar» al cliente.
+        if ($order->status === 'aprobado_delivery' && $order->delivery_attempts > 0) {
+            $key = null;
+        }
         $settings = CustomerMessageSetting::current();
 
         if ($order->status === 'entregado') {
