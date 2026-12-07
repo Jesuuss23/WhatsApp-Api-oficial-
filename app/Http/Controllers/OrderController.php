@@ -155,6 +155,7 @@ class OrderController extends Controller
     public function assignDelivery(Request $request, Order $order)
     {
         $request->validate(['repartidor_id' => 'required|exists:users,id']);
+        abort_if($order->delivery_run_id, 422, 'Este pedido ya está programado. Adminístralo desde el tablero de despacho.');
 
         $order->update([
             'repartidor_id' => $request->repartidor_id,
