@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import axios from 'axios';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowDown, ArrowUp, Banknote, Bike, Camera, CheckCircle2, CloudOff, CloudUpload, LogIn, MapPin, MessageSquare, Navigation,
@@ -8,7 +9,7 @@ import {
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiEmpty, UiInput } from '@/Components/ui';
 import { money } from '@/lib/format';
-import { discard, enableOfflinePage, enqueue, flush, queueState, startSync } from '@/lib/offlineDeliveries';
+import { discard, discardArrival, enableOfflinePage, enqueue, enqueueArrival, flush, queueState, startSync } from '@/lib/offlineDeliveries';
 
 const props = defineProps({
     orders: Array,
@@ -17,6 +18,7 @@ const props = defineProps({
     routePlan: Object,
     day: { type: Object, default: null },
     canSettle: Boolean,
+    activeRun: { type: Object, default: null },
 });
 
 const page = usePage();
@@ -28,13 +30,113 @@ const isRepartidor = computed(() => page.props.auth?.rol === 'Repartidor');
 const queuedIds = computed(() => new Set(queueState.items.map((i) => i.orderId)));
 const visibleOrders = computed(() => [...props.orders].sort((a, b) => queuedIds.value.has(a.id) - queuedIds.value.has(b.id)));
 const pending = computed(() => props.orders.filter((o) => !queuedIds.value.has(o.id)).length);
-const reloadData = () => navigator.onLine && router.reload({ only: ['orders', 'day', 'routePlan', 'repartidores'] });
+const queuedArrivalIds = computed(() => new Set(queueState.arrivalItems.map((i) => i.orderId)));
+const pendingUploads = computed(() => queueState.items.length + queueState.arrivalItems.length);
+const reloadData = () => navigator.onLine && router.reload({ only: ['orders', 'day', 'routePlan', 'repartidores', 'activeRun'] });
 
 onMounted(() => {
     if (!isRepartidor.value) return;
     startSync(reloadData);
     enableOfflinePage(page.version);
 });
+
+const locationSharing = ref(false);
+const locationError = ref(null);
+const currentLocationAt = ref(props.activeRun?.last_location_at ?? null);
+let locationTimer = null;
+
+function reportLocation() {
+    if (!locationSharing.value || !props.activeRun || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(async (position) => {
+        try {
+            const response = await axios.post(route('delivery.runs.location', props.activeRun.id), {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                accuracy: position.coords.accuracy,
+            }, { headers: { Accept: 'application/json' }, timeout: 15000 });
+            currentLocationAt.value = response.data.last_location_at;
+            locationError.value = null;
+        } catch {
+            locationError.value = 'No se pudo actualizar la ubicación. Se intentará de nuevo.';
+        }
+    }, (error) => {
+        if (error.code === 1) {
+            stopLocationSharing();
+            locationError.value = 'Permite el acceso a la ubicación en el navegador para compartirla.';
+            return;
+        }
+        locationError.value = 'No se pudo leer la ubicación del teléfono. Revisa el GPS y vuelve a intentar.';
+    }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+}
+
+function startLocationSharing() {
+    if (!props.activeRun) return;
+    if (!navigator.geolocation) {
+        locationError.value = 'Este navegador no permite compartir la ubicación.';
+        return;
+    }
+    locationSharing.value = true;
+    locationError.value = null;
+    reportLocation();
+    locationTimer = window.setInterval(reportLocation, 30000);
+}
+
+function stopLocationSharing(notifyServer = true) {
+    if (locationTimer) window.clearInterval(locationTimer);
+    locationTimer = null;
+    const runId = props.activeRun?.id;
+    locationSharing.value = false;
+    if (notifyServer && runId && navigator.onLine) {
+        axios.delete(route('delivery.runs.location.stop', runId), { headers: { Accept: 'application/json' } })
+            .then(() => { currentLocationAt.value = null; })
+            .catch(() => { locationError.value = 'No se pudo borrar la última ubicación. Deja de compartir y vuelve a intentar.'; });
+    }
+}
+
+watch(() => [props.activeRun?.id, props.activeRun?.last_location_at], ([id]) => {
+    currentLocationAt.value = props.activeRun?.last_location_at ?? null;
+    if (!id) stopLocationSharing(false);
+});
+
+onBeforeUnmount(() => stopLocationSharing(false));
+
+function timeText(value) {
+    if (!value) return '';
+    return new Date(value).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+}
+
+async function currentLocation() {
+    if (!navigator.geolocation) return {};
+    return new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition((position) => resolve({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracy: position.coords.accuracy,
+        }), () => resolve({}), { enableHighAccuracy: true, maximumAge: 60000, timeout: 5000 });
+    });
+}
+
+const arrivalSending = ref(null);
+const arrivalError = ref(null);
+
+async function markArrived(order) {
+    arrivalSending.value = order.id;
+    arrivalError.value = null;
+    try {
+        const location = await currentLocation();
+        await enqueueArrival({
+            orderId: order.id,
+            clientName: order.client_name,
+            arrivedAt: new Date().toISOString(),
+            ...location,
+        });
+        if (navigator.onLine) reloadData();
+    } catch {
+        arrivalError.value = 'No se pudo guardar la llegada en el teléfono. Intenta de nuevo.';
+    } finally {
+        arrivalSending.value = null;
+    }
+}
 
 // ---------------------------------------------------------------------
 // Confirmar entrega
@@ -72,6 +174,15 @@ async function complete(order) {
     sending.value = true;
     error.value = null;
     try {
+        if (!order.arrived_at && !queuedArrivalIds.value.has(order.id)) {
+            const location = await currentLocation();
+            await enqueueArrival({
+                orderId: order.id,
+                clientName: order.client_name,
+                arrivedAt: new Date().toISOString(),
+                ...location,
+            });
+        }
         await enqueue({
             orderId: order.id,
             clientName: order.client_name,
@@ -112,17 +223,18 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
         <PageHeader :title="isRepartidor ? 'Mis repartos' : 'Repartos'" :description="isRepartidor ? 'Tus entregas en el orden sugerido. Funciona aunque se vaya la señal.' : 'Ruta y entregas de cada repartidor.'">
             <UiBadge v-if="isRepartidor && !queueState.online" tone="warning" :icon="CloudOff">Sin señal</UiBadge>
             <UiBadge tone="primary" :icon="Package">{{ pending }} por entregar</UiBadge>
+            <UiButton v-if="canSettle" :href="route('delivery.dispatch')" size="sm">Despacho</UiButton>
             <UiButton v-if="canSettle" :href="route('delivery.schedules')" size="sm">Horarios</UiButton>
             <UiButton v-if="canSettle" :href="route('delivery.settlement')" :icon="Wallet" size="sm">Caja del día</UiButton>
         </PageHeader>
 
         <!-- Entregas guardadas en el teléfono -->
-        <UiAlert v-if="isRepartidor && queueState.items.length" :tone="queueState.needsLogin ? 'danger' : 'warning'" class="mb-4">
+        <UiAlert v-if="isRepartidor && (queueState.items.length || queueState.arrivalItems.length)" :tone="queueState.needsLogin ? 'danger' : 'warning'" class="mb-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="font-medium">
-                    <template v-if="queueState.needsLogin">Tu sesión venció: entra de nuevo para subir {{ queueState.items.length }} entrega(s).</template>
-                    <template v-else-if="queueState.syncing">Subiendo {{ queueState.items.length }} entrega(s)…</template>
-                    <template v-else>{{ queueState.items.length }} entrega(s) guardadas en el teléfono. Se suben solas cuando vuelva la señal.</template>
+                    <template v-if="queueState.needsLogin">Tu sesión venció: entra de nuevo para subir {{ pendingUploads }} elemento(s) pendiente(s).</template>
+                    <template v-else-if="queueState.syncing">Subiendo {{ pendingUploads }} elemento(s)…</template>
+                    <template v-else>{{ queueState.items.length }} entrega(s) y {{ queueState.arrivalItems.length }} llegada(s) guardadas en el teléfono. Se suben solas cuando vuelva la señal.</template>
                 </p>
                 <UiButton v-if="queueState.needsLogin" size="sm" :icon="LogIn" :href="route('login')">Entrar</UiButton>
                 <UiButton v-else size="sm" :loading="queueState.syncing" @click="retryNow">Subir ahora</UiButton>
@@ -131,6 +243,12 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                 <li v-for="i in queueState.items.filter((x) => x.error)" :key="i.ref" class="flex items-center justify-between gap-2">
                     <span>#{{ i.orderId }} {{ i.clientName }}: {{ i.error }}</span>
                     <button type="button" class="inline-flex items-center gap-1 underline" @click="discard(i.ref)"><Trash2 class="h-3 w-3" />Descartar</button>
+                </li>
+            </ul>
+            <ul v-if="queueState.arrivalItems.some((i) => i.error)" class="mt-2 space-y-1 text-xs">
+                <li v-for="i in queueState.arrivalItems.filter((x) => x.error)" :key="i.ref" class="flex items-center justify-between gap-2">
+                    <span>#{{ i.orderId }} {{ i.clientName }}: {{ i.error }}</span>
+                    <button type="button" class="inline-flex items-center gap-1 underline" @click="discardArrival(i.ref)"><Trash2 class="h-3 w-3" />Descartar llegada</button>
                 </li>
             </ul>
         </UiAlert>
@@ -150,6 +268,20 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                 <p class="text-sm font-semibold" :class="day.settlement ? 'text-success' : 'text-fg-muted'">{{ day.settlement ? 'Cerrada' : 'Abierta' }}</p>
             </div>
         </div>
+
+        <UiCard v-if="isRepartidor && activeRun" title="Seguimiento de ruta" class="mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <p class="font-medium text-fg">{{ activeRun.name }}</p>
+                    <p class="text-xs text-fg-muted">Comparte tu ubicación con despacho mientras esta salida esté en curso.</p>
+                    <p v-if="currentLocationAt" class="mt-1 text-xs text-fg-subtle">Último punto enviado: {{ timeText(currentLocationAt) }}</p>
+                </div>
+                <UiButton :variant="locationSharing ? 'secondary' : 'primary'" :icon="MapPin" @click="locationSharing ? stopLocationSharing() : startLocationSharing()">
+                    {{ locationSharing ? 'Dejar de compartir' : 'Compartir ubicación' }}
+                </UiButton>
+            </div>
+            <UiAlert v-if="locationError" tone="warning" class="mt-3">{{ locationError }}</UiAlert>
+        </UiCard>
 
         <!-- Repartidores (supervisor) -->
         <UiCard v-if="repartidores.length" title="Repartidores" class="mb-4">
@@ -228,6 +360,12 @@ const sourceLabel = { whatsapp: 'ubicación del cliente', enlace: 'enlace de la 
                 </dl>
 
                 <div v-if="isRepartidor && !queuedIds.has(order.id)" class="space-y-2 border-t border-line bg-subtle/50 px-4 py-3">
+                    <div class="mb-2 flex flex-wrap items-center gap-2">
+                        <UiBadge v-if="order.arrived_at" tone="success" :icon="MapPin">Llegada {{ timeText(order.arrived_at) }}</UiBadge>
+                        <UiBadge v-else-if="queuedArrivalIds.has(order.id)" tone="warning" :icon="MapPin">Llegada guardada · esperando señal</UiBadge>
+                        <UiButton v-else size="sm" variant="secondary" :icon="MapPin" :loading="arrivalSending === order.id" @click="markArrived(order)">Marcar llegada</UiButton>
+                    </div>
+                    <UiAlert v-if="arrivalError" tone="danger">{{ arrivalError }}</UiAlert>
                     <div class="grid grid-cols-2 gap-2">
                         <UiButton :icon="Navigation" block :href="order.maps_url" external target="_blank" rel="noopener">Ver mapa</UiButton>
                         <UiButton v-if="order.internal_conversation_id" :icon="MessageSquare" block :href="route('internal-chat.show', order.internal_conversation_id)">Chat asesor</UiButton>

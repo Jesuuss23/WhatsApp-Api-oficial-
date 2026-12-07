@@ -1,8 +1,9 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import axios from 'axios';
 import { router, useForm } from '@inertiajs/vue3';
 import {
-    CalendarClock, Package, Play, Plus, Search, Trash2, Truck, X,
+    CalendarClock, ExternalLink, MapPin, Package, Play, Plus, Search, Trash2, Truck, X,
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiEmpty, UiField, UiInput } from '@/Components/ui';
@@ -16,6 +17,7 @@ const props = defineProps({
     runs: { type: Array, default: () => [] },
     couriers: { type: Array, default: () => [] },
     availableOrders: { type: Array, default: () => [] },
+    trackingRuns: { type: Array, default: () => [] },
 });
 
 const selectedDate = ref(props.date);
@@ -37,6 +39,73 @@ watch(selectedDate, (value) => {
             replace: true,
         });
     }
+});
+
+const liveRuns = ref(props.trackingRuns ?? []);
+const selectedTrackingRunId = ref(null);
+const newArrivalAlerts = ref([]);
+const announcedArrivalIds = new Set();
+let livePollTimer = null;
+let arrivalAlertTimer = null;
+let livePollInitialized = false;
+
+const selectedTrackingRun = computed(() =>
+    liveRuns.value.find((run) => run.id === selectedTrackingRunId.value) ?? liveRuns.value[0] ?? null,
+);
+
+function formatTime(value) {
+    return value
+        ? new Date(value).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })
+        : null;
+}
+
+async function refreshLiveRuns() {
+    try {
+        const response = await axios.get(route('delivery.dispatch.live'), {
+            params: { date: props.date },
+            headers: { Accept: 'application/json' },
+            timeout: 15000,
+        });
+        const nextRuns = response.data.runs ?? [];
+        const arrivals = [];
+        for (const run of nextRuns) {
+            for (const order of run.orders ?? []) {
+                if (!order.arrived_at) continue;
+                const key = String(order.id);
+                if (livePollInitialized && !announcedArrivalIds.has(key)) {
+                    arrivals.push({ key, orderId: order.id, clientName: order.client_name, runName: run.name });
+                }
+                announcedArrivalIds.add(key);
+            }
+        }
+        liveRuns.value = nextRuns;
+        livePollInitialized = true;
+        if (arrivals.length) {
+            newArrivalAlerts.value = arrivals;
+            if (arrivalAlertTimer) window.clearTimeout(arrivalAlertTimer);
+            arrivalAlertTimer = window.setTimeout(() => { newArrivalAlerts.value = []; }, 10000);
+        }
+    } catch {
+        // Se conserva la última ubicación visible y se vuelve a consultar en el siguiente ciclo.
+    }
+}
+
+watch(() => props.trackingRuns, (runs) => { liveRuns.value = runs ?? []; }, { deep: true });
+watch(() => props.date, () => {
+    announcedArrivalIds.clear();
+    livePollInitialized = false;
+    newArrivalAlerts.value = [];
+    refreshLiveRuns();
+});
+
+onMounted(() => {
+    refreshLiveRuns();
+    livePollTimer = window.setInterval(refreshLiveRuns, 20000);
+});
+
+onBeforeUnmount(() => {
+    if (livePollTimer) window.clearInterval(livePollTimer);
+    if (arrivalAlertTimer) window.clearTimeout(arrivalAlertTimer);
 });
 
 const filteredOrders = computed(() => {
@@ -146,6 +215,72 @@ function startHint(run) {
         <UiAlert v-if="isClosed" tone="warning" class="mb-4">
             Este día está marcado como cerrado<span v-if="closure">: {{ closure }}</span>. Las salidas adicionales autorizadas siguen disponibles abajo.
         </UiAlert>
+
+        <UiAlert v-if="newArrivalAlerts.length" tone="success" class="mb-4">
+            <p v-for="arrival in newArrivalAlerts" :key="arrival.key">
+                Llegó a la parada #{{ arrival.orderId }} · {{ arrival.clientName }} ({{ arrival.runName }}).
+            </p>
+        </UiAlert>
+
+        <UiCard v-if="liveRuns.length" title="Seguimiento en vivo" :padded="false" class="mb-4">
+            <div class="grid gap-4 p-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
+                <div class="min-w-0">
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <label class="flex items-center gap-2 text-sm font-medium text-fg">
+                            <MapPin class="h-4 w-4 text-primary" />
+                            Salida
+                            <select v-model.number="selectedTrackingRunId" class="ui-input">
+                                <option v-for="run in liveRuns" :key="run.id" :value="run.id">{{ run.name }} · {{ run.courier || 'Sin repartidor' }}</option>
+                            </select>
+                        </label>
+                        <UiBadge v-if="selectedTrackingRun?.stale" tone="warning">Ubicación antigua</UiBadge>
+                        <UiBadge v-else-if="selectedTrackingRun?.last_lat" tone="success">En vivo</UiBadge>
+                    </div>
+                    <iframe
+                        v-if="selectedTrackingRun?.last_lat !== null && selectedTrackingRun?.last_lat !== undefined"
+                        :src="'https://www.google.com/maps?q=' + selectedTrackingRun.last_lat + ',' + selectedTrackingRun.last_lng + '&z=15&output=embed'"
+                        title="Ubicación actual del repartidor"
+                        loading="lazy"
+                        referrerpolicy="no-referrer-when-downgrade"
+                        class="h-64 w-full rounded-lg border border-line"
+                    />
+                    <div v-else class="flex h-64 items-center justify-center rounded-lg border border-line bg-subtle px-4 text-center text-sm text-fg-muted">
+                        El repartidor aún no ha compartido su ubicación.
+                    </div>
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+                        <span v-if="selectedTrackingRun?.last_location_at">
+                            Última actualización: {{ formatTime(selectedTrackingRun.last_location_at) }}
+                            <span v-if="selectedTrackingRun.last_accuracy">· precisión ±{{ Math.round(selectedTrackingRun.last_accuracy) }} m</span>
+                        </span>
+                        <span v-else>Esperando el primer punto de ubicación.</span>
+                        <a
+                            v-if="selectedTrackingRun?.maps_url"
+                            :href="selectedTrackingRun.maps_url"
+                            target="_blank"
+                            rel="noopener"
+                            class="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+                        >
+                            Abrir mapa <ExternalLink class="h-3.5 w-3.5" />
+                        </a>
+                    </div>
+                </div>
+                <div v-if="selectedTrackingRun" class="min-w-0">
+                    <p class="mb-2 text-sm font-semibold text-fg">Paradas de {{ selectedTrackingRun.name }}</p>
+                    <div class="max-h-80 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+                        <div v-for="order in selectedTrackingRun.orders" :key="order.id" class="flex items-start justify-between gap-3 p-3">
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-medium text-fg">#{{ order.id }} · {{ order.client_name }}</p>
+                                <p class="text-xs text-fg-muted">{{ order.district }}</p>
+                                <p v-if="order.arrived_at" class="mt-1 text-xs text-success">Llegó {{ formatTime(order.arrived_at) }}</p>
+                            </div>
+                            <UiBadge :tone="order.status === 'entregado' ? 'success' : order.arrived_at ? 'info' : 'neutral'" size="xs">
+                                {{ order.status === 'entregado' ? 'Entregado' : order.arrived_at ? 'En la parada' : 'Pendiente' }}
+                            </UiBadge>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </UiCard>
 
         <UiCard title="Salidas del calendario" :padded="false" class="mb-4">
             <UiEmpty v-if="!departures.length" :icon="CalendarClock" title="No hay salidas para esta fecha" description="Agrega un horario semanal o una salida excepcional desde Horarios de delivery." compact />

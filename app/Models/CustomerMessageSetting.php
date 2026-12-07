@@ -18,6 +18,7 @@ class CustomerMessageSetting extends Model
         'order_preparing' => 'Pedido en preparación',
         'order_dispatched' => 'Pedido despachado',
         'order_on_route' => 'Pedido en camino',
+        'order_arrived' => 'Repartidor llegó a la dirección',
         'order_delivered' => 'Pedido entregado',
         'cart_reminder' => 'Recordatorio de carrito',
         'survey' => 'Encuesta de satisfacción',
@@ -71,6 +72,11 @@ class CustomerMessageSetting extends Model
                 'template' => $template,
             ],
             // Activo por defecto: es el aviso que el sistema ya enviaba al entregar.
+            'order_arrived' => [
+                'enabled' => false,
+                'text' => "📍 Hola {cliente}, el repartidor llegó a la dirección para entregar tu pedido #{pedido}.",
+                'template' => $template,
+            ],
             'order_delivered' => [
                 'enabled' => true,
                 'text' => "✅ Tu pedido #{pedido} fue entregado. ¡Gracias por tu compra, {cliente}!",

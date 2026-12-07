@@ -83,6 +83,12 @@ class CustomerNotifier
         $this->notifyOrder($order, $key, $settings);
     }
 
+    /** Envía el aviso opcional cuando el repartidor registra su llegada. */
+    public function orderArrived(Order $order): void
+    {
+        $this->notifyOrder($order, 'order_arrived', CustomerMessageSetting::current());
+    }
+
     /** El otro sistema informó un avance (preparando, despachado). */
     public function fulfillmentChanged(Order $order): void
     {

@@ -149,6 +149,12 @@ return [
             'roles' => [],
             'channels' => ['panel', 'push'],
         ],
+        'delivery_arrived' => [
+            'label' => 'Repartidor llegó a una entrega',
+            'severity' => 'media',
+            'roles' => ['Supervisor'],
+            'channels' => ['panel', 'push'],
+        ],
         'chat_waiting' => [
             'label' => 'Chats esperando sin asesor de turno',
             'severity' => 'alta',
