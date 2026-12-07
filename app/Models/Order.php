@@ -21,6 +21,7 @@ class Order extends Model
     'delivery_run_id', 'delivery_window_start', 'delivery_window_end',
     'arrived_at', 'arrival_lat', 'arrival_lng', 'arrival_accuracy',
     'delivery_attempts', 'failed_at', 'failure_reason', 'failure_note', 'failure_ref', 'loaded_at', 'loaded_by',
+    'tracking_token',
 ];
 
     /** Ubicaciones exactas; «distrito» es solo el centro del distrito. «pin» = confirmada en el mapa. */
@@ -78,6 +79,19 @@ class Order extends Model
     public function getPaymentProofUrlAttribute(): ?string
     {
         return \App\Support\MediaStore::url($this->payment_proof_photo);
+    }
+
+    /** Horas que el enlace de seguimiento sigue abierto después de cerrarse el pedido. */
+    public const TRACKING_HOURS_AFTER = 48;
+
+    /** Enlace privado de seguimiento (se crea la primera vez que se pide). */
+    public function trackingUrl(): string
+    {
+        if (! $this->tracking_token) {
+            $this->forceFill(['tracking_token' => \Illuminate\Support\Str::random(40)])->saveQuietly();
+        }
+
+        return route('tracking.show', $this->tracking_token);
     }
 
     public function paysOnDelivery(): bool

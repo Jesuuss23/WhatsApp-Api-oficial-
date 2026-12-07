@@ -457,6 +457,8 @@ class DeliveryDispatchController extends Controller
                 'arrival_accuracy' => null,
                 'loaded_at' => null,
                 'loaded_by' => null,
+                // En el nuevo intento el cliente vuelve a recibir «en camino», «llegó» y, si pasa, «no entregado».
+                'notified' => array_diff_key((array) ($locked->notified ?? []), array_flip(['order_on_route', 'order_arrived', 'order_failed'])),
             ]);
 
             return $previous;

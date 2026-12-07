@@ -18,6 +18,8 @@ class MessageVars
         'repartidor' => 'Nombre del repartidor',
         'direccion' => 'Dirección',
         'distrito' => 'Distrito',
+        'seguimiento' => 'Enlace para seguir el pedido',
+        'motivo' => 'Motivo de «no entregado»',
         'negocio' => 'Nombre del negocio',
     ];
 
@@ -46,6 +48,8 @@ class MessageVars
             'repartidor' => $order->repartidor?->name ? self::firstName($order->repartidor->name) : 'nuestro repartidor',
             'direccion' => (string) ($order->address ?? ''),
             'distrito' => (string) ($order->district ?? ''),
+            'seguimiento' => $order->exists ? $order->trackingUrl() : '',
+            'motivo' => mb_strtolower(Order::FAILURE_REASONS[$order->failure_reason] ?? 'no pudimos ubicarte'),
             'negocio' => (string) config('app.name'),
         ];
     }

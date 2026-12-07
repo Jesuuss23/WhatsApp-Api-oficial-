@@ -399,6 +399,13 @@ En «Horarios de delivery» el superadministrador puede guardar una clave de Goo
 
 Sin clave, sin punto de partida, con más de 26 paradas, al llegar al tope o si Google falla (el último error se muestra ahí), se usa el cálculo por distancia de siempre. La clave se guarda cifrada y nunca se muestra.
 
+### Seguimiento del cliente, hoja de ruta y métricas
+
+- **Seguimiento:** cada pedido tiene un enlace privado `/seguimiento/{código}` (40 caracteres al azar, no indexable). Muestra solo el estado de ese pedido, la franja, el nombre del repartidor y, en ruta, una hora estimada como rango; nunca la dirección, el teléfono ni otros pedidos. Vence 48 h después de entregarse, fallar o cancelarse. Los avisos pueden usar `{seguimiento}` (el aviso «en camino» lo trae por defecto) y `{motivo}`.
+- **Aviso «Pedido no entregado»:** opcional en «Avisos al cliente», con el motivo. Al reprogramar, el cliente vuelve a recibir «en camino», «llegó» y, si pasa, «no entregado».
+- **Hoja de ruta:** en «Despacho diario», cada salida tiene «Hoja de ruta»: lista imprimible de paradas en orden, con lo que hay que cobrar, lo cobrado y la diferencia de lo ya entregado.
+- **Métricas de delivery:** entregas, % a tiempo (antes del fin de la franja), % al primer intento, entregas sin ubicación exacta o sin foto, faltante de efectivo, motivos de no entrega (por reprogramar o devueltos) y una tabla por repartidor. Hasta 92 días por consulta.
+
 ## Avisos al cliente y campañas
 
 - **Avisos automáticos** (Automatización → Avisos automáticos): pedido confirmado, en camino y
