@@ -156,6 +156,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/contacts/{contactId}/tags', [TagController::class, 'assign'])->name('tags.assign');
     });
 
+    // Configuración: página con las opciones que el usuario puede abrir (el menú las agrupa aquí).
+    Route::inertia('/settings', 'Settings/Index')->name('settings.index');
+
     Route::middleware('can:orders')->group(function () {
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');

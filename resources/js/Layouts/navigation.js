@@ -2,70 +2,95 @@ import {
     Webhook,
     ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
     LineChart, Megaphone, MessageCircle, QrCode, MessageCircleHeart, MessageSquareHeart, Server, HardDrive, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
-    CalendarClock, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
+    CalendarClock, CalendarDays, Settings, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
 } from 'lucide-vue-next';
 
 /**
- * Menú del panel. Cada entrada se muestra solo si el usuario tiene el permiso (`can`).
- * `match` es el patrón de ruta (Ziggy) que la marca como activa.
+ * Menú del panel, agrupado por función. Cada entrada se muestra solo si el
+ * usuario tiene el permiso (`can`). `match` es el patrón de ruta (Ziggy) que la
+ * marca como activa. `hub`: el grupo se muestra como una sola entrada que abre
+ * esa página (Configuración); sus opciones siguen apareciendo en la búsqueda.
  */
 export const sections = [
     {
+        key: 'inicio',
         label: null,
         items: [
             { label: 'Inicio', route: 'dashboard', match: 'dashboard', icon: LayoutDashboard },
+        ],
+    },
+    {
+        key: 'atencion',
+        label: 'Atención',
+        items: [
             { label: 'Chats', route: 'chat.index', match: 'chat.*', icon: MessageCircle, can: 'chat', badge: 'unreadChats' },
-            { label: 'Pedidos', route: 'orders.index', match: 'orders.*', icon: ClipboardList, can: 'orders' },
-            { label: 'Delivery', route: 'delivery.index', match: 'delivery.index', icon: Truck, can: 'delivery' },
-            { label: 'Despacho diario', route: 'delivery.dispatch', match: 'delivery.dispatch*', icon: CalendarClock, can: 'delivery.settle' },
-            { label: 'Caja del reparto', route: 'delivery.settlement', match: 'delivery.settlement', icon: Wallet, can: 'delivery.settle' },
-            { label: 'Horarios de delivery', route: 'delivery.schedules', match: 'delivery.schedules', icon: CalendarClock, can: 'delivery.settle' },
-            { label: 'Alertas', route: 'ai-alerts.index', match: 'ai-alerts.*', icon: BellRing, can: 'alerts' },
             { label: 'Equipo', route: 'internal-chat.index', match: 'internal-chat.*', icon: MessagesSquare },
             { label: 'Turnos de chats', route: 'chat-routing.index', match: 'chat-routing.*', icon: CalendarClock, can: 'chat.routing' },
-        ],
-    },
-    {
-        label: 'Automatización',
-        items: [
-            { label: 'Flujos', route: 'flows.index', match: 'flows.*', icon: Workflow, can: 'automations.manage' },
-            { label: 'Motor de IA', route: 'ai-settings.index', match: 'ai-settings.*', icon: Bot, can: 'ai.manage' },
-            { label: 'Prompt y simulador', route: 'ai-prompt.edit', match: 'ai-prompt.*', icon: Brain, can: 'ai.manage' },
-            { label: 'Recursos de la IA', route: 'ia-sections.index', match: 'ia-sections.*', icon: BookOpen, can: 'ai.manage' },
-            { label: 'Registro de la IA', route: 'ai-turns.index', match: 'ai-turns.*', icon: ScrollText, can: 'ai.manage' },
-            { label: 'Avisos automáticos', route: 'customer-messages.edit', match: 'customer-messages.*', icon: MessageSquareHeart, can: 'campaigns.manage' },
             { label: 'Respuestas rápidas', route: 'admin.quick-replies.index', match: 'admin.quick-replies.*', icon: Zap, can: 'quick-replies.manage' },
+            { label: 'Etiquetas', route: 'tags.index', match: 'tags.*', icon: Tags, can: 'tags.manage' },
+            { label: 'Reglas de etiquetas', route: 'admin.tag-rules.index', match: 'admin.tag-rules.*', icon: Target, can: 'tags.manage' },
+            { label: 'Alertas', route: 'ai-alerts.index', match: 'ai-alerts.*', icon: BellRing, can: 'alerts' },
         ],
     },
     {
-        label: 'Negocio',
+        key: 'ventas',
+        label: 'Ventas',
         items: [
+            { label: 'Pedidos', route: 'orders.index', match: 'orders.*', icon: ClipboardList, can: 'orders' },
+            { label: 'Pagos', route: 'payments.index', match: 'payments.*', icon: Receipt, can: 'payments' },
             { label: 'Productos', route: 'admin.products.index', match: 'admin.products.*', icon: Boxes, can: 'products.manage' },
             { label: 'Catálogo externo', route: 'catalog.index', match: 'catalog.*', icon: CloudDownload, can: 'catalog.manage' },
             { label: 'Sistema de pedidos', route: 'order-sync.edit', match: 'order-sync.*', icon: ArrowLeftRight, can: 'catalog.manage' },
             { label: 'Campañas', route: 'campaigns.index', match: 'campaigns.*', icon: Megaphone, can: 'campaigns.manage' },
-            { label: 'Pagos', route: 'payments.index', match: 'payments.*', icon: Receipt, can: 'payments' },
-            { label: 'Reportes', route: 'reports.index', match: 'reports.index', icon: LineChart, can: 'reports' },
-            { label: 'Rendimiento de la IA', route: 'reports.ai', match: 'reports.ai', icon: Gauge, can: 'reports' },
-            { label: 'Etiquetas', route: 'tags.index', match: 'tags.*', icon: Tags, can: 'tags.manage' },
-            { label: 'Reglas de etiquetas', route: 'admin.tag-rules.index', match: 'admin.tag-rules.*', icon: Target, can: 'tags.manage' },
-            { label: 'Archivos', route: 'files.index', match: 'files.*', icon: FolderOpen, can: 'files' },
-            { label: 'Exportar datos', route: 'admin.exports.index', match: 'admin.exports.*', icon: Download, can: 'contacts.export' },
         ],
     },
     {
-        label: 'Configuración',
+        key: 'delivery',
+        label: 'Delivery',
         items: [
-            { label: 'Conexión WhatsApp', route: 'settings.whatsapp.edit', match: 'settings.whatsapp.*', icon: Smartphone, can: 'whatsapp.manage' },
-            { label: 'Facebook e Instagram', route: 'settings.meta.edit', match: 'settings.meta.*', icon: MessageCircleHeart, can: 'whatsapp.manage' },
-            { label: 'Grupos de WhatsApp', route: 'groups.index', match: 'groups.*', icon: UsersRound, can: 'whatsapp.manage' },
-            { label: 'WhatsApp personal (QR)', route: 'personal-whatsapp.index', match: 'personal-whatsapp.*', icon: QrCode, can: 'personal_whatsapp' },
-            { label: 'Pasarela Culqi', route: 'settings.culqi.edit', match: 'settings.culqi.*', icon: CreditCard, can: 'payments.manage' },
-            { label: 'Reglas de alertas', route: 'settings.alerts.edit', match: 'settings.alerts.*', icon: Settings2, can: 'alerts.manage' },
-            { label: 'Usuarios', route: 'admin.users.index', match: 'admin.users.*', icon: Users, can: 'users.manage' },
-            { label: 'API e integraciones', route: 'settings.api.index', match: 'settings.api.*', icon: Webhook, can: 'api.manage' },
-            { label: 'Almacenamiento', route: 'settings.storage.index', match: 'settings.storage.*', icon: HardDrive, can: 'storage.manage' },
-            { label: 'Sistema', route: 'system.index', match: 'system.*', icon: Server, can: 'system.manage' },
+            { label: 'Mis repartos', route: 'delivery.index', match: 'delivery.index', icon: Truck, can: 'delivery' },
+            { label: 'Despacho diario', route: 'delivery.dispatch', match: 'delivery.dispatch*', icon: CalendarClock, can: 'delivery.settle' },
+            { label: 'Horarios de delivery', route: 'delivery.schedules', match: 'delivery.schedules', icon: CalendarDays, can: 'delivery.settle' },
+            { label: 'Caja del reparto', route: 'delivery.settlement', match: 'delivery.settlement', icon: Wallet, can: 'delivery.settle' },
+        ],
+    },
+    {
+        key: 'ia',
+        label: 'IA y automatización',
+        items: [
+            { label: 'Motor de IA', route: 'ai-settings.index', match: 'ai-settings.*', icon: Bot, can: 'ai.manage' },
+            { label: 'Prompt y simulador', route: 'ai-prompt.edit', match: 'ai-prompt.*', icon: Brain, can: 'ai.manage' },
+            { label: 'Recursos de la IA', route: 'ia-sections.index', match: 'ia-sections.*', icon: BookOpen, can: 'ai.manage' },
+            { label: 'Registro de la IA', route: 'ai-turns.index', match: 'ai-turns.*', icon: ScrollText, can: 'ai.manage' },
+            { label: 'Flujos', route: 'flows.index', match: 'flows.*', icon: Workflow, can: 'automations.manage' },
+            { label: 'Avisos automáticos', route: 'customer-messages.edit', match: 'customer-messages.*', icon: MessageSquareHeart, can: 'campaigns.manage' },
+        ],
+    },
+    {
+        key: 'reportes',
+        label: 'Reportes',
+        items: [
+            { label: 'Reportes', route: 'reports.index', match: 'reports.index', icon: LineChart, can: 'reports' },
+            { label: 'Rendimiento de la IA', route: 'reports.ai', match: 'reports.ai', icon: Gauge, can: 'reports' },
+            { label: 'Exportar datos', route: 'admin.exports.index', match: 'admin.exports.*', icon: Download, can: 'contacts.export' },
+            { label: 'Archivos', route: 'files.index', match: 'files.*', icon: FolderOpen, can: 'files' },
+        ],
+    },
+    {
+        key: 'configuracion',
+        label: 'Configuración',
+        hub: { label: 'Configuración', route: 'settings.index', match: 'settings.index', icon: Settings },
+        items: [
+            { label: 'Conexión WhatsApp', route: 'settings.whatsapp.edit', match: 'settings.whatsapp.*', icon: Smartphone, can: 'whatsapp.manage', hint: 'Línea oficial (API de Meta), plantillas y webhook' },
+            { label: 'WhatsApp personal (QR)', route: 'personal-whatsapp.index', match: 'personal-whatsapp.*', icon: QrCode, can: 'personal_whatsapp', hint: 'Números conectados con Evolution' },
+            { label: 'Grupos de WhatsApp', route: 'groups.index', match: 'groups.*', icon: UsersRound, can: 'whatsapp.manage', hint: 'Grupos para avisos internos' },
+            { label: 'Facebook e Instagram', route: 'settings.meta.edit', match: 'settings.meta.*', icon: MessageCircleHeart, can: 'whatsapp.manage', hint: 'Mensajes de Messenger e Instagram' },
+            { label: 'Usuarios', route: 'admin.users.index', match: 'admin.users.*', icon: Users, can: 'users.manage', hint: 'Cuentas, roles y permisos' },
+            { label: 'Reglas de alertas', route: 'settings.alerts.edit', match: 'settings.alerts.*', icon: Settings2, can: 'alerts.manage', hint: 'Quién recibe cada aviso y por qué canal' },
+            { label: 'Pasarela Culqi', route: 'settings.culqi.edit', match: 'settings.culqi.*', icon: CreditCard, can: 'payments.manage', hint: 'Cobros con tarjeta y enlaces de pago' },
+            { label: 'API e integraciones', route: 'settings.api.index', match: 'settings.api.*', icon: Webhook, can: 'api.manage', hint: 'Tokens de la API y webhooks' },
+            { label: 'Almacenamiento', route: 'settings.storage.index', match: 'settings.storage.*', icon: HardDrive, can: 'storage.manage', hint: 'Dónde se guardan fotos y archivos' },
+            { label: 'Sistema', route: 'system.index', match: 'system.*', icon: Server, can: 'system.manage', hint: 'Estado del servidor, colas y copias' },
         ],
     },
 ];
