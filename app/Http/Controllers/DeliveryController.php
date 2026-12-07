@@ -636,7 +636,13 @@ class DeliveryController extends Controller
             'average_speed_kmh' => ['sometimes', 'required', 'numeric', 'between:5,80'],
             'distance_margin_percent' => ['sometimes', 'required', 'integer', 'between:0,100'],
             'stop_service_minutes' => ['sometimes', 'required', 'integer', 'between:0,120'],
+            'google_routes_key' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'google_routes_monthly_limit' => ['sometimes', 'required', 'integer', 'between:0,100000'],
         ]);
+        // La clave de Google (con facturación) solo la cambia el superadministrador.
+        if ((array_key_exists('google_routes_key', $data) || array_key_exists('google_routes_monthly_limit', $data)) && ! $request->user()->isSuperAdmin()) {
+            abort(403, 'Solo el superadministrador configura las rutas de Google.');
+        }
         $settings = DeliverySetting::current();
         $changes = [];
 
@@ -657,7 +663,15 @@ class DeliveryController extends Controller
             }
         }
 
-        foreach (['average_speed_kmh', 'distance_margin_percent', 'stop_service_minutes'] as $field) {
+        if (array_key_exists('google_routes_key', $data)) {
+            // Vacío = se quita la clave; «••••» (sin cambios) se ignora.
+            $key = trim((string) ($data['google_routes_key'] ?? ''));
+            if (! str_starts_with($key, '••')) {
+                $changes['google_routes_key'] = $key === '' ? null : $key;
+                $changes['google_routes_last_error'] = null;
+            }
+        }
+        foreach (['average_speed_kmh', 'distance_margin_percent', 'stop_service_minutes', 'google_routes_monthly_limit'] as $field) {
             if (array_key_exists($field, $data)) {
                 $changes[$field] = $data[$field];
             }
@@ -689,6 +703,15 @@ class DeliveryController extends Controller
             ->get();
 
         return Inertia::render('Delivery/Schedules', [
+            'googleRoutes' => [
+                'configured' => filled($routeSettings->google_routes_key),
+                'can_manage' => request()->user()->isSuperAdmin(),
+                'monthly_limit' => (int) $routeSettings->google_routes_monthly_limit,
+                'used' => $routeSettings->googleRoutesUsedThisMonth(),
+                'last_used_at' => $routeSettings->google_routes_last_used_at?->toIso8601String(),
+                'last_error' => $routeSettings->google_routes_last_error,
+                'has_depot' => $routeSettings->hasDepot(),
+            ],
             'today' => $today,
             'weekdays' => [
                 ['value' => 1, 'label' => 'Lunes'],

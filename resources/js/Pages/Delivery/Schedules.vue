@@ -6,6 +6,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiEmpty, UiField, UiInput } from '@/Components/ui';
 
 const props = defineProps({
+    googleRoutes: { type: Object, default: null },
     today: { type: String, required: true },
     weekdays: { type: Array, default: () => [] },
     schedules: { type: Array, default: () => [] },
@@ -22,6 +23,15 @@ const routeEstimateForm = useForm({
 
 function saveRouteEstimateSettings() {
     routeEstimateForm.put(route('delivery.settings.update'), { preserveScroll: true });
+}
+
+// Rutas por calles con Google (opcional, solo el superadministrador).
+const googleForm = useForm({
+    google_routes_key: props.googleRoutes?.configured ? '••••••••' : '',
+    google_routes_monthly_limit: props.googleRoutes?.monthly_limit ?? 1000,
+});
+function saveGoogle() {
+    googleForm.put(route('delivery.settings.update'), { preserveScroll: true });
 }
 
 const editingScheduleId = ref(null);
@@ -166,6 +176,29 @@ function deleteException(exception) {
                     <UiButton type="submit" variant="primary" :loading="routeEstimateForm.processing">Guardar parámetros</UiButton>
                 </div>
             </form>
+        </UiCard>
+
+        <UiCard v-if="googleRoutes" title="Rutas por calles con Google (opcional)" class="mb-4">
+            <p class="text-sm text-fg-muted">
+                Con una clave de Google Cloud (Routes API, con facturación), el orden de las paradas se calcula por calles y tráfico en vez de por distancia en línea recta.
+                Sin clave, sin punto de partida, con más de 26 paradas, al llegar al tope del mes o si Google falla, se usa el cálculo de siempre.
+            </p>
+            <div class="mt-3 flex flex-wrap gap-2 text-xs">
+                <UiBadge :tone="googleRoutes.configured ? 'success' : 'neutral'">{{ googleRoutes.configured ? 'Clave configurada' : 'Sin clave' }}</UiBadge>
+                <UiBadge tone="info">Este mes: {{ googleRoutes.used }} de {{ googleRoutes.monthly_limit }} consultas</UiBadge>
+                <UiBadge v-if="!googleRoutes.has_depot" tone="warning">Falta el punto de partida</UiBadge>
+            </div>
+            <UiAlert v-if="googleRoutes.last_error" tone="danger" class="mt-3">Último error: {{ googleRoutes.last_error }}</UiAlert>
+            <form v-if="googleRoutes.can_manage" class="mt-4 grid gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end" @submit.prevent="saveGoogle">
+                <UiField label="Clave de API de Google" :error="googleForm.errors.google_routes_key" hint="Restringe la clave a Routes API. Vacía para quitarla.">
+                    <UiInput v-model="googleForm.google_routes_key" type="password" autocomplete="off" placeholder="AIza…" @focus="googleForm.google_routes_key.startsWith('••') && (googleForm.google_routes_key = '')" />
+                </UiField>
+                <UiField label="Tope de consultas al mes" :error="googleForm.errors.google_routes_monthly_limit">
+                    <UiInput v-model.number="googleForm.google_routes_monthly_limit" type="number" min="0" max="100000" required />
+                </UiField>
+                <UiButton type="submit" variant="primary" :loading="googleForm.processing">Guardar</UiButton>
+            </form>
+            <p v-else class="mt-3 text-xs text-fg-subtle">Solo el superadministrador configura la clave y el tope.</p>
         </UiCard>
 
         <div class="mb-4 grid gap-4 xl:grid-cols-2">
