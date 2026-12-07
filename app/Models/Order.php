@@ -19,6 +19,7 @@ class Order extends Model
     'delivery_lat', 'delivery_lng', 'location_source', 'route_position', 'cash_collected', 'delivery_note',
     'offline_ref', 'delivery_synced_at', 'cash_settlement_id', 'internal_conversation_id',
     'delivery_run_id', 'delivery_window_start', 'delivery_window_end',
+    'arrived_at', 'arrival_lat', 'arrival_lng', 'arrival_accuracy',
 ];
 
     protected $casts = [
@@ -41,6 +42,10 @@ class Order extends Model
         'route_position' => 'integer',
         'cash_collected' => 'float',
         'delivery_synced_at' => 'datetime',
+        'arrived_at' => 'datetime',
+        'arrival_lat' => 'float',
+        'arrival_lng' => 'float',
+        'arrival_accuracy' => 'float',
     ];
 
     /** ¿Se cobra en la puerta (efectivo o contra entrega)? */
