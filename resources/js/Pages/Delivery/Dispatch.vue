@@ -11,6 +11,7 @@ const props = defineProps({
     date: { type: String, required: true },
     today: { type: String, required: true },
     closure: { type: String, default: null },
+    isClosed: { type: Boolean, default: false },
     departures: { type: Array, default: () => [] },
     runs: { type: Array, default: () => [] },
     couriers: { type: Array, default: () => [] },
@@ -142,8 +143,8 @@ function startHint(run) {
             <p class="text-sm text-fg-muted">Las salidas futuras quedan programadas; el repartidor las recibe al iniciar el recorrido.</p>
         </div>
 
-        <UiAlert v-if="closure" tone="warning" class="mb-4">
-            Este día está marcado como cerrado: {{ closure }} Las salidas adicionales autorizadas siguen disponibles abajo.
+        <UiAlert v-if="isClosed" tone="warning" class="mb-4">
+            Este día está marcado como cerrado<span v-if="closure">: {{ closure }}</span>. Las salidas adicionales autorizadas siguen disponibles abajo.
         </UiAlert>
 
         <UiCard title="Salidas del calendario" :padded="false" class="mb-4">
@@ -196,7 +197,7 @@ function startHint(run) {
 
             <div class="space-y-4">
                 <UiCard v-for="run in runs" :id="'run-' + run.id" :key="run.id" :padded="false">
-                    <template #title>
+                    <template #header>
                         <div class="flex flex-wrap items-center gap-2">
                             <span>{{ run.name }} · {{ run.departure_time }}</span>
                             <UiBadge :tone="statusTone(run.status)">{{ statusLabel(run.status) }}</UiBadge>
@@ -249,7 +250,7 @@ function startHint(run) {
 
         <div v-if="showAssign && selectedOrder" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="showAssign = false">
             <UiCard class="w-full max-w-lg" :padded="false">
-                <template #title>
+                <template #header>
                     <div class="flex items-center justify-between gap-3">
                         <span>Programar pedido #{{ selectedOrder.id }}</span>
                         <UiButton size="xs" variant="ghost" icon-only :icon="X" aria-label="Cerrar" @click="showAssign = false" />
