@@ -87,6 +87,7 @@ class DeliveryDispatchController extends Controller
             'date' => $date,
             'today' => $today,
             'closure' => $day['closed'] ? $day['note'] : null,
+            'isClosed' => $day['closed'],
             'departures' => $departures,
             'runs' => $runs->map(fn (DeliveryRun $run) => $this->presentRun($run))->values(),
             'couriers' => $couriers,
