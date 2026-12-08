@@ -258,6 +258,17 @@ Cada aviso de Twilio se valida con la firma `X-Twilio-Signature`. Las llamadas q
 
 Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `https`, porque Twilio firma la URL exacta que tiene configurada.
 
+## Google Contacts
+
+Opcional, apagado por defecto: **Configuración → Google Contacts** (solo Superadministrador, permiso `google_contacts.manage`).
+
+- Se conecta **una cuenta de Google de la empresa** (OAuth con el permiso de Contactos). Usa el mismo `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` del ingreso con Google. En ese proyecto de Google Cloud hay que habilitar la **People API** y agregar la URI de redireccionamiento `https://TU-DOMINIO/settings/google-contacts/callback` (la pantalla la muestra para copiarla).
+- Al activar la sincronización se suben, de 200 en 200, los contactos de la **línea oficial** al grupo «CRM WhatsApp». Los que solo escribieron a números personales de Evolution no se suben, porque esos números son privados.
+- **CRM → Google**: el nombre es el personalizado o, si está vacío, el de WhatsApp. Se edita con el lápiz de la ficha del cliente en Chats. Cada cambio de nombre y cada cliente nuevo de la línea oficial se envían solos.
+- **Google → CRM**: cada 15 minutos se traen solo los cambios (`syncToken`). Un nombre editado en Google pasa a ser el nombre personalizado, y queda en la auditoría. Si un contacto se borra en Google, se vuelve a crear la próxima vez que cambie en el CRM.
+- Un cliente anonimizado se borra también de Google.
+- Necesita la cola y el scheduler corriendo.
+
 ## Alertas instantáneas
 
 - **Campana** en la barra superior: contador, sonido y aviso flotante en tiempo real (canal privado

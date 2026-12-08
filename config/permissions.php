@@ -65,6 +65,7 @@ return [
         'whatsapp.manage'      => [],
         'personal_whatsapp.manage' => [], // servidor Evolution (URL y API key)
         'telephony.manage'     => [], // cuenta de Twilio y números conectados
+        'google_contacts.manage' => [], // cuenta de Google que recibe los contactos
     ],
 
 ];

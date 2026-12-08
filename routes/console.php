@@ -31,3 +31,7 @@ Schedule::call(fn () => DB::table('order_sync_deliveries')->where('created_at', 
     ->daily()->name('order-sync:prune');
 Schedule::call(fn () => DB::table('error_reports')->where('last_seen_at', '<', now()->subDays(90))->delete())
     ->daily()->name('errors:prune');
+
+// Google Contacts: nombres editados o contactos borrados en Google vuelven al CRM.
+Schedule::job(new \App\Jobs\PullGoogleContactsJob)->everyFifteenMinutes()->name('google-contacts:pull')
+    ->when(fn () => \App\Models\GoogleContactsSetting::active());

@@ -220,6 +220,7 @@ const shortcuts = [
                         @toggle-ai="toggleAi"
                         @assigned="(d) => Object.assign(current, d)"
                         @tags="(t) => (current.tags = t)"
+                        @renamed="(d) => (current.contact_name = d.contact_name)"
                         @new-order="showOrder = true"
                     />
                 </div>

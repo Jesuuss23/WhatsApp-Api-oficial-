@@ -142,6 +142,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/chat/{id}/assign', [ChatController::class, 'assign'])->name('chat.assign');
         Route::post('/contacts/{contact}/notes', [\App\Http\Controllers\ContactNoteController::class, 'store'])->name('contacts.notes.store');
         Route::delete('/contact-notes/{note}', [\App\Http\Controllers\ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');
+        Route::put('/contacts/{contact}/name', [\App\Http\Controllers\ContactNameController::class, 'update'])->middleware('throttle:60,1')->name('contacts.name');
+        Route::post('/contacts/{contact}/google-retry', [\App\Http\Controllers\ContactNameController::class, 'retryGoogle'])->middleware('throttle:20,1')->name('contacts.google-retry');
         Route::put('/contacts/{contact}/marketing', [\App\Http\Controllers\Messaging\ContactMarketingController::class, 'update'])->name('contacts.marketing');
         Route::post('/contacts/{contact}/anonymize', [\App\Http\Controllers\ContactPrivacyController::class, 'anonymize'])
             ->middleware(['can:privacy.manage', 'throttle:10,1'])->name('contacts.anonymize');
@@ -378,6 +380,16 @@ Route::middleware('auth')->group(function () {
         Route::post('/{payment}/reject', [PaymentController::class, 'reject'])->name('reject');
         Route::post('/reconcile', [PaymentController::class, 'reconcile'])->middleware('throttle:6,1')->name('reconcile');
         Route::post('/{payment}/refund', [PaymentController::class, 'refund'])->middleware('can:payments.manage')->name('refund');
+    });
+
+    Route::middleware('can:google_contacts.manage')->prefix('settings/google-contacts')->name('settings.google-contacts.')->group(function () {
+        $g = \App\Http\Controllers\Integrations\GoogleContactsController::class;
+        Route::get('/', [$g, 'edit'])->name('edit');
+        Route::get('/connect', [$g, 'connect'])->name('connect');
+        Route::get('/callback', [$g, 'callback'])->name('callback');
+        Route::put('/', [$g, 'update'])->middleware('throttle:20,1')->name('update');
+        Route::post('/sync', [$g, 'sync'])->middleware('throttle:10,1')->name('sync');
+        Route::delete('/', [$g, 'disconnect'])->name('disconnect');
     });
 
     Route::middleware('can:telephony.manage')->prefix('settings/telephony')->name('settings.telephony.')->group(function () {
