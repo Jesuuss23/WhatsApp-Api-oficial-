@@ -271,6 +271,25 @@ class PersonalInboxTest extends TestCase
         $this->assertSame(0, \DB::table('contact_tag')->count());
     }
 
+    public function test_the_dashboard_only_shows_personal_chats_to_users_allowed_on_the_number(): void
+    {
+        $this->upsert($this->text('W1', '¿Me respondes?'));
+        Conversation::sole()->forceFill(['updated_at' => now()->subHours(3)])->saveQuietly();
+        $admin = User::factory()->admin()->create();
+        $helper = User::factory()->role('Asesor')->create();
+
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()
+            ->assertInertia(fn ($p) => $p->has('waiting', 1)->where('waiting.0.name', 'Rosa')->where('chat.unread', 1)->where('chat.open', 1));
+        foreach ([$admin, $helper] as $user) {
+            $this->actingAs($user)->get(route('dashboard'))->assertOk()
+                ->assertInertia(fn ($p) => $p->has('waiting', 0)->where('chat.unread', 0)->where('chat.open', 0));
+        }
+
+        // Con permiso del dueño, ya lo ve.
+        $this->account->users()->attach($helper->id);
+        $this->actingAs($helper)->get(route('dashboard'))->assertOk()->assertInertia(fn ($p) => $p->has('waiting', 1));
+    }
+
     public function test_photos_are_downloaded_from_evolution(): void
     {
         $this->upsert(['key' => ['remoteJid' => '51987654321@s.whatsapp.net', 'fromMe' => false, 'id' => 'IMG1'], 'message' => [
