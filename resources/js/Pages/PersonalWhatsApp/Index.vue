@@ -155,13 +155,17 @@ function remove(a) {
                         <p class="mt-0.5 text-xs text-fg-subtle">
                             {{ a.chats_count }} chats y grupos · hoy {{ a.sent_today }} enviados<template v-if="a.queued_count">, {{ a.queued_count }} en cola</template><template v-if="a.failed_today">, <span class="text-danger">{{ a.failed_today }} fallidos</span></template>
                         </p>
+                        <p v-if="a.status === 'connected'" class="mt-0.5 text-xs text-fg-subtle">
+                            Último aviso de Evolution: {{ a.last_webhook_at || 'ninguno' }}
+                            · historial en la bandeja: {{ a.history_imported_at ? `traído ${a.history_imported_at}` : 'pendiente' }}
+                        </p>
                         <p v-if="a.disconnect_reason && a.status !== 'connected'" class="mt-1 text-xs text-danger">{{ a.disconnect_reason }}</p>
                         <p v-else-if="a.last_error" class="mt-1 text-xs text-danger">{{ a.last_error }}</p>
                     </div>
                     <div class="flex flex-wrap gap-1">
                         <UiButton v-if="a.can_manage && a.status !== 'connected'" size="sm" :icon="QrCode" @click="startLink(a)">Vincular con QR</UiButton>
                         <template v-if="a.status === 'connected'">
-                            <UiButton size="sm" variant="ghost" :icon="Users" :loading="busy === `sync-${a.id}`" @click="act(`sync-${a.id}`, 'post', route('personal-whatsapp.chats.sync', a.id))">Sincronizar chats</UiButton>
+                            <UiButton size="sm" variant="ghost" :icon="Users" :loading="busy === `sync-${a.id}`" @click="act(`sync-${a.id}`, 'post', route('personal-whatsapp.chats.sync', a.id))">Sincronizar y traer chats</UiButton>
                             <UiButton size="sm" variant="ghost" :icon="Send" @click="openTest(a)">Prueba</UiButton>
                         </template>
                         <UiButton size="sm" variant="ghost" :icon="RefreshCw" :loading="busy === `ref-${a.id}`" @click="act(`ref-${a.id}`, 'post', route('personal-whatsapp.refresh', a.id))">Comprobar</UiButton>

@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Http;
  */
 class EvolutionClient
 {
-    /** Avisos que el panel necesita en la fase 1. */
-    public const WEBHOOK_EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'LOGOUT_INSTANCE', 'REMOVE_INSTANCE', 'MESSAGES_UPDATE', 'MESSAGES_UPSERT'];
+    /** Avisos que necesita el panel. MESSAGES_SET trae el historial reciente al vincular el número. */
+    public const WEBHOOK_EVENTS = ['QRCODE_UPDATED', 'CONNECTION_UPDATE', 'LOGOUT_INSTANCE', 'REMOVE_INSTANCE', 'MESSAGES_UPDATE', 'MESSAGES_UPSERT', 'MESSAGES_SET'];
 
     public function __construct(protected ?EvolutionSetting $settings = null)
     {
@@ -151,6 +151,29 @@ class EvolutionClient
     public function chats(PersonalAccount $account): array
     {
         return array_values(array_filter($this->request('post', 'chat/findChats/'.rawurlencode($account->instance_name), ['where' => (object) []], $this->keyFor($account), 60), 'is_array'));
+    }
+
+    /**
+     * Últimos mensajes de un chat guardados en Evolution (más nuevos primero).
+     *
+     * @return list<array> registros con key, pushName, message y messageTimestamp
+     */
+    public function messages(PersonalAccount $account, string $remoteJid, int $limit = 40): array
+    {
+        $data = $this->request('post', 'chat/findMessages/'.rawurlencode($account->instance_name), [
+            'where' => ['key' => ['remoteJid' => $remoteJid]],
+            'page' => 1,
+            'offset' => $limit,
+        ], $this->keyFor($account), 60);
+        $records = $data['messages']['records'] ?? (array_is_list($data) ? $data : []);
+
+        return array_values(array_filter((array) $records, 'is_array'));
+    }
+
+    /** Webhook configurado hoy en Evolution para la instancia (url, enabled, events). */
+    public function findWebhook(PersonalAccount $account): array
+    {
+        return $this->request('get', 'webhook/find/'.rawurlencode($account->instance_name), [], $this->keyFor($account));
     }
 
     /** Comprueba URL y API key (lista las instancias con la key global). */

@@ -60,10 +60,12 @@ class HandleInertiaRequests extends Middleware
                     ->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))
                     ->count(),
                 // Líneas de WhatsApp activas: con más de una, la bandeja muestra por cuál va cada chat.
-                'lines' => fn () => rescue(fn () => \App\Models\WhatsAppAccount::lines()
+                // Solo las que funcionan: una línea con error de configuración no aparece en la bandeja.
+                'lines' => fn () => rescue(fn () => \App\Models\WhatsAppAccount::inboxLines()
                     ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'label' => $a->label(), 'is_default' => $a->is_default])->values(), [], false),
                 // Números personales (Evolution) que el usuario atiende: cada uno es una línea más de la bandeja.
-                'personal' => fn () => rescue(fn () => \App\Models\PersonalAccount::visibleTo($user)->orderBy('name')->get()
+                // Solo los conectados (los desvinculados no reciben ni envían).
+                'personal' => fn () => rescue(fn () => \App\Models\PersonalAccount::visibleTo($user)->where('status', 'connected')->orderBy('name')->get()
                     ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'phone' => $a->phone, 'connected' => $a->isConnected()])->values(), [], false),
                 // Canales con algo conectado además de WhatsApp (para el filtro de la bandeja).
                 'channels' => fn () => rescue(fn () => array_merge(

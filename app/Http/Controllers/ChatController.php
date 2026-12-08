@@ -201,7 +201,7 @@ class ChatController extends Controller
                 'estado' => $request->query('estado'),
                 'asignado_a' => $request->query('asignado_a'),
                 'no_leidos' => $request->boolean('no_leidos'),
-                'linea' => $request->integer('linea') ?: null,
+                'linea' => $request->query('linea') === 'api' ? 'api' : ($request->integer('linea') ?: null),
                 'personal' => $request->query('personal') === 'todos' ? 'todos' : ($request->integer('personal') ?: null),
                 'canal' => in_array($request->query('canal'), ['whatsapp', 'messenger', 'instagram', 'group'], true) ? $request->query('canal') : null,
             ],
@@ -243,7 +243,10 @@ class ChatController extends Controller
             $query->whereHas('contact', fn ($c) => $c->where('channel', $canal));
         }
 
-        if ($lineId = $request->integer('linea')) {
+        // «api» = cualquier línea oficial (no los números personales).
+        if ($request->query('linea') === 'api') {
+            $query->whereNull('personal_account_id');
+        } elseif ($lineId = $request->integer('linea')) {
             // Los chats sin línea guardada van por la principal.
             $isDefault = \App\Models\WhatsAppAccount::current()?->id === $lineId;
             $query->whereNull('personal_account_id')
@@ -586,6 +589,11 @@ class ChatController extends Controller
     }
 public function newConversation(Request $request)
 {
+    // Desde un número personal (Evolution) no hacen falta plantillas: se escribe texto libre.
+    if ($request->filled('personal_account_id')) {
+        return $this->newPersonalConversation($request);
+    }
+
     $request->validate([
         'phone'         => 'required|string|max:20',
         'template_name' => 'required|string',
@@ -687,5 +695,39 @@ public function newConversation(Request $request)
         \Log::error('Error enviando template en newConversation: ' . $e->getMessage());
         return back()->withErrors(['error' => 'Error al enviar template: ' . $e->getMessage()]);
     }
+}
+
+/** Chat nuevo desde un número personal: el mensaje sale por su cola, con pausa y «escribiendo…». */
+protected function newPersonalConversation(Request $request)
+{
+    $data = $request->validate([
+        'phone' => ['required', 'string', 'max:20'],
+        'personal_account_id' => ['required', 'integer'],
+        'message' => ['required', 'string', 'max:4096'],
+    ]);
+    $account = \App\Models\PersonalAccount::visibleTo($request->user())->whereKey($data['personal_account_id'])->first();
+    if (! $account || ! $account->canUse($request->user())) {
+        return back()->withErrors(['personal_account_id' => 'No puedes escribir desde ese número.']);
+    }
+    if (! $account->isConnected()) {
+        return back()->withErrors(['personal_account_id' => "«{$account->name}» no está conectado. Vincúlalo de nuevo con el QR."]);
+    }
+    $phone = preg_replace('/\D+/', '', $data['phone']);
+    if (strlen($phone) < 8 || strlen($phone) > 15) {
+        return back()->withErrors(['phone' => 'Escribe el número con código de país, por ejemplo 51987654321.']);
+    }
+
+    [$contact, $conversation] = \App\Services\Evolution\PersonalHistory::chatFor($account, $phone, null);
+    // El chat sigue por el número elegido, aunque antes fuera por otra línea.
+    $conversation->forceFill(['personal_account_id' => $account->id])->saveQuietly();
+    $conversation->setRelation('contact', $contact);
+
+    [$message, $created] = app(OutboundMessageService::class)->queue($conversation, ['type' => 'text', 'text' => $data['message']], $request->user(), null);
+    if ($created) {
+        $this->afterAgentMessage($conversation, $message);
+        \App\Events\MessageSent::dispatch(MessagePresenter::toArray($message));
+    }
+
+    return redirect()->route('chat.show', $conversation->id)->with('success', "Mensaje en cola por «{$account->name}».");
 }
 }

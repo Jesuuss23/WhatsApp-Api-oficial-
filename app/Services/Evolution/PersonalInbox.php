@@ -71,11 +71,8 @@ class PersonalInbox
             return;
         }
 
-        $contact = Contact::where('whatsapp_id', $message['from'])->first();
-        $conversation = $contact ? Conversation::where('contact_id', $contact->id)->where('estado', '!=', 'cerrada')->first() : null;
-        if (! $conversation) {
-            return; // Un chat que no empezó el cliente no se abre en la bandeja.
-        }
+        // También los chats que se empiezan desde el teléfono: la bandeja tiene todos los del número.
+        [$contact, $conversation] = PersonalHistory::chatFor($account, $message['from'], null);
 
         $saved = Message::create([
             'conversation_id' => $conversation->id,
@@ -150,7 +147,7 @@ class PersonalInbox
         };
     }
 
-    private static function label(string $type): string
+    public static function label(string $type): string
     {
         return match ($type) {
             'image' => '📷 Foto', 'video' => '🎬 Video', 'audio' => '🎤 Audio', 'document' => '📄 Documento',

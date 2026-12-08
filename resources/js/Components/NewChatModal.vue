@@ -1,7 +1,8 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
 import { ChevronLeft, FileText, Phone } from 'lucide-vue-next';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -18,9 +19,23 @@ const form = useForm({
     language: 'es',
     parameters: [],
     whatsapp_account_id: null,
+    personal_account_id: null,
+    message: '',
 });
-const { lines, multi: multiLine } = useLines();
-form.whatsapp_account_id = multiLine.value ? (lines.value.find((l) => l.is_default) ?? lines.value[0]).id : null;
+const { lines, personal } = useLines();
+
+/*
+ * «Escribir desde»: líneas de la API de WhatsApp (empiezan con plantilla) y
+ * números de Evolution conectados (texto libre, sin plantilla).
+ */
+const senders = computed(() => [
+    ...lines.value.map((l) => ({ key: `o${l.id}`, kind: 'api', id: l.id, label: l.label })),
+    ...personal.value.map((p) => ({ key: `p${p.id}`, kind: 'evo', id: p.id, label: p.phone ? `${p.name} · +${p.phone}` : p.name })),
+]);
+const sender = ref((lines.value.find((l) => l.is_default) ?? lines.value[0]) ? `o${(lines.value.find((l) => l.is_default) ?? lines.value[0]).id}` : senders.value[0]?.key ?? null);
+const current = computed(() => senders.value.find((x) => x.key === sender.value) ?? null);
+const isPersonal = computed(() => current.value?.kind === 'evo');
+const canSubmit = computed(() => !!form.phone && (isPersonal.value ? !!form.message.trim() : !!form.template_name));
 
 const templates = ref([]);
 const selectedTemplate = ref(null);
@@ -44,7 +59,11 @@ const selectTemplate = (tpl) => {
 };
 
 const sendTemplate = () => {
-    form.post(route('chat.new-conversation'), {
+    form.transform((data) => ({
+        ...data,
+        whatsapp_account_id: current.value?.kind === 'api' && lines.value.length > 1 ? current.value.id : null,
+        personal_account_id: isPersonal.value ? current.value.id : null,
+    })).post(route('chat.new-conversation'), {
         onSuccess: (page) => {
             const conversationId = page.props.flash?.conversation_id;
             if (conversationId) {
@@ -60,19 +79,28 @@ const sendTemplate = () => {
 </script>
 
 <template>
-    <UiModal title="Nuevo chat" description="WhatsApp exige empezar con una plantilla aprobada." size="md" @close="emit('close')">
+    <UiModal title="Nuevo chat" :description="isPersonal ? 'Desde un número de Evolution se escribe directo, sin plantilla.' : 'WhatsApp exige empezar con una plantilla aprobada.'" size="md" @close="emit('close')">
         <div class="space-y-4">
             <UiField label="Número de WhatsApp" hint="Con código de país y sin +, por ejemplo 51987654321." :error="form.errors.phone">
                 <UiInput v-model="form.phone" :icon="Phone" inputmode="tel" placeholder="51987654321" autofocus />
             </UiField>
 
-            <UiField v-if="multiLine" label="Escribir desde" hint="El chat seguirá por este número." :error="form.errors.whatsapp_account_id">
-                <UiSelect v-model="form.whatsapp_account_id">
-                    <option v-for="l in lines" :key="l.id" :value="l.id">{{ l.label }}</option>
+            <UiField v-if="senders.length > 1" label="Escribir desde" hint="El chat seguirá por este número." :error="form.errors.whatsapp_account_id || form.errors.personal_account_id">
+                <UiSelect v-model="sender">
+                    <optgroup v-if="lines.length" label="API WhatsApp">
+                        <option v-for="x in senders.filter((x) => x.kind === 'api')" :key="x.key" :value="x.key">{{ x.label }}</option>
+                    </optgroup>
+                    <optgroup v-if="personal.length" label="Evolution">
+                        <option v-for="x in senders.filter((x) => x.kind === 'evo')" :key="x.key" :value="x.key">{{ x.label }}</option>
+                    </optgroup>
                 </UiSelect>
             </UiField>
 
-            <UiField v-if="!selectedTemplate" label="Plantilla">
+            <UiField v-if="isPersonal" label="Mensaje" hint="Sale por la cola del número, con su pausa y «escribiendo…»." :error="form.errors.message">
+                <UiTextarea v-model="form.message" rows="4" maxlength="4096" placeholder="Hola, te escribo de…" />
+            </UiField>
+
+            <UiField v-else-if="!selectedTemplate" label="Plantilla">
                 <ul class="max-h-56 space-y-1.5 overflow-y-auto">
                     <li v-for="tpl in templates" :key="tpl.id">
                         <button type="button" class="flex w-full items-center gap-3 rounded-lg border border-line px-3 py-2 text-left hover:border-primary hover:bg-primary-soft/40" @click="selectTemplate(tpl)">
@@ -85,7 +113,7 @@ const sendTemplate = () => {
                 </ul>
             </UiField>
 
-            <div v-else class="space-y-3">
+            <div v-else-if="selectedTemplate" class="space-y-3">
                 <button type="button" class="inline-flex items-center gap-1 text-xs font-medium text-fg-subtle hover:text-fg" @click="selectedTemplate = null"><ChevronLeft class="h-3.5 w-3.5" /> Cambiar plantilla</button>
                 <p class="text-sm font-medium text-fg">{{ selectedTemplate.name }} <span class="text-fg-subtle">({{ form.language }})</span></p>
                 <UiField v-for="(param, i) in form.parameters" :key="i" :label="`Variable {{${i + 1}}}`">
@@ -97,7 +125,7 @@ const sendTemplate = () => {
         </div>
         <template #footer>
             <UiButton @click="emit('close')">Cancelar</UiButton>
-            <UiButton variant="primary" :loading="form.processing" :disabled="!form.phone || !form.template_name" @click="sendTemplate">Iniciar chat</UiButton>
+            <UiButton variant="primary" :loading="form.processing" :disabled="!canSubmit" @click="sendTemplate">{{ isPersonal ? 'Enviar mensaje' : 'Iniciar chat' }}</UiButton>
         </template>
     </UiModal>
 </template>

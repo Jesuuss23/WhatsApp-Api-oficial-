@@ -45,6 +45,15 @@ class WhatsAppAccount extends Model
         return static::query()->where('is_active', true)->orderByDesc('is_default')->orderBy('id')->get();
     }
 
+    /**
+     * Líneas que se muestran en la bandeja: activas y sin error de configuración.
+     * La principal siempre está (los chats sin línea guardada van por ella).
+     */
+    public static function inboxLines()
+    {
+        return static::lines()->filter(fn (self $a) => $a->is_default || blank($a->last_error))->values();
+    }
+
     /** Línea activa que corresponde al phone_number_id que Meta manda en el webhook. */
     public static function byPhoneNumberId(?string $phoneNumberId): ?self
     {
