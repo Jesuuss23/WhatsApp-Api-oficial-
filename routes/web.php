@@ -263,6 +263,13 @@ Route::middleware('auth')->group(function () {
     /*
     | Reportes
     */
+    Route::middleware('can:audit')->prefix('reports/daily-summaries')->name('reports.summaries.')->group(function () {
+        $d = \App\Http\Controllers\Audit\DailySummaryController::class;
+        Route::get('/', [$d, 'index'])->name('index');
+        Route::put('/settings', [$d, 'update'])->middleware('can:audit.manage')->name('settings');
+        Route::post('/run', [$d, 'run'])->middleware(['can:audit.manage', 'throttle:10,1'])->name('run');
+    });
+
     Route::middleware('can:reports')->group(function () {
         Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/ai', \App\Http\Controllers\AiPerformanceController::class)->name('reports.ai');
