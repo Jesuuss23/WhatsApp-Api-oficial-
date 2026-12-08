@@ -1,10 +1,11 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { ArrowLeftRight, Copy, Megaphone, Pencil, Plus, ShieldOff, ShoppingBag, Star, StickyNote, Trash2, X } from 'lucide-vue-next';
+import { AlertTriangle, ArrowLeftRight, Check, CloudCheck, Copy, Megaphone, Pencil, Plus, RefreshCw, ShieldOff, ShoppingBag, Star, StickyNote, Trash2, X } from 'lucide-vue-next';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -20,7 +21,7 @@ const props = defineProps({
     agents: { type: Array, default: () => [] },
     aiOn: { type: Boolean, default: false },
 });
-const emit = defineEmits(['close', 'toggle-ai', 'assigned', 'tags', 'new-order']);
+const emit = defineEmits(['close', 'toggle-ai', 'assigned', 'tags', 'new-order', 'renamed']);
 
 const notes = ref([...(props.panel?.notes ?? [])]);
 watch(() => props.panel?.notes, (v) => (notes.value = [...(v ?? [])]));
@@ -74,6 +75,42 @@ async function toggleMarketing(value) {
     }
 }
 
+// Nombre que le pone el equipo: si se deja vacío vuelve el de WhatsApp. Se sincroniza con Google Contacts si está activo.
+const editingName = ref(false);
+const nameText = ref('');
+const savingName = ref(false);
+const nameError = ref('');
+const google = ref(props.panel?.contact?.google ?? null);
+watch(() => props.panel?.contact?.google, (v) => (google.value = v ?? null));
+const canRename = computed(() => (props.active.channel ?? 'whatsapp') !== 'group');
+
+function startRename() {
+    nameText.value = props.panel?.contact?.nombre_personalizado ?? '';
+    nameError.value = '';
+    editingName.value = true;
+}
+
+async function saveName() {
+    savingName.value = true;
+    nameError.value = '';
+    try {
+        const { data } = await axios.put(route('contacts.name', props.active.contact_id), { name: nameText.value });
+        if (props.panel?.contact) props.panel.contact.nombre_personalizado = data.nombre_personalizado;
+        emit('renamed', data);
+        editingName.value = false;
+        if (google.value) google.value = { ...google.value, error: null, pending: true };
+    } catch (e) {
+        nameError.value = e.response?.data?.errors?.name?.[0] ?? 'No se pudo guardar el nombre.';
+    } finally {
+        savingName.value = false;
+    }
+}
+
+async function retryGoogle() {
+    await axios.post(route('contacts.google-retry', props.active.contact_id));
+    google.value = { ...google.value, error: null, pending: true };
+}
+
 async function copyPhone() {
     await navigator.clipboard?.writeText('+' + props.active.whatsapp_id);
     copied.value = true;
@@ -91,7 +128,17 @@ async function copyPhone() {
         <div class="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
             <div class="flex flex-col items-center text-center">
                 <UiAvatar :name="active.contact_name" size="lg" />
-                <p class="mt-2 text-base font-semibold text-fg">{{ active.contact_name }}</p>
+                <form v-if="editingName" class="mt-2 flex w-full items-center gap-1.5" @submit.prevent="saveName">
+                    <UiInput v-model="nameText" size="sm" class="flex-1" maxlength="100" :placeholder="panel?.contact?.nombre_whatsapp || 'Nombre del cliente'" aria-label="Nombre del cliente" autofocus @keydown.esc="editingName = false" />
+                    <UiButton size="sm" variant="primary" icon-only :icon="Check" type="submit" :loading="savingName" aria-label="Guardar nombre" />
+                    <UiButton size="sm" variant="ghost" icon-only :icon="X" aria-label="Cancelar" @click="editingName = false" />
+                </form>
+                <p v-if="editingName && nameError" class="mt-1 text-2xs text-danger">{{ nameError }}</p>
+                <p v-if="editingName" class="mt-1 text-2xs text-fg-subtle">Déjalo vacío para usar el nombre de WhatsApp.</p>
+                <div v-else class="mt-2 flex items-center gap-1">
+                    <p class="text-base font-semibold text-fg">{{ active.contact_name }}</p>
+                    <UiButton v-if="canRename && panel" size="xs" variant="ghost" icon-only :icon="Pencil" aria-label="Editar nombre" title="Editar nombre" @click="startRename" />
+                </div>
                 <p v-if="active.channel === 'group'" class="mt-0.5 text-xs text-fg-subtle">Grupo de WhatsApp</p>
                 <p v-else-if="(active.channel ?? 'whatsapp') !== 'whatsapp'" class="mt-0.5 text-xs text-fg-subtle">Cliente de {{ active.channel === 'instagram' ? 'Instagram' : 'Messenger' }}</p>
                 <button v-else type="button" class="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-fg-subtle hover:text-fg" @click="copyPhone">
@@ -99,6 +146,12 @@ async function copyPhone() {
                     <span v-if="copied" class="font-sans text-success">Copiado</span>
                 </button>
                 <p v-if="panel?.stats?.first_seen" class="mt-1 text-2xs text-fg-subtle">Cliente desde {{ dateShort(panel.stats.first_seen) }}</p>
+                <p v-if="google && google.error" class="mt-1 inline-flex items-center gap-1 text-2xs text-warning" :title="google.error">
+                    <AlertTriangle class="h-3 w-3" /> No se pudo guardar en Google Contacts
+                    <button type="button" class="inline-flex items-center gap-0.5 font-medium underline" @click="retryGoogle"><RefreshCw class="h-3 w-3" /> Reintentar</button>
+                </p>
+                <p v-else-if="google && google.pending" class="mt-1 text-2xs text-fg-subtle">Guardando en Google Contacts…</p>
+                <p v-else-if="google && google.synced" class="mt-1 inline-flex items-center gap-1 text-2xs text-fg-subtle"><CloudCheck class="h-3 w-3" /> En Google Contacts</p>
             </div>
 
             <div v-if="panel" class="grid grid-cols-3 divide-x divide-line rounded-xl border border-line text-center">

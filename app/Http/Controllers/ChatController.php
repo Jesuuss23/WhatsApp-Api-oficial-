@@ -333,6 +333,12 @@ class ChatController extends Controller
                 'marketing' => ! $contact->marketing_opt_out_at,
                 'opt_out_source' => $contact->opt_out_source,
                 'opt_out_at' => $contact->marketing_opt_out_at?->toIso8601String(),
+                // Solo si la sincronización con Google Contacts está activa.
+                'google' => \App\Models\GoogleContactsSetting::active() ? [
+                    'synced' => filled($contact->google_resource_name),
+                    'synced_at' => $contact->google_synced_at?->toIso8601String(),
+                    'error' => $contact->google_error,
+                ] : null,
             ],
             'stats' => [
                 'orders' => $contact->orders()->count(),

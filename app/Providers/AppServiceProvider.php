@@ -45,6 +45,7 @@ class AppServiceProvider extends ServiceProvider
         $this->registerPermissions();
         $this->registerRateLimiters();
         $this->registerWebhookEvents();
+        $this->registerGoogleContactsSync();
 
         \Illuminate\Support\Facades\Event::listen(\Laravel\Passkeys\Events\PasskeyRegistered::class, fn ($e) => \App\Support\Audit::log('passkey.registered', $e->user, ['name' => $e->passkey->name]));
 
@@ -85,6 +86,30 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Conversation::updated(function ($conversation) use ($webhooks) {
             if ($conversation->wasChanged('estado') && $conversation->estado === 'cerrada') {
                 $webhooks()->conversationClosed($conversation);
+            }
+        });
+    }
+
+    /** Google Contacts: un contacto nuevo de la línea oficial o un nombre cambiado se envían a Google. */
+    protected function registerGoogleContactsSync(): void
+    {
+        \App\Models\Contact::updated(function (\App\Models\Contact $contact) {
+            $resource = $contact->getOriginal('google_resource_name');
+            // Anonimizado: se borra también de Google (aunque la sincronización esté pausada).
+            if ($resource && $contact->wasChanged('whatsapp_id') && str_starts_with((string) $contact->whatsapp_id, 'anon-')) {
+                \App\Jobs\DeleteGoogleContactJob::dispatch($resource)->afterCommit();
+                $contact->forceFill(['google_resource_name' => null, 'google_etag' => null, 'google_synced_at' => null])->saveQuietly();
+
+                return;
+            }
+            if ($contact->wasChanged(['nombre_personalizado', 'nombre_whatsapp']) && \App\Models\GoogleContactsSetting::active()) {
+                \App\Jobs\PushContactToGoogleJob::dispatch($contact->id)->afterCommit();
+            }
+        });
+        \App\Models\Conversation::created(function (\App\Models\Conversation $conversation) {
+            if ($conversation->personal_account_id === null && \App\Models\GoogleContactsSetting::active()
+                && ! \App\Models\Contact::whereKey($conversation->contact_id)->whereNotNull('google_resource_name')->exists()) {
+                \App\Jobs\PushContactToGoogleJob::dispatch($conversation->contact_id)->afterCommit();
             }
         });
     }
