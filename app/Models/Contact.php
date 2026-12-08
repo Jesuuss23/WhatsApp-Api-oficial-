@@ -11,6 +11,7 @@ class Contact extends Model
 
     protected $fillable = [
         'whatsapp_id',
+        'whatsapp_lid',
         'channel',
         'nombre_whatsapp',
         'nombre_personalizado',

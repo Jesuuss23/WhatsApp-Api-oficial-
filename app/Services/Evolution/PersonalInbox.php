@@ -23,15 +23,22 @@ use App\Support\MessagePresenter;
  */
 class PersonalInbox
 {
+    /** @var list<string> mensajes que no se pudieron ubicar en un chat */
+    protected array $skipped = [];
+
     public function __construct(protected WebhookService $webhooks) {}
 
     /** @param  list<array>  $items  data de MESSAGES_UPSERT */
     public function receive(PersonalAccount $account, array $items): void
     {
+        $this->skipped = [];
         foreach ($items as $item) {
             if (is_array($item)) {
                 $this->one($account, $item);
             }
+        }
+        if ($this->skipped) {
+            throw new \RuntimeException(implode(' ', $this->skipped));
         }
     }
 
@@ -39,8 +46,16 @@ class PersonalInbox
     {
         $key = $item['key'] ?? [];
         $id = (string) ($key['id'] ?? '');
-        $phone = self::phoneFrom($key);
-        if ($id === '' || ! $phone) {
+        $phone = self::phoneFrom($key, $item);
+        if ($id === '') {
+            return;
+        }
+        if (! $phone) {
+            if (self::lidFrom($key)) {
+                // Queda anotado en el registro de avisos para poder recuperarlo después.
+                $this->skipped[] = 'No llegó el número del cliente, solo su id anónimo '.$key['remoteJid'].' (mensaje '.$id.').';
+            }
+
             return;
         }
 
@@ -60,6 +75,11 @@ class PersonalInbox
         } else {
             $name = isset($item['pushName']) && $item['pushName'] !== '' ? mb_substr((string) $item['pushName'], 0, 100) : null;
             $this->webhooks->processPersonal($account, $message, $name);
+        }
+
+        // El contacto pudo crearse recién: se guarda su «@lid» para reconocer sus próximos avisos.
+        if ($lid = self::lidFrom($key)) {
+            self::rememberLid($phone, $lid);
         }
 
         // Si el aviso ya trae el archivo, se guarda ahora (sin esperar a la cola).
@@ -110,17 +130,72 @@ class PersonalInbox
         }
     }
 
-    /** Número del cliente. Los chats nuevos de WhatsApp pueden venir como «…@lid» con el número aparte. */
-    public static function phoneFrom(array $key): ?string
+    /** Campos donde Evolution (según la versión) manda el número real cuando el chat viene como «@lid». */
+    protected const PHONE_FIELDS = ['remoteJidAlt', 'senderPn', 'participantPn', 'participantAlt', 'previousRemoteJid'];
+
+    /**
+     * Número del cliente. WhatsApp identifica a muchos clientes con un id anónimo
+     * («…@lid»): el número llega aparte (remoteJidAlt o senderPn, en la llave o en
+     * el mensaje). Si llega solo el «@lid», se usa el número ya visto con ese id.
+     */
+    public static function phoneFrom(array $key, array $item = []): ?string
     {
         $jid = (string) ($key['remoteJid'] ?? '');
-        if (str_ends_with($jid, '@lid')) {
-            $jid = (string) ($key['remoteJidAlt'] ?? $key['senderPn'] ?? '');
+        if (str_ends_with($jid, '@g.us') || str_ends_with($jid, '@newsletter') || str_ends_with($jid, '@broadcast')) {
+            return null; // grupos, canales y estados no entran a la bandeja
         }
-        if (! str_ends_with($jid, '@s.whatsapp.net')) {
-            return null; // grupos (@g.us), estados, canales (@newsletter)
+
+        $phone = self::digits($jid);
+        $lid = self::lidFrom($key);
+        if (! $phone) {
+            foreach (self::PHONE_FIELDS as $field) {
+                $phone = self::digits($key[$field] ?? null) ?? self::digits($item[$field] ?? null);
+                if ($phone) {
+                    break;
+                }
+            }
         }
-        $digits = preg_replace('/\D+/', '', strstr($jid, '@', true));
+
+        if ($phone && $lid) {
+            self::rememberLid($phone, $lid);
+        }
+        if (! $phone && $lid) {
+            $phone = rescue(fn () => Contact::where('whatsapp_lid', $lid)->value('whatsapp_id'), report: false);
+        }
+
+        return $phone ?: null;
+    }
+
+    /** Se recuerda la pareja «@lid» ↔ número para los avisos que lleguen solo con el «@lid». */
+    public static function rememberLid(string $phone, string $lid): void
+    {
+        rescue(fn () => Contact::where('whatsapp_id', $phone)->where(fn ($q) => $q->whereNull('whatsapp_lid')->orWhere('whatsapp_lid', '!=', $lid))
+            ->update(['whatsapp_lid' => $lid]), report: false);
+    }
+
+    /** Id anónimo del cliente («123…@lid»), venga en remoteJid o en remoteJidAlt. */
+    public static function lidFrom(array $key): ?string
+    {
+        foreach (['remoteJid', 'remoteJidAlt', 'senderLid'] as $field) {
+            $value = (string) ($key[$field] ?? '');
+            if (str_ends_with($value, '@lid')) {
+                return mb_substr($value, 0, 40);
+            }
+        }
+
+        return null;
+    }
+
+    /** «51987654321@s.whatsapp.net», «51987654321:12@s.whatsapp.net» o solo dígitos → número. */
+    protected static function digits(mixed $value): ?string
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+        if (str_contains($value, '@') && ! str_ends_with($value, '@s.whatsapp.net') && ! str_ends_with($value, '@c.us')) {
+            return null;
+        }
+        $digits = preg_replace('/\D+/', '', explode(':', strstr($value.'@', '@', true))[0]);
 
         return strlen($digits) >= 8 && strlen($digits) <= 15 ? $digits : null;
     }

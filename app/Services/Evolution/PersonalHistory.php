@@ -73,7 +73,7 @@ class PersonalHistory
             foreach ($records as $record) {
                 $key = (array) ($record['key'] ?? []);
                 $id = (string) ($key['id'] ?? '');
-                $phone = PersonalInbox::phoneFrom($key);
+                $phone = PersonalInbox::phoneFrom($key, $record);
                 if ($id === '' || ! $phone || Message::where('meta_message_id', 'evo:'.$id)->exists()) {
                     continue;
                 }
