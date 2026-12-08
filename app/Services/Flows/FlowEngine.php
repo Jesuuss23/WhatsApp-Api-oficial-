@@ -30,6 +30,11 @@ class FlowEngine
         $limits = config('flows.limits');
         $depth = (int) ($event['depth'] ?? (self::$depth === null ? 0 : self::$depth + 1));
 
+        // Los flujos son automatizaciones: van solo por la línea oficial, nunca por un número personal (Evolution).
+        if ($conversation->personal_account_id) {
+            return null;
+        }
+
         if (! $test) {
             if ($flow->status !== 'active' || ! $flow->publishedVersion) {
                 return null;

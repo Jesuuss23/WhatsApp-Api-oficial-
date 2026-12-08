@@ -299,6 +299,30 @@ class FlowEngineTest extends TestCase
         $this->assertGreaterThanOrEqual(2, FlowRun::count());
     }
 
+    public function test_flows_never_run_on_a_personal_number_chat(): void
+    {
+        $vip = Tag::create(['nombre' => 'VIP', 'color_hex' => '#000000']);
+        $flow = $this->flow(['event' => 'tag_added', 'tag_ids' => [$vip->id]], ['hola' => ['send_text', ['text' => 'Hola VIP']]], ['trigger>hola']);
+        $account = \App\Models\PersonalAccount::create(['name' => 'Celular', 'user_id' => \App\Models\User::factory()->create()->id, 'status' => 'connected']);
+
+        // Cliente que solo habló con un número personal (Evolution): el flujo no arranca.
+        $contact = Contact::create(['whatsapp_id' => '51922222222', 'nombre_whatsapp' => 'Ana']);
+        $personal = Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot', 'personal_account_id' => $account->id]);
+        $this->incoming($personal, 'hola amigo', ['personal_account_id' => $account->id]);
+        $contact->tags()->attach($vip->id);
+        $this->assertNull(app(\App\Services\Flows\FlowEngine::class)->start($flow, $personal, ['event' => 'tag_added']));
+        $this->assertSame(0, FlowRun::count());
+        $this->assertSame([], $this->texts($personal));
+        $this->assertSame(0, \App\Models\PersonalMessage::count());
+
+        // Con chat oficial, el flujo sale por la línea oficial.
+        $official = Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
+        $this->incoming($official, 'hola');
+        app(\App\Services\Flows\FlowTriggers::class)->tagAdded($contact->id, $vip->id);
+        $this->assertSame(['Hola VIP'], $this->texts($official));
+        $this->assertSame([], $this->texts($personal));
+    }
+
     public function test_skip_states_blocks_start(): void
     {
         $this->flow(['event' => 'message_received', 'skip_states' => ['humano']], ['a' => ['send_text', ['text' => 'Hola']]], ['trigger>a']);

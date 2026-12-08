@@ -28,7 +28,11 @@ class CampaignService
         return ['tags_any' => [], 'tags_none' => [], 'purchase' => 'any', 'purchase_days' => 30, 'active_days' => null];
     }
 
-    /** Clientes que entran en el segmento (sin bajas ni anonimizados). */
+    /**
+     * Clientes que entran en el segmento (sin bajas ni anonimizados). Las campañas
+     * van solo por la línea oficial: no entran los clientes que solo hablaron con
+     * un número personal (Evolution) ni los que WhatsApp solo identifica por «@lid».
+     */
     public function audience(array $filters): Builder
     {
         $f = array_replace(self::defaultFilters(), $filters);
@@ -37,7 +41,9 @@ class CampaignService
 
         return Contact::query()
             ->whereNull('marketing_opt_out_at')
-            ->whereNotNull('whatsapp_id')->where('whatsapp_id', 'not like', 'anon-%')->where('channel', 'whatsapp')
+            ->whereNotNull('whatsapp_id')->where('whatsapp_id', 'not like', 'anon-%')->where('whatsapp_id', 'not like', '%@%')->where('channel', 'whatsapp')
+            ->where(fn ($q) => $q->whereHas('conversations', fn ($c) => $c->whereNull('personal_account_id'))
+                ->orWhereDoesntHave('conversations', fn ($c) => $c->whereNotNull('personal_account_id')))
             ->when($f['tags_any'], fn ($q, $ids) => $q->whereHas('tags', fn ($t) => $t->whereIn('tags.id', $ids)))
             ->when($f['tags_none'], fn ($q, $ids) => $q->whereDoesntHave('tags', fn ($t) => $t->whereIn('tags.id', $ids)))
             ->when($f['purchase'] === 'never', fn ($q) => $q->whereDoesntHave('orders', $valid))
@@ -46,7 +52,7 @@ class CampaignService
                 ->whereHas('orders', $valid)
                 ->whereDoesntHave('orders', fn ($o) => $valid($o)->where('created_at', '>=', now()->subDays($days))))
             ->when($f['active_days'], fn ($q, $d) => $q->whereHas('messages', fn ($m) => $m
-                ->where('direccion', 'incoming')->where('created_at', '>=', now()->subDays((int) $d))));
+                ->where('direccion', 'incoming')->whereNull('personal_account_id')->where('created_at', '>=', now()->subDays((int) $d))));
     }
 
     /** Arma la lista de destinatarios con el segmento de este momento. */

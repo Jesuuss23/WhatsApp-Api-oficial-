@@ -12,6 +12,10 @@ use App\Support\MessagePresenter;
 /**
  * Envía mensajes en nombre de la IA, de las automatizaciones o del sistema
  * por el mismo camino que usan los asesores (cola, reintentos y estados).
+ *
+ * Las automatizaciones solo usan las líneas oficiales (API de WhatsApp): nunca
+ * un número personal de Evolution. Si el chat es de un número personal, el
+ * mensaje va al chat oficial del cliente.
  */
 class BotMessenger
 {
@@ -41,12 +45,31 @@ class BotMessenger
 
     public function send(Conversation $conversation, array $data, string $origin = 'ai'): Message
     {
+        $conversation = self::official($conversation);
         [$message] = $this->outbound->queue($conversation, $data + ['origin' => $origin]);
 
         MessageSent::dispatch(MessagePresenter::toArray($message->load('attachments')));
         $this->broadcastConversation($conversation, $message);
 
         return $message;
+    }
+
+    /**
+     * Chat de la línea oficial del cliente. Un chat de un número personal no
+     * recibe automatizaciones: se usa (o se abre) el chat oficial del mismo cliente.
+     */
+    public static function official(Conversation $conversation): Conversation
+    {
+        if (! $conversation->personal_account_id) {
+            return $conversation;
+        }
+        $contact = $conversation->contact;
+        if (! $contact || str_contains((string) $contact->whatsapp_id, '@')) {
+            throw new \RuntimeException('Este cliente solo escribe por un número personal: las automatizaciones van solo por la línea oficial.');
+        }
+
+        return Conversation::openFor($contact->id)
+            ?? Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
     }
 
     public function broadcastConversation(Conversation $conversation, ?Message $last = null): void
