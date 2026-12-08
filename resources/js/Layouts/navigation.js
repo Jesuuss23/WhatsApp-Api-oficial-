@@ -2,7 +2,7 @@ import {
     Webhook,
     ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
     LineChart, Megaphone, MessageCircle, QrCode, MessageCircleHeart, MessageSquareHeart, Server, HardDrive, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
-    CalendarClock, CalendarDays, ChartNoAxesColumn, Settings, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
+    CalendarClock, CalendarDays, Phone, PhoneCall, ChartNoAxesColumn, Settings, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
 } from 'lucide-vue-next';
 
 /**
@@ -24,6 +24,7 @@ export const sections = [
         label: 'Atención',
         items: [
             { label: 'Chats', route: 'chat.index', match: 'chat.*', icon: MessageCircle, can: 'chat', badge: 'unreadChats' },
+            { label: 'Llamadas', route: 'calls.index', match: 'calls.*', icon: PhoneCall, can: 'calls' },
             { label: 'Equipo', route: 'internal-chat.index', match: 'internal-chat.*', icon: MessagesSquare },
             { label: 'Turnos de chats', route: 'chat-routing.index', match: 'chat-routing.*', icon: CalendarClock, can: 'chat.routing' },
             { label: 'Respuestas rápidas', route: 'admin.quick-replies.index', match: 'admin.quick-replies.*', icon: Zap, can: 'quick-replies.manage' },
@@ -89,6 +90,7 @@ export const sections = [
             { label: 'Usuarios', route: 'admin.users.index', match: 'admin.users.*', icon: Users, can: 'users.manage', hint: 'Cuentas, roles y permisos' },
             { label: 'Reglas de alertas', route: 'settings.alerts.edit', match: 'settings.alerts.*', icon: Settings2, can: 'alerts.manage', hint: 'Quién recibe cada aviso y por qué canal' },
             { label: 'Pasarela Culqi', route: 'settings.culqi.edit', match: 'settings.culqi.*', icon: CreditCard, can: 'payments.manage', hint: 'Cobros con tarjeta y enlaces de pago' },
+            { label: 'Telefonía', route: 'settings.telephony.edit', match: 'settings.telephony.*', icon: Phone, can: 'telephony.manage', hint: 'Llamadas con tu cuenta de Twilio' },
             { label: 'API e integraciones', route: 'settings.api.index', match: 'settings.api.*', icon: Webhook, can: 'api.manage', hint: 'Tokens de la API y webhooks' },
             { label: 'Almacenamiento', route: 'settings.storage.index', match: 'settings.storage.*', icon: HardDrive, can: 'storage.manage', hint: 'Dónde se guardan fotos y archivos' },
             { label: 'Sistema', route: 'system.index', match: 'system.*', icon: Server, can: 'system.manage', hint: 'Estado del servidor, colas y copias' },

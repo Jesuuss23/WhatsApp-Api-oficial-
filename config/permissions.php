@@ -30,6 +30,8 @@ return [
         'chat.routing'         => ['Administrador', 'Supervisor'],
         // WhatsApp personal por QR: vincular números propios y usar los asignados.
         'personal_whatsapp'    => ['Administrador', 'Supervisor', 'Asesor'],
+        // Telefonía (si el módulo está activo): ver el historial de llamadas.
+        'calls'                => ['Administrador', 'Supervisor', 'Asesor'],
 
         // Logística
         'delivery'             => ['Administrador', 'Supervisor', 'Repartidor'],
@@ -60,6 +62,7 @@ return [
         'api.manage'           => [], // tokens de la API pública y webhooks salientes
         'whatsapp.manage'      => [],
         'personal_whatsapp.manage' => [], // servidor Evolution (URL y API key)
+        'telephony.manage'     => [], // cuenta de Twilio y números conectados
     ],
 
 ];

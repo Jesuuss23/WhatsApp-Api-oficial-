@@ -222,6 +222,18 @@ Necesita un worker de colas activo (`php artisan queue:work`).
 - **Herramientas → Pagos**: lista de pagos, validación de comprobantes manuales, verificación con
   Culqi y reembolsos.
 
+## Telefonía (Twilio)
+
+Complemento opcional, apagado por defecto: **Configuración → Telefonía** (solo Superadministrador).
+
+1. Pega el **Account SID** y el **Auth Token** de tu cuenta de Twilio (el token se guarda cifrado y se valida al guardar).
+2. Pulsa **Agregar** y elige uno de los números de tu cuenta. El sistema cambia su `VoiceUrl` y su `StatusCallback` para que apunten a `/webhook/voice/{token}`; al desconectarlo vuelve a como estaba.
+3. Elige qué pasa al entrar una llamada: desviarla a un celular (con saludo opcional) o dar un mensaje. Si nadie contesta se dice el mensaje de «no disponible» y la llamada queda como perdida.
+
+Cada aviso de Twilio se valida con la firma `X-Twilio-Signature`. Las llamadas quedan en **Atención → Llamadas** (permiso `calls`), ligadas al contacto por su número y con acceso a su chat oficial. El precio real de cada llamada se consulta a Twilio unos minutos después de colgar (necesita la cola corriendo). Los minutos y números se cobran en la cuenta de Twilio del cliente; la pantalla trae una calculadora con tarifas editables.
+
+Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `https`, porque Twilio firma la URL exacta que tiene configurada.
+
 ## Alertas instantáneas
 
 - **Campana** en la barra superior: contador, sonido y aviso flotante en tiempo real (canal privado

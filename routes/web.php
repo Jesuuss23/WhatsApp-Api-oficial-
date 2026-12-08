@@ -57,6 +57,10 @@ Route::middleware('throttle:webhooks')->group(function () {
     Route::post('/webhook/catalog/{source}', CatalogWebhookController::class)->name('webhooks.catalog');
     // WhatsApp personal por QR (Evolution API): URL secreta por número, aparte de Meta.
     Route::post('/webhook/evolution/{token}', \App\Http\Controllers\Evolution\EvolutionWebhookController::class)->name('webhooks.evolution');
+    // Telefonía (Twilio): URL secreta + firma X-Twilio-Signature con el token del cliente.
+    Route::post('/webhook/voice/{token}', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'incoming'])->name('webhooks.voice');
+    Route::post('/webhook/voice/{token}/dial', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'dial'])->name('webhooks.voice.dial');
+    Route::post('/webhook/voice/{token}/status', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'status'])->name('webhooks.voice.status');
     Route::post('/webhook/orders', \App\Http\Controllers\Orders\OrderStatusWebhookController::class)->name('webhooks.orders');
 });
 
@@ -371,6 +375,18 @@ Route::middleware('auth')->group(function () {
         Route::post('/reconcile', [PaymentController::class, 'reconcile'])->middleware('throttle:6,1')->name('reconcile');
         Route::post('/{payment}/refund', [PaymentController::class, 'refund'])->middleware('can:payments.manage')->name('refund');
     });
+
+    Route::middleware('can:telephony.manage')->prefix('settings/telephony')->name('settings.telephony.')->group(function () {
+        $c = \App\Http\Controllers\Telephony\TelephonySettingsController::class;
+        Route::get('/', [$c, 'edit'])->name('edit');
+        Route::put('/', [$c, 'update'])->middleware('throttle:20,1')->name('update');
+        Route::post('/test', [$c, 'test'])->middleware('throttle:10,1')->name('test');
+        Route::get('/available', [$c, 'available'])->middleware('throttle:20,1')->name('available');
+        Route::post('/numbers', [$c, 'connect'])->middleware('throttle:20,1')->name('numbers.connect');
+        Route::delete('/numbers/{number}', [$c, 'disconnect'])->name('numbers.disconnect');
+        Route::post('/rotate-webhook', [$c, 'rotateWebhook'])->name('rotate-webhook');
+    });
+    Route::get('/calls', [\App\Http\Controllers\Telephony\CallController::class, 'index'])->middleware('can:calls')->name('calls.index');
 
     Route::middleware('can:payments.manage')->prefix('settings/culqi')->name('settings.culqi.')->group(function () {
         Route::get('/', [CulqiSettingsController::class, 'edit'])->name('edit');
