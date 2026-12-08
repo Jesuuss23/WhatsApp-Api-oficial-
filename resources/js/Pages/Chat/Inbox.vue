@@ -193,6 +193,7 @@ const shortcuts = [
                     :panel-open="panelOpen"
                     :ai-on="aiOn"
                     @back="back"
+                    @open="open"
                     @toggle-panel="panelOpen = !panelOpen"
                     @toggle-ai="toggleAi"
                     @new-order="showOrder = true"

@@ -71,7 +71,7 @@ class DashboardController extends Controller
 
         return [
             'open' => (clone $open)->count(),
-            'unread' => (clone $open)->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))->count(),
+            'unread' => (clone $open)->where('unread_count', '>', 0)->count(),
             'with_ai' => (clone $open)->where('estado', 'bot')->count(),
             'unassigned' => (clone $open)->where('estado', '!=', 'bot')->whereNull('user_id')->count(),
             'first_response_minutes' => $this->firstResponseMinutes($today),
@@ -158,7 +158,7 @@ class DashboardController extends Controller
         return Conversation::with(['contact', 'messages' => fn ($q) => $q->latest('id')->limit(1)])
             ->where('estado', '!=', 'cerrada')
             ->where('estado', '!=', 'bot')
-            ->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))
+            ->where('unread_count', '>', 0)
             ->orderBy('updated_at')
             ->limit(6)
             ->get()
@@ -167,7 +167,7 @@ class DashboardController extends Controller
                 'name' => ConversationPresenter::contactName($c->contact),
                 'last' => $c->messages->first() ? ConversationPresenter::preview($c->messages->first()) : null,
                 'since' => ($c->messages->first()?->created_at ?? $c->updated_at)?->toIso8601String(),
-                'unread' => (int) $c->contact->contador_sin_leer,
+                'unread' => (int) $c->unread_count,
             ])->all();
     }
 

@@ -13,6 +13,7 @@ class Conversation extends Model
         'meta_page_id',
         'user_id',
         'estado',
+        'unread_count',
         'abierta_at',
         'cerrada_at',
         'ultimo_lector_id',
@@ -28,6 +29,7 @@ class Conversation extends Model
         'assigned_at' => 'datetime',
         'queued_at' => 'datetime',
         'queue_alerted_at' => 'datetime',
+        'unread_count' => 'integer',
     ];
 
     /** Estados en los que el chat lo atiende una persona. */
@@ -138,5 +140,55 @@ class Conversation extends Model
     {
         return ! $this->personal_account_id || $user->isSuperAdmin()
             || PersonalAccount::visibleTo($user)->whereKey($this->personal_account_id)->exists();
+    }
+
+    /**
+     * Chats de una línea: la oficial (sin número personal) o un número personal.
+     * Un mismo cliente tiene un chat por cada número con el que habla.
+     */
+    public function scopeOnLine(\Illuminate\Database\Eloquent\Builder $query, ?int $personalAccountId): \Illuminate\Database\Eloquent\Builder
+    {
+        return $personalAccountId
+            ? $query->where('personal_account_id', $personalAccountId)
+            : $query->whereNull('personal_account_id');
+    }
+
+    /** Chat abierto del cliente en esa línea. */
+    public static function openFor(int $contactId, ?int $personalAccountId = null): ?self
+    {
+        return static::where('contact_id', $contactId)->onLine($personalAccountId)->where('estado', '!=', 'cerrada')->latest('id')->first();
+    }
+
+    /**
+     * Otros números con los que habló este cliente (el chat más reciente de cada uno).
+     *
+     * @return list<array{conversation_id: int, line: string, personal: bool, visible: bool, estado: string, last_at: ?string}>
+     */
+    public function otherLines(?User $user = null): array
+    {
+        return static::with('personalAccount:id,name,phone')
+            ->where('contact_id', $this->contact_id)
+            ->whereKeyNot($this->id)
+            ->where(fn ($q) => $this->personal_account_id
+                ? $q->whereNull('personal_account_id')->orWhere('personal_account_id', '!=', $this->personal_account_id)
+                : $q->whereNotNull('personal_account_id'))
+            ->orderByDesc('updated_at')->orderByDesc('id')
+            ->get()
+            ->unique(fn (self $c) => (int) $c->personal_account_id)
+            ->map(fn (self $c) => [
+                'conversation_id' => $c->id,
+                'line' => $c->personal_account_id ? ($c->personalAccount?->name ?? 'Número personal').' (Evolution)' : 'API WhatsApp',
+                'personal' => (bool) $c->personal_account_id,
+                'visible' => ! $user || $c->isVisibleTo($user),
+                'estado' => $c->estado,
+                'last_at' => $c->updated_at?->toIso8601String(),
+            ])->values()->all();
+    }
+
+    /** SQL: ¿el cliente también tiene chat por otra línea? (para la lista, sin consultas extra) */
+    public static function otherLinesSql(): string
+    {
+        return '(select count(distinct coalesce(c2.personal_account_id, 0)) from conversations c2 where c2.contact_id = conversations.contact_id '
+            .'and coalesce(c2.personal_account_id, 0) <> coalesce(conversations.personal_account_id, 0))';
     }
 }

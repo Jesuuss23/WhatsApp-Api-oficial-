@@ -57,7 +57,7 @@ class HandleInertiaRequests extends Middleware
             'inbox' => $user && $user->can('chat') ? [
                 // Conversaciones abiertas con mensajes sin leer (contador del menú).
                 'unread' => fn () => \App\Models\Conversation::visibleTo($user)->where('estado', '!=', 'cerrada')
-                    ->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))
+                    ->where('unread_count', '>', 0)
                     ->count(),
                 // Líneas de WhatsApp activas: con más de una, la bandeja muestra por cuál va cada chat.
                 // Solo las que funcionan: una línea con error de configuración no aparece en la bandeja.

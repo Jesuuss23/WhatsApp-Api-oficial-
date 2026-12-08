@@ -38,7 +38,12 @@ class ConversationPresenter
             'last_from' => $last ? ($last->direccion === 'incoming' ? 'contact' : 'agent') : null,
             'last_status' => $last && $last->direccion === 'outgoing' ? $last->estado : null,
             'last_at' => ($last?->created_at ?? $conversation->updated_at)?->toIso8601String(),
-            'unread_count' => (int) $contact->contador_sin_leer,
+            'unread_count' => (int) $conversation->unread_count,
+            // ¿Cuántos otros números (oficial o personales) tienen chat con este cliente?
+            'other_lines' => (int) ($conversation->other_lines ?? \Illuminate\Support\Facades\DB::table('conversations')
+                ->where('contact_id', $conversation->contact_id)
+                ->whereRaw('coalesce(personal_account_id, 0) <> ?', [(int) $conversation->personal_account_id])
+                ->distinct()->count(\Illuminate\Support\Facades\DB::raw('coalesce(personal_account_id, 0)'))),
             'ultimo_lector_id' => $conversation->ultimo_lector_id,
             'tags' => $contact->tags->map(fn ($t) => [
                 'id' => $t->id,

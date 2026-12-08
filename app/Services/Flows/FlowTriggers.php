@@ -318,7 +318,7 @@ class FlowTriggers
 
     private function conversationFor(int $contactId): ?Conversation
     {
-        return Conversation::where('contact_id', $contactId)->where('estado', '!=', 'cerrada')->latest('id')->first()
+        return Conversation::openFor($contactId)
             ?? (Contact::find($contactId) ? Conversation::where('contact_id', $contactId)->latest('id')->first() : null);
     }
 }

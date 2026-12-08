@@ -75,8 +75,10 @@ class ChatController extends Controller
             ['read_at' => now()]
         );
         \App\Jobs\MarkMessagesAsReadJob::dispatch($conversation->id);
-        $conversation->contact->update(['contador_sin_leer' => 0]);
-        $conversation->update(['ultimo_lector_id' => auth()->id()]);
+        // El contacto guarda el total de todos sus chats: se descuenta solo lo de este.
+        $contact = $conversation->contact;
+        $contact->update(['contador_sin_leer' => max(0, (int) $contact->contador_sin_leer - (int) $conversation->unread_count)]);
+        $conversation->update(['ultimo_lector_id' => auth()->id(), 'unread_count' => 0]);
         ConversationPresenter::broadcast($conversation);
     }
 
@@ -103,7 +105,7 @@ class ChatController extends Controller
     {
         $rows = Conversation::visibleTo($request->user())
             ->where('estado', '!=', 'cerrada')
-            ->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0))
+            ->where('unread_count', '>', 0)
             ->selectRaw('whatsapp_account_id, personal_account_id, count(*) as total')
             ->groupBy('whatsapp_account_id', 'personal_account_id')
             ->get();
@@ -225,7 +227,8 @@ class ChatController extends Controller
             'user',
             'personalAccount',
             'messages' => fn ($q) => $q->latest('id')->limit(1),
-        ])->visibleTo($request->user())->where('estado', '!=', 'cerrada');
+        ])->select('conversations.*')->selectRaw(Conversation::otherLinesSql().' as other_lines')
+            ->visibleTo($request->user())->where('estado', '!=', 'cerrada');
 
         match ($request->query('estado')) {
             'bot' => $query->where('estado', 'bot'),
@@ -261,7 +264,7 @@ class ChatController extends Controller
         }
 
         if ($request->boolean('no_leidos')) {
-            $query->whereHas('contact', fn ($q) => $q->where('contador_sin_leer', '>', 0));
+            $query->where('unread_count', '>', 0);
         }
 
         if ($tagId = $request->integer('tag_id')) {
@@ -299,6 +302,8 @@ class ChatController extends Controller
             'line_id' => $conversation->whatsapp_account_id,
             'personal_line_id' => $conversation->personal_account_id,
             'personal_line' => $conversation->personalAccount?->name,
+            // El mismo cliente también habló por otros números: cada uno es otro chat.
+            'other_lines' => $conversation->otherLines(auth()->user()),
             'channel' => $conversation->contact->channel ?? 'whatsapp',
             // Un número personal no tiene ventana de 24 h ni plantillas.
             'window_expires_at' => $personal ? null : $windowExpiresAt?->toIso8601String(),
@@ -485,7 +490,7 @@ class ChatController extends Controller
             if (! $contact->isWhatsApp()) {
                 continue; // reenviar solo por WhatsApp: en Messenger/Instagram la ventana suele estar cerrada
             }
-            $targetConversation = Conversation::where('contact_id', $contact->id)->where('estado', '!=', 'cerrada')->first()
+            $targetConversation = Conversation::openFor($contact->id)
                 ?? Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
 
             // Pasa por la cola normal (reintentos, estados) y reutiliza el archivo original: no se copia.
@@ -611,10 +616,8 @@ public function newConversation(Request $request)
         ['nombre_whatsapp' => null]
     );
 
-    // Buscar conversación abierta o crear una nueva
-    $conversation = Conversation::where('contact_id', $contact->id)
-        ->where('estado', '!=', 'cerrada')
-        ->first();
+    // Chat abierto por la línea oficial (los de números personales son otros chats).
+    $conversation = Conversation::openFor($contact->id);
 
     if (!$conversation) {
         $conversation = Conversation::create([
@@ -718,8 +721,6 @@ protected function newPersonalConversation(Request $request)
     }
 
     [$contact, $conversation] = \App\Services\Evolution\PersonalHistory::chatFor($account, $phone, null);
-    // El chat sigue por el número elegido, aunque antes fuera por otra línea.
-    $conversation->forceFill(['personal_account_id' => $account->id])->saveQuietly();
     $conversation->setRelation('contact', $contact);
 
     [$message, $created] = app(OutboundMessageService::class)->queue($conversation, ['type' => 'text', 'text' => $data['message']], $request->user(), null);
