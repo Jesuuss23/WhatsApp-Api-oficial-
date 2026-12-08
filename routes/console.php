@@ -35,3 +35,6 @@ Schedule::call(fn () => DB::table('error_reports')->where('last_seen_at', '<', n
 // Google Contacts: nombres editados o contactos borrados en Google vuelven al CRM.
 Schedule::job(new \App\Jobs\PullGoogleContactsJob)->everyFifteenMinutes()->name('google-contacts:pull')
     ->when(fn () => \App\Models\GoogleContactsSetting::active());
+
+// Resúmenes diarios de chats y métricas por operador del día anterior.
+Schedule::job(new \App\Jobs\SummarizeDailyChatsJob)->dailyAt('00:15')->timezone('America/Lima')->name('audit:daily-summaries');

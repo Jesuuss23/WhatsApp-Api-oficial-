@@ -44,6 +44,8 @@ return [
 
         // Gestión diaria
         'reports'              => ['Administrador', 'Supervisor'],
+        'audit'                => ['Administrador', 'Supervisor'], // resúmenes diarios y desempeño por operador
+        'audit.manage'         => [], // activar los resúmenes con IA, modelo y re-ejecutar
         'payments'             => ['Administrador', 'Supervisor'],
         'ai.manage'            => ['Administrador', 'Supervisor'],
         'automations.manage'   => ['Administrador', 'Supervisor'],

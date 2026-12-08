@@ -258,6 +258,23 @@ Cada aviso de Twilio se valida con la firma `X-Twilio-Signature`. Las llamadas q
 
 Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `https`, porque Twilio firma la URL exacta que tiene configurada.
 
+## Resúmenes diarios y desempeño por operador
+
+**Reportes → Resúmenes diarios** (permiso `audit`: Administrador y Supervisor; los ajustes y «Calcular este día», `audit.manage`, solo Superadministrador).
+
+- Cada noche a las **00:15 (hora de Lima)** `SummarizeDailyChatsJob` revisa el día anterior. Solo entran los chats con mensajes ese día, de las líneas oficiales. Los números personales de Evolution y los grupos quedan fuera.
+- **Sin IA y gratis**: mensajes del cliente, del asesor, de la IA y automáticos; si intervino un asesor y quién; primera respuesta (de cualquiera y de un asesor); si quedó sin responder; pedidos y monto del día. También la foto diaria por operador (`agent_daily_metrics`): chats, mensajes, primera respuesta, sin responder, pedidos, ventas, llamadas y sentimiento.
+- **Con IA (opcional, apagado por defecto)**: tema, motivo, sentimiento, resultado y un resumen de 1 a 3 frases por chat. Para gastar poco:
+  - Solo se mandan los mensajes de ese día, más el resumen del día anterior del mismo chat.
+  - El texto va compacto: audios por su transcripción, archivos como `[imagen]` y mensajes recortados a 500 caracteres.
+  - Se juntan varios chats por llamada (6 a 10), con respuesta en JSON.
+  - Se puede elegir un modelo económico solo para esto.
+  - No se mandan los chats triviales (un «gracias», un sticker, envíos sin respuesta).
+  - Respeta el tope de gasto de Ajustes de IA.
+  - Al volver a calcular un día, solo se resumen otra vez los chats con mensajes nuevos.
+- **Informes en escalera**: el lunes, uno de la semana por operador y otro del equipo, armado con los resúmenes diarios; el día 1, el del mes, armado con las semanas. Los números salen de SQL.
+- Necesita la cola y el scheduler corriendo.
+
 ## Google Contacts
 
 Opcional, apagado por defecto: **Configuración → Google Contacts** (solo Superadministrador, permiso `google_contacts.manage`).
