@@ -3,6 +3,7 @@
 namespace App\Services\Telephony;
 
 use App\Models\Call;
+use App\Models\TelephonyAgent;
 use App\Models\TelephonyNumber;
 use Illuminate\Http\Request;
 
@@ -67,4 +68,31 @@ interface TelephonyProviderInterface
      * @throws TelephonyException
      */
     public function callPrice(Call $call): ?array;
+
+    /**
+     * Token para que el teléfono web del agente se registre y reciba llamadas.
+     * Crea en la cuenta del cliente lo que haga falta (API Key o credencial SIP).
+     *
+     * @return array{token: string, identity: string, expires_in: int}
+     *
+     * @throws TelephonyException
+     */
+    public function webToken(TelephonyAgent $agent): array;
+
+    /**
+     * Destino del agente dentro de un <Dial>: ['client', 'agent_5'] o ['sip', 'sip:…'].
+     *
+     * @return array{0: string, 1: string}|null null si el agente aún no tiene identidad
+     */
+    public function agentTarget(TelephonyAgent $agent): ?array;
+
+    /**
+     * Llamada saliente: primero timbra el navegador del agente y, al contestar,
+     * el proveedor pide $urls['answer'] (que marca al cliente). Devuelve el CallSid.
+     *
+     * @param  array{answer: string, status: string}  $urls
+     *
+     * @throws TelephonyException
+     */
+    public function startOutbound(TelephonyAgent $agent, string $from, array $urls): string;
 }

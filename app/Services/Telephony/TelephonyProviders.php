@@ -21,7 +21,7 @@ class TelephonyProviders
 
         return match ($provider) {
             'telnyx' => new TelnyxClient($settings->telnyx_api_key, $settings->telnyx_public_key, $settings),
-            default => new TwilioClient($settings->account_sid, $settings->auth_token),
+            default => new TwilioClient($settings->account_sid, $settings->auth_token, $settings),
         };
     }
 }

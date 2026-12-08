@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Telephony;
 
 use App\Http\Controllers\Controller;
 use App\Models\Call;
+use App\Models\TelephonyAgent;
 use App\Models\TelephonySetting;
 use App\Services\Telephony\CallLogger;
 use App\Services\Telephony\Twiml;
@@ -31,45 +32,108 @@ class VoiceWebhookController extends Controller
         }
 
         $call = $this->logger->incoming($p, $settings->provider);
+        $twiml = Twiml::make()->say($settings->greeting);
 
-        if ($settings->inbound_mode === 'forward' && filled($settings->forward_to)) {
-            return Twiml::make()
-                ->say($settings->greeting)
-                ->dialNumber(
-                    $settings->forward_to,
-                    route('webhooks.voice.dial', $settings->webhook_token),
-                    $settings->ring_seconds ?: 25,
-                    filled($call->from) ? $call->from : null,
-                )
-                ->response();
+        // 1) Navegador: timbran a la vez todos los agentes disponibles.
+        if ($settings->inbound_mode === 'browser' && ($targets = $this->agentTargets($settings))) {
+            return $twiml->dial($targets, $this->dialUrl($settings, 'agents'), $settings->ring_seconds ?: 25, $this->callerId($call))->response();
         }
 
-        // Sin a quién desviar: se da el mensaje y queda como perdida para devolver la llamada.
+        // 2) Desvío al celular (modo desvío, o respaldo del navegador sin agentes).
+        if (in_array($settings->inbound_mode, ['forward', 'browser'], true) && filled($settings->forward_to)) {
+            return $twiml->dialNumber($settings->forward_to, $this->dialUrl($settings, 'forward'), $settings->ring_seconds ?: 25, $this->callerId($call))->response();
+        }
+
+        // 3) Sin a quién pasar la llamada: mensaje, y queda como perdida para devolverla.
         $call->update(['outcome' => 'missed']);
 
-        return Twiml::make()->say($settings->greeting)->say($settings->unavailableText())->hangup()->response();
+        return $twiml->say($settings->unavailableText())->hangup()->response();
     }
 
-    /** Terminó el desvío: si nadie contestó, se da el mensaje de no disponible. */
+    /**
+     * Terminó un <Dial>. Si nadie contestó en el navegador se intenta el celular;
+     * si tampoco, se da el mensaje de no disponible.
+     */
     public function dial(Request $request, string $token)
     {
         $settings = $this->authorizeProvider($request, $token);
-        $call = Call::where('provider_sid', (string) ($this->params($request)['CallSid'] ?? ''))->first();
+        $p = $this->params($request);
+        $call = Call::where('provider_sid', (string) ($p['CallSid'] ?? ''))->first();
 
         if ($call) {
-            $call = $this->logger->dialed($call, $this->params($request));
+            $call = $this->logger->dialed($call, $p);
             if ($call->outcome === 'answered') {
                 return Twiml::make()->hangup()->response();
+            }
+
+            // Saliente: quien escucha es el agente, no el cliente.
+            if ($call->direction === 'outbound') {
+                return Twiml::make()->say('El cliente no contestó.')->hangup()->response();
+            }
+
+            if ($request->query('stage') === 'agents' && filled($settings->forward_to)) {
+                $call->update(['outcome' => 'in_progress']);
+
+                return Twiml::make()
+                    ->dialNumber($settings->forward_to, $this->dialUrl($settings, 'forward'), $settings->ring_seconds ?: 25, $this->callerId($call))
+                    ->response();
             }
         }
 
         return Twiml::make()->say($settings->unavailableText())->hangup()->response();
     }
 
+    /**
+     * Llamada saliente: el agente ya contestó en su navegador; ahora se marca al
+     * cliente desde uno de los números conectados.
+     */
+    public function bridge(Request $request, string $token)
+    {
+        $settings = $this->authorizeProvider($request, $token);
+        $call = Call::where('direction', 'outbound')->find((int) $request->query('call'));
+
+        if (! $call || $call->isFinished()) {
+            return Twiml::make()->hangup()->response();
+        }
+
+        $call->update(['status' => 'in-progress']);
+
+        return Twiml::make()
+            ->dialNumber($call->to, $this->dialUrl($settings, 'outbound'), 40, $call->from)
+            ->response();
+    }
+
+    /** @return array<int, array{0: string, 1: string}> */
+    private function agentTargets(TelephonySetting $settings): array
+    {
+        try {
+            $provider = TelephonyProviders::make($settings);
+        } catch (TelephonyException) {
+            return [];
+        }
+
+        return TelephonyAgent::reachable()->get()
+            ->map(fn (TelephonyAgent $agent) => $provider->agentTarget($agent))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    private function dialUrl(TelephonySetting $settings, string $stage): string
+    {
+        return route('webhooks.voice.dial', ['token' => $settings->webhook_token, 'stage' => $stage]);
+    }
+
+    /** Se muestra el número del cliente a quien contesta (si es un número válido). */
+    private function callerId(Call $call): ?string
+    {
+        return preg_match('/^\+[1-9]\d{6,14}$/', $call->from) ? $call->from : null;
+    }
+
     /** Cambios de estado de la llamada (sonando, en curso, terminada) con su duración. */
     public function status(Request $request, string $token)
     {
-        $this->authorizeProvider($request, $token);
+        $settings = $this->authorizeProvider($request, $token);
         $p = $this->params($request);
 
         $call = Call::where('provider_sid', (string) ($p['CallSid'] ?? ''))->first();

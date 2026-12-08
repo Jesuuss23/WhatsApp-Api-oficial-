@@ -1,7 +1,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
-import { ArrowDown, ArrowLeftRight, ChevronLeft, FileText, Loader2, PanelRight, ShoppingBag } from 'lucide-vue-next';
+import { ArrowDown, ArrowLeftRight, ChevronLeft, FileText, Loader2, PanelRight, Phone, ShoppingBag } from 'lucide-vue-next';
+import { usePage } from '@inertiajs/vue3';
+import { dial, phone } from '@/lib/phone/store';
 import echo from '@/echo';
 import { useMessageSender } from '@/composables/useMessageSender';
 import { dayLabel } from '@/lib/format';
@@ -46,6 +48,13 @@ let floatTimer = null;
 const sender = useMessageSender(props.active.id, list);
 const { multi: multiLine, lineName, personal: personalLines } = useLines();
 // Grupos de WhatsApp también salen por la línea y aceptan plantillas.
+// Llamar desde el chat: solo líneas oficiales y con el teléfono web activo.
+const pageProps = usePage();
+const canCall = computed(() => pageProps.props.telephony?.browser && !props.active.personal_line_id
+    && (props.active.channel ?? 'whatsapp') === 'whatsapp' && /^\d{7,15}$/.test(props.active.whatsapp_id || ''));
+function callContact() {
+    dial('+' + props.active.whatsapp_id, { contactId: props.active.contact_id, name: props.active.contact_name });
+}
 const isWhatsApp = computed(() => ['whatsapp', 'group'].includes(props.active.channel ?? 'whatsapp'));
 const windowOpen = computed(() => props.active.window_open ?? true);
 
@@ -254,6 +263,8 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
             </div>
             <UiButton v-if="isWhatsApp && !active.personal_line_id" variant="ghost" size="sm" :icon="FileText" class="hidden lg:inline-flex" @click="showTemplate = true">Plantilla</UiButton>
             <UiButton v-if="!active.personal_line_id" variant="ghost" size="sm" icon-only :icon="FileText" class="lg:hidden" aria-label="Enviar plantilla" @click="showTemplate = true" />
+            <UiButton v-if="canCall" variant="ghost" size="sm" icon-only :icon="Phone" :disabled="phone.status !== 'ready'"
+                :title="phone.status === 'ready' ? 'Llamar al cliente' : 'El teléfono web se está conectando'" aria-label="Llamar al cliente" @click="callContact" />
             <UiButton variant="soft" size="sm" :icon="ShoppingBag" class="hidden sm:inline-flex" @click="emit('new-order')">Pedido</UiButton>
             <UiButton
                 variant="ghost"

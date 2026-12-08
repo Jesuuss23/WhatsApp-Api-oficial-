@@ -3,6 +3,7 @@
 namespace App\Services\Telephony;
 
 use App\Models\Call;
+use App\Models\TelephonyAgent;
 use App\Models\TelephonyNumber;
 use App\Models\TelephonySetting;
 use Illuminate\Http\Client\ConnectionException;
@@ -18,7 +19,11 @@ class TwilioClient implements TelephonyProviderInterface
 {
     public const BASE_URL = 'https://api.twilio.com/2010-04-01';
 
-    public function __construct(private string $accountSid, private string $authToken) {}
+    public function __construct(
+        private string $accountSid,
+        private string $authToken,
+        private ?TelephonySetting $settings = null,
+    ) {}
 
     public static function fromSettings(?TelephonySetting $settings = null): self
     {
@@ -27,7 +32,7 @@ class TwilioClient implements TelephonyProviderInterface
             throw new TwilioException('Falta el Account SID o el Auth Token de Twilio.');
         }
 
-        return new self($settings->account_sid, $settings->auth_token);
+        return new self($settings->account_sid, $settings->auth_token, $settings);
     }
 
     public function name(): string
@@ -142,6 +147,77 @@ class TwilioClient implements TelephonyProviderInterface
             'unit' => mb_substr((string) ($data['price_unit'] ?? 'USD'), 0, 8),
             'duration' => isset($data['duration']) && is_numeric($data['duration']) ? (int) $data['duration'] : null,
         ];
+    }
+
+    public function webToken(TelephonyAgent $agent): array
+    {
+        [$keySid, $keySecret] = $this->ensureApiKey();
+        $now = time();
+        $ttl = 3600;
+        $identity = $agent->identity();
+
+        $header = ['typ' => 'JWT', 'alg' => 'HS256', 'cty' => 'twilio-fpa;v=1'];
+        $payload = [
+            'jti' => $keySid.'-'.$now,
+            'iss' => $keySid,
+            'sub' => $this->accountSid,
+            'iat' => $now,
+            'exp' => $now + $ttl,
+            'grants' => [
+                'identity' => $identity,
+                'voice' => ['incoming' => ['allow' => true]],
+            ],
+        ];
+
+        $segments = [self::b64url(json_encode($header)), self::b64url(json_encode($payload))];
+        $segments[] = self::b64url(hash_hmac('sha256', implode('.', $segments), $keySecret, true));
+
+        return ['token' => implode('.', $segments), 'identity' => $identity, 'expires_in' => $ttl];
+    }
+
+    public function agentTarget(TelephonyAgent $agent): ?array
+    {
+        return ['client', $agent->identity()];
+    }
+
+    public function startOutbound(TelephonyAgent $agent, string $from, array $urls): string
+    {
+        $call = $this->request('post', '/Calls.json', [
+            'To' => 'client:'.$agent->identity(),
+            'From' => $from,
+            'Url' => $urls['answer'],
+            'Method' => 'POST',
+            'StatusCallback' => $urls['status'],
+            'StatusCallbackMethod' => 'POST',
+        ]);
+
+        return (string) ($call['sid'] ?? throw new TwilioException('Twilio no devolvió el id de la llamada.'));
+    }
+
+    /**
+     * API Key para firmar los tokens del navegador. Se crea una sola vez en la
+     * cuenta del cliente y se guarda cifrada.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function ensureApiKey(): array
+    {
+        if ($this->settings?->twilio_api_key_sid && $this->settings->twilio_api_key_secret) {
+            return [$this->settings->twilio_api_key_sid, $this->settings->twilio_api_key_secret];
+        }
+
+        $key = $this->request('post', '/Keys.json', ['FriendlyName' => mb_substr(config('app.name', 'CRM').' - navegador', 0, 64)]);
+        if (blank($key['sid'] ?? null) || blank($key['secret'] ?? null)) {
+            throw new TwilioException('Twilio no devolvió la API Key.');
+        }
+        $this->settings?->forceFill(['twilio_api_key_sid' => $key['sid'], 'twilio_api_key_secret' => $key['secret']])->save();
+
+        return [$key['sid'], $key['secret']];
+    }
+
+    private static function b64url(string $data): string
+    {
+        return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
     }
 
     private function webhookFields(array $webhooks): array

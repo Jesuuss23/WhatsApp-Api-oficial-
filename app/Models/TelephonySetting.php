@@ -28,16 +28,17 @@ class TelephonySetting extends Model
     public const DEFAULT_UNAVAILABLE = 'En este momento no podemos atenderte. Escríbenos por WhatsApp a este mismo número y te respondemos pronto.';
 
     protected $fillable = [
-        'is_enabled', 'provider', 'account_sid', 'auth_token', 'telnyx_api_key', 'telnyx_public_key', 'telnyx_texml_app_id', 'account_name', 'webhook_token',
+        'is_enabled', 'provider', 'account_sid', 'auth_token', 'twilio_api_key_sid', 'twilio_api_key_secret', 'telnyx_credential_connection_id', 'telnyx_api_key', 'telnyx_public_key', 'telnyx_texml_app_id', 'account_name', 'webhook_token',
         'inbound_mode', 'forward_to', 'ring_seconds', 'greeting', 'unavailable_message', 'rates',
         'last_verified_at', 'last_error', 'last_webhook_at',
     ];
 
-    protected $hidden = ['auth_token', 'telnyx_api_key', 'telnyx_public_key', 'webhook_token'];
+    protected $hidden = ['auth_token', 'twilio_api_key_secret', 'telnyx_api_key', 'telnyx_public_key', 'webhook_token'];
 
     protected $casts = [
         'is_enabled' => 'boolean',
         'auth_token' => 'encrypted',
+        'twilio_api_key_secret' => 'encrypted',
         'telnyx_api_key' => 'encrypted',
         'telnyx_public_key' => 'encrypted',
         'rates' => 'array',
@@ -73,6 +74,12 @@ class TelephonySetting extends Model
     public function effectiveRates(): array
     {
         return array_merge(self::DEFAULT_RATES, array_filter($this->rates ?? [], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    /** Las llamadas entrantes timbran en el navegador de los agentes. */
+    public function answersInBrowser(): bool
+    {
+        return $this->isReady() && $this->inbound_mode === 'browser';
     }
 
     public function greetingText(): string

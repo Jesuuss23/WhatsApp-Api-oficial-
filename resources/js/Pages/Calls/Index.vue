@@ -1,6 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { dial, phone } from '@/lib/phone/store';
 import { reactive } from 'vue';
 import {
     Clock, MessageSquare, Phone, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Search, Settings2, Timer, Wallet,
@@ -29,6 +30,8 @@ function apply(extra = {}) {
     router.get(route('calls.index'), query, { preserveState: true, preserveScroll: true, replace: true });
 }
 
+const page = usePage();
+const canCall = (c) => page.props.telephony?.browser && /^\+?\d{7,15}$/.test(c.customer || '');
 const tabs = [{ key: 'all', label: 'Todas' }, ...Object.entries(props.outcomes).map(([key, label]) => ({ key, label }))];
 
 const look = {
@@ -104,6 +107,7 @@ const numberOptions = [{ value: '', label: 'Todos los números' }, ...props.numb
                         <th class="text-right">Duración</th>
                         <th class="text-right">Costo</th>
                         <th class="text-right">Fecha</th>
+                        <th v-if="page.props.telephony?.browser" class="w-12"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -138,6 +142,10 @@ const numberOptions = [{ value: '', label: 'Todos los números' }, ...props.numb
                         <td class="whitespace-nowrap text-right">
                             <span class="block text-fg">{{ c.day }}</span>
                             <span class="block text-xs text-fg-subtle">{{ c.time }}</span>
+                        </td>
+                        <td v-if="page.props.telephony?.browser" class="text-right">
+                            <UiButton v-if="canCall(c)" size="xs" variant="soft" icon-only :icon="Phone" :disabled="phone.status !== 'ready'"
+                                title="Devolver la llamada" @click="dial(c.customer, { contactId: c.contact_id, name: c.contact_name })" />
                         </td>
                     </tr>
                 </tbody>

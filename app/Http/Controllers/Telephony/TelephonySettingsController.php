@@ -87,7 +87,7 @@ class TelephonySettingsController extends Controller
             }],
             'account_sid' => ['nullable', 'string', 'regex:/^AC[0-9a-fA-F]{32}$/'],
             'auth_token' => ['nullable', 'string', 'min:16', 'max:128'],
-            'inbound_mode' => ['required', 'in:forward,message'],
+            'inbound_mode' => ['required', 'in:browser,forward,message'],
             'forward_to' => ['nullable', 'required_if:inbound_mode,forward', 'string', 'regex:/^\+[1-9]\d{6,14}$/'],
             'ring_seconds' => ['required', 'integer', 'min:5', 'max:60'],
             'greeting' => ['nullable', 'string', 'max:500'],
@@ -130,6 +130,8 @@ class TelephonySettingsController extends Controller
         }
 
         $before = [$settings->provider, $settings->account_sid, $settings->auth_token, $settings->telnyx_api_key];
+        $oldSid = $settings->account_sid;
+        $oldTelnyxKey = $settings->telnyx_api_key;
         $settings->fill($validated);
         $credentialsChanged = $before !== [$settings->provider, $settings->account_sid, $settings->auth_token, $settings->telnyx_api_key];
 
@@ -150,6 +152,14 @@ class TelephonySettingsController extends Controller
                 return back()->withErrors([$field => "{$providerName} rechazó las credenciales: ".$e->getMessage()]);
             }
             $settings->account_name = $account['name'];
+            // Otra cuenta: lo que se creó en la anterior (API Key, conexión, credenciales) ya no sirve.
+            if ($settings->account_sid !== $oldSid) {
+                $settings->forceFill(['twilio_api_key_sid' => null, 'twilio_api_key_secret' => null]);
+            }
+            if ($settings->telnyx_api_key !== $oldTelnyxKey) {
+                $settings->forceFill(['telnyx_credential_connection_id' => null, 'telnyx_texml_app_id' => null]);
+                \App\Models\TelephonyAgent::query()->update(['credential_id' => null, 'sip_username' => null]);
+            }
             $settings->last_verified_at = now();
             $settings->last_error = null;
         }
