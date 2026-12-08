@@ -46,29 +46,28 @@ const f = reactive({
 });
 
 /*
- * Pestañas por tipo de número: «API WhatsApp» (líneas oficiales de Meta) y
- * «Evolution» (números personales por QR). Si un tipo tiene varios números,
+ * Pestañas: «Todas» = chats de la API de WhatsApp (líneas oficiales de Meta) y
+ * «Evolution» = números personales por QR. Si un tipo tiene varios números,
  * debajo aparece uno por número. Alt + 1…9 salta a un número, Alt + 0 a «Todas».
  */
-const showLineTabs = computed(() => lineTabs.value.length > 1);
+const showLineTabs = computed(() => personal.value.length > 0 || lines.value.length > 1);
 const counts = ref({ all: 0, official: {}, personal: {} });
 const sum = (obj, list) => list.reduce((n, item) => n + Number(obj?.[item.id] || 0), 0);
 const groupTab = computed({
-    get: () => (f.personal ? 'evo' : f.linea ? 'api' : 'all'),
+    get: () => (f.personal ? 'evo' : 'all'),
     set: (key) => {
-        f.linea = key === 'api' ? 'api' : null;
+        f.linea = null;
         f.personal = key === 'evo' ? 'todos' : null;
     },
 });
 const groupOptions = computed(() => [
-    { value: 'all', label: 'Todas', count: counts.value.all || null },
-    ...(lines.value.length ? [{ value: 'api', label: 'API WhatsApp', icon: Phone, count: sum(counts.value.official, lines.value) || null }] : []),
+    { value: 'all', label: 'Todas', icon: Phone, count: counts.value.all || null },
     ...(personal.value.length ? [{ value: 'evo', label: 'Evolution', icon: Smartphone, count: sum(counts.value.personal, personal.value) || null }] : []),
 ]);
 // Números del tipo elegido (solo si hay más de uno).
 const numberOptions = computed(() => {
-    if (groupTab.value === 'api' && lines.value.length > 1) {
-        return [{ value: 'api', label: 'Todos' }, ...lines.value.map((l) => ({ value: l.id, label: l.name, count: counts.value.official?.[l.id] || null }))];
+    if (groupTab.value === 'all' && lines.value.length > 1) {
+        return [{ value: null, label: 'Todos' }, ...lines.value.map((l) => ({ value: l.id, label: l.name, count: counts.value.official?.[l.id] || null }))];
     }
     if (groupTab.value === 'evo' && personal.value.length > 1) {
         return [{ value: 'todos', label: 'Todos' }, ...personal.value.map((p) => ({ value: p.id, label: p.name, count: counts.value.personal?.[p.id] || null }))];
@@ -188,7 +187,8 @@ watch(rows, (r) => {
 
 // Tiempo real: la conversación que cambia sube al primer lugar.
 function lineMatches(conv) {
-    if (f.linea === 'api' && conv.personal_line_id) return false;
+    // «Todas» = solo la API de WhatsApp: los chats de Evolution van en su pestaña.
+    if (!f.personal && conv.personal_line_id) return false;
     if (f.linea && f.linea !== 'api') {
         if (conv.personal_line_id) return false;
         const line = conv.line_id ?? lines.value.find((l) => l.is_default)?.id;

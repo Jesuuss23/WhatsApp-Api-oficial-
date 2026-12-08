@@ -123,18 +123,33 @@ class EvolutionClient
     }
 
     /**
-     * Archivo de un mensaje recibido, en base64 (Evolution lo descarga y descifra).
+     * Archivo de un mensaje, en base64 (Evolution lo descarga y descifra). Con el
+     * mensaje completo (key + message) no necesita tenerlo guardado.
      *
+     * @param  array|string  $message  mensaje de Evolution o solo su id
      * @return array{base64: ?string, mimetype: ?string, fileName: ?string}
      */
-    public function mediaBase64(PersonalAccount $account, string $messageId): array
+    public function mediaBase64(PersonalAccount $account, array|string $message): array
     {
+        $message = is_string($message) ? ['key' => ['id' => $message]] : $message;
         $data = $this->request('post', 'chat/getBase64FromMediaMessage/'.rawurlencode($account->instance_name), [
-            'message' => ['key' => ['id' => $messageId]],
+            'message' => $message,
             'convertToMp4' => false,
         ], $this->keyFor($account), 90);
 
         return ['base64' => $data['base64'] ?? null, 'mimetype' => $data['mimetype'] ?? null, 'fileName' => $data['fileName'] ?? null];
+    }
+
+    /** Nota de voz (Evolution la convierte a audio de WhatsApp, como grabada en el celular). */
+    public function sendAudio(PersonalAccount $account, string $to, string $base64, int $typingMs = 0): ?string
+    {
+        $data = $this->request('post', 'message/sendWhatsAppAudio/'.rawurlencode($account->instance_name), array_filter([
+            'number' => $to,
+            'audio' => $base64,
+            'delay' => $typingMs ?: null,
+        ], fn ($v) => $v !== null && $v !== ''), $this->keyFor($account), 90 + intdiv($typingMs, 1000));
+
+        return $data['key']['id'] ?? null;
     }
 
     /** @return list<array{id: string, subject: ?string, size: ?int}> grupos en los que está el número */
@@ -222,7 +237,8 @@ class EvolutionClient
             'enabled' => true,
             'url' => $url,
             'byEvents' => false,
-            'base64' => false,
+            // El archivo viene en el aviso: fotos y audios se guardan sin pedirlos aparte.
+            'base64' => true,
             'headers' => ['x-crm-token' => $account->webhook_token],
             'events' => self::WEBHOOK_EVENTS,
         ];

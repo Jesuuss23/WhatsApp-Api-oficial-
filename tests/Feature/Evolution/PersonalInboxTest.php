@@ -120,7 +120,87 @@ class PersonalInboxTest extends TestCase
         $this->assertSame($message->id, $attachment->message_id);
         $this->assertStringStartsWith('evolution/received/images/', $attachment->ruta_archivo);
         $this->assertSame('JPEGDATA', Storage::disk('public')->get($attachment->ruta_archivo));
-        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/chat/getBase64FromMediaMessage/') && $r['message']['key']['id'] === 'IMG1');
+        // Se pide con el mensaje completo: Evolution lo descifra aunque no guarde mensajes.
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/chat/getBase64FromMediaMessage/') && $r['message']['key']['id'] === 'IMG1'
+            && $r['message']['message']['imageMessage']['mimetype'] === 'image/jpeg');
+    }
+
+    public function test_media_that_comes_inside_the_webhook_is_saved_right_away(): void
+    {
+        $this->upsert(['key' => ['remoteJid' => '51987654321@s.whatsapp.net', 'fromMe' => false, 'id' => 'IMG2'], 'message' => [
+            'imageMessage' => ['mimetype' => 'image/png'],
+            'base64' => base64_encode('PNGDATA'),
+        ]]);
+
+        $attachment = MessageAttachment::sole();
+        $this->assertSame('PNGDATA', Storage::disk('public')->get($attachment->ruta_archivo));
+        $this->assertSame('image/png', $attachment->mime_type);
+        $this->assertStringEndsWith('.png', $attachment->ruta_archivo);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/chat/getBase64FromMediaMessage/'));
+        $this->assertArrayNotHasKey('base64', EvolutionWebhookEvent::latest('id')->first()->payload['data']['message'], 'el registro no guarda el archivo');
+    }
+
+    public function test_voice_notes_are_saved_transcribed_and_read_by_the_ai_as_text(): void
+    {
+        \App\Models\AiSetting::current()->update(['read_audio_enabled' => true, 'transcription_api_key' => 'sk-test-transcribe']);
+        $this->evo = [
+            'api.openai.com/v1/audio/transcriptions' => Http::response(['text' => 'Quiero dos cuyes para el sábado']),
+            '/chat/getBase64FromMediaMessage/' => Http::response(['base64' => base64_encode('OGGDATA'), 'mimetype' => 'audio/ogg; codecs=opus', 'fileName' => null]),
+        ];
+
+        $this->upsert(['key' => ['remoteJid' => '51987654321@s.whatsapp.net', 'fromMe' => false, 'id' => 'AUD1'], 'message' => [
+            'audioMessage' => ['mimetype' => 'audio/ogg; codecs=opus', 'ptt' => true, 'seconds' => 4],
+        ]]);
+
+        $message = Message::sole();
+        $this->assertSame('audio', $message->tipo);
+        $attachment = MessageAttachment::sole();
+        $this->assertStringStartsWith('evolution/received/audios/', $attachment->ruta_archivo);
+        $this->assertStringEndsWith('.ogg', $attachment->ruta_archivo);
+        $this->assertSame('audio/ogg', $attachment->mime_type);
+        $this->assertSame('OGGDATA', Storage::disk('public')->get($attachment->ruta_archivo));
+
+        $this->assertSame('Quiero dos cuyes para el sábado', $message->fresh()->transcripcion);
+        $this->assertSame('Quiero dos cuyes para el sábado', \App\Support\MessagePresenter::toArray($message->fresh())['transcripcion']);
+        // La IA recibe el texto, no el audio.
+        $this->assertSame('[Nota de voz transcrita] Quiero dos cuyes para el sábado', \App\Services\Ai\ConversationTranscript::describe($message->fresh()));
+        $built = app(\App\Services\Ai\ConversationTranscript::class)->build($message->conversation, \App\Models\AiSetting::current(), collect([$message->fresh()]));
+        $this->assertSame('Quiero dos cuyes para el sábado', $built['text']);
+        $this->assertSame('[Nota de voz transcrita] Quiero dos cuyes para el sábado', end($built['messages'])['content']);
+    }
+
+    public function test_photos_and_audios_sent_from_the_phone_are_kept(): void
+    {
+        $this->upsert($this->text('AAA1', 'Hola'));
+        $this->evo = ['/chat/getBase64FromMediaMessage/' => Http::response(['base64' => base64_encode('PHONEAUDIO'), 'mimetype' => 'audio/ogg', 'fileName' => null])];
+
+        $this->upsert(['key' => ['remoteJid' => '51987654321@s.whatsapp.net', 'fromMe' => true, 'id' => 'PAUD1'], 'message' => [
+            'audioMessage' => ['mimetype' => 'audio/ogg; codecs=opus', 'ptt' => true],
+        ]]);
+
+        $message = Message::where('meta_message_id', 'evo:PAUD1')->sole();
+        $this->assertSame('outgoing', $message->direccion);
+        $this->assertNull($message->texto_cuerpo);
+        $attachment = $message->attachments()->sole();
+        $this->assertStringStartsWith('evolution/sent/audios/', $attachment->ruta_archivo);
+        $this->assertSame('PHONEAUDIO', Storage::disk('public')->get($attachment->ruta_archivo));
+        // Lo escrito desde el celular no figura como de la IA.
+        $this->assertSame('Celular · Celular ventas', \App\Support\MessagePresenter::toArray($message)['sender']);
+    }
+
+    public function test_voice_notes_from_the_inbox_go_out_as_whatsapp_audio(): void
+    {
+        $this->upsert($this->text('AAA1', 'Hola'));
+        $this->evo = ['/message/sendWhatsAppAudio/' => Http::response(['key' => ['id' => 'EVO-AUD-1', 'fromMe' => true]], 201)];
+        $conversation = Conversation::sole();
+
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('nota.ogg', 'OGGVOICE');
+        $this->actingAs($this->owner)->post(route('chat.send', $conversation->id), ['tipo' => 'audio', 'file' => $file], ['Accept' => 'application/json'])->assertSuccessful();
+        (new \App\Jobs\ProcessPersonalQueueJob($this->account->id))->handle(app(\App\Services\Evolution\EvolutionClient::class));
+
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/message/sendWhatsAppAudio/') && base64_decode($r['audio']) === 'OGGVOICE');
+        $this->assertSame('EVO-AUD-1', PersonalMessage::sole()->evolution_message_id);
+        $this->assertNotNull(Message::where('direccion', 'outgoing')->where('tipo', 'audio')->sole()->attachments()->first());
     }
 
     public function test_a_reply_from_the_inbox_goes_out_by_the_same_number_and_its_status_comes_back(): void
@@ -332,8 +412,8 @@ class PersonalInboxTest extends TestCase
 
         // Cada chat avisa que el cliente también habló por el otro número.
         $admin = User::factory()->admin()->create();
-        $this->actingAs($admin)->getJson(route('chat.list'))->assertOk()
-            ->assertJsonPath('items.0.other_lines', 1)->assertJsonPath('items.1.other_lines', 1);
+        $this->actingAs($admin)->getJson(route('chat.list'))->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.other_lines', 1);
+        $this->actingAs($admin)->getJson(route('chat.list', ['personal' => 'todos']))->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.other_lines', 1);
         $this->actingAs($admin)->get(route('chat.show', $official->id))->assertOk()
             ->assertInertia(fn ($page) => $page->where('active.other_lines.0.conversation_id', $personal->id)
                 ->where('active.other_lines.0.line', 'Celular ventas (Evolution)'));
@@ -351,16 +431,18 @@ class PersonalInboxTest extends TestCase
         $other = User::factory()->role('Asesor')->create();
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($other)->getJson(route('chat.list'))->assertOk()->assertJsonCount(0, 'items');
+        $this->actingAs($other)->getJson(route('chat.list', ['personal' => 'todos']))->assertOk()->assertJsonCount(0, 'items');
         $this->actingAs($other)->get(route('chat.show', $conversation->id))->assertNotFound();
         $this->actingAs($other)->postJson(route('chat.send', $conversation->id), ['message' => 'x'])->assertNotFound();
 
-        $this->actingAs($this->owner)->getJson(route('chat.list'))->assertOk()->assertJsonPath('items.0.personal_line', 'Celular ventas');
+        // «Todas» es solo la API de WhatsApp; los chats de Evolution están en su pestaña.
+        $this->actingAs($this->owner)->getJson(route('chat.list'))->assertOk()->assertJsonCount(0, 'items');
+        $this->actingAs($this->owner)->getJson(route('chat.list', ['personal' => 'todos']))->assertOk()->assertJsonPath('items.0.personal_line', 'Celular ventas');
         $this->actingAs($this->owner)->getJson(route('chat.list', ['linea' => 1]))->assertOk()->assertJsonCount(0, 'items');
         $this->actingAs($this->owner)->getJson(route('chat.list', ['personal' => $this->account->id]))->assertOk()->assertJsonCount(1, 'items');
 
         $this->account->users()->attach($other->id);
-        $this->actingAs($other)->getJson(route('chat.list'))->assertOk()->assertJsonCount(1, 'items');
+        $this->actingAs($other)->getJson(route('chat.list', ['personal' => 'todos']))->assertOk()->assertJsonCount(1, 'items');
         $this->actingAs($admin)->get(route('chat.show', $conversation->id))->assertOk()
             ->assertInertia(fn ($page) => $page->where('active.personal_line_id', $this->account->id)->where('active.window_open', true));
     }
@@ -380,8 +462,9 @@ class PersonalInboxTest extends TestCase
         Conversation::create(['contact_id' => $official->id, 'estado' => 'bot', 'unread_count' => 2]);
         $other = User::factory()->role('Asesor')->create();
 
+        // «Todas» cuenta solo la API de WhatsApp.
         $this->actingAs($this->owner)->getJson(route('chat.line-counts'))->assertOk()
-            ->assertJsonPath('all', 2)
+            ->assertJsonPath('all', 1)
             ->assertJsonPath('personal.'.$this->account->id, 1);
         $this->actingAs($other)->getJson(route('chat.line-counts'))->assertOk()
             ->assertJsonPath('all', 1)

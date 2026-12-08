@@ -32,7 +32,8 @@ class EvolutionWebhookController extends Controller
         }
 
         // El QR en base64 pesa y caduca en segundos: no se guarda en el registro.
-        $payload = Arr::except($request->json()->all(), ['apikey', 'data.qrcode.base64']);
+        // Tampoco los archivos (fotos, audios): se guardan aparte.
+        $payload = Arr::except($request->json()->all(), ['apikey', 'data.qrcode.base64', 'data.message.base64']);
         $log = EvolutionWebhookEvent::create(['personal_account_id' => $account->id, 'event' => mb_substr($event, 0, 60), 'payload' => $payload]);
 
         try {

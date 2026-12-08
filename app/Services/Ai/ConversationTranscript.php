@@ -57,7 +57,7 @@ class ConversationTranscript
             $messages[] = $entry;
         }
 
-        $texts = $batch->map(fn ($m) => $m->texto_cuerpo)->filter()->implode("\n");
+        $texts = $batch->map(fn ($m) => $m->tipo === 'audio' ? ($m->transcripcion ?: $m->texto_cuerpo) : $m->texto_cuerpo)->filter()->implode("\n");
 
         $referral = $batch->first(fn ($m) => ! empty($m->referral_data))?->referral_data
             ?? $history->first(fn ($m) => ! empty($m->referral_data))?->referral_data;
@@ -78,8 +78,9 @@ class ConversationTranscript
         return match ($message->tipo) {
             'text', 'button', 'interactive' => $text,
             'image' => ($incoming ? '[El cliente envió una imagen]' : '[Se envió una imagen]').($text ? " {$text}" : ''),
+            // La IA lee la transcripción, nunca el archivo de audio.
             'audio' => $incoming
-                ? ($text ? "[Nota de voz transcrita] {$text}" : '[Nota de voz sin transcribir]')
+                ? (($said = trim((string) ($message->transcripcion ?: $text))) !== '' ? "[Nota de voz transcrita] {$said}" : '[Nota de voz sin transcribir]')
                 : '[Se envió un audio]',
             'video' => ($incoming ? '[El cliente envió un video]' : '[Se envió un video]').($text ? " {$text}" : ''),
             'document' => ($incoming ? '[El cliente envió un documento]' : '[Se envió un documento]').' '.($message->attachments->first()?->nombre_original ?? $text),

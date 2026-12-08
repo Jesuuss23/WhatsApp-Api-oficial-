@@ -106,7 +106,7 @@ class DownloadMetaMediaJob implements ShouldQueue
             if ($key) {
                 $text = \App\Support\MediaStore::withLocalPath($path, fn (string $local) => (new \App\Services\TranscriptionService($key))->transcribe($local));
                 if (filled($text)) {
-                    $message->update(['texto_cuerpo' => $text]);
+                    $message->update(['texto_cuerpo' => $text, 'transcripcion' => trim($text)]);
                 }
             }
         }

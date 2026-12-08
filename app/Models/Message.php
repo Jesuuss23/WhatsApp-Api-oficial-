@@ -55,6 +55,11 @@ class Message extends Model
         return $this->belongsTo(Contact::class);
     }
 
+    public function personalAccount()
+    {
+        return $this->belongsTo(PersonalAccount::class, 'personal_account_id');
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);
