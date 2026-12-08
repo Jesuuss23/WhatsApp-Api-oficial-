@@ -26,6 +26,7 @@ class PersonalAccount extends Model
         'name', 'instance_name', 'instance_token', 'webhook_token', 'status', 'phone', 'profile_name', 'profile_picture_url',
         'user_id', 'min_delay_seconds', 'max_delay_seconds', 'daily_limit',
         'last_connected_at', 'last_disconnected_at', 'disconnect_reason', 'last_error', 'last_webhook_at',
+        'history_imported_at', 'webhook_synced_at',
     ];
 
     protected $hidden = ['instance_token', 'webhook_token'];
@@ -35,6 +36,8 @@ class PersonalAccount extends Model
         'last_connected_at' => 'datetime',
         'last_disconnected_at' => 'datetime',
         'last_webhook_at' => 'datetime',
+        'history_imported_at' => 'datetime',
+        'webhook_synced_at' => 'datetime',
     ];
 
     protected static function booted(): void

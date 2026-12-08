@@ -35,12 +35,15 @@ class PersonalInboxTest extends TestCase
 
     private User $owner;
 
+    /** Respuestas extra de Evolution por fragmento de URL (las pruebas de historial las llenan). */
+    private array $evo = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         Event::fake([\App\Events\MessageReceived::class, \App\Events\MessageSent::class, \App\Events\MessageStatusUpdated::class, \App\Events\ConversationUpdated::class]);
         Storage::fake('public');
-        Http::fake(fn (Request $r) => match (true) {
+        Http::fake(fn (Request $r) => collect($this->evo)->first(fn ($v, $k) => str_contains($r->url(), $k)) ?? match (true) {
             str_contains($r->url(), '/message/send') => Http::response(['key' => ['id' => 'EVO-OUT-1', 'fromMe' => true]], 201),
             str_contains($r->url(), 'graph.facebook.com') => Http::response(['messages' => [['id' => 'wamid.1']]]),
             str_contains($r->url(), '/chat/getBase64FromMediaMessage/') => Http::response(['base64' => base64_encode('JPEGDATA'), 'mimetype' => 'image/jpeg', 'fileName' => null]),
@@ -161,9 +164,123 @@ class PersonalInboxTest extends TestCase
         $this->assertSame('phone', $message->origin);
         $this->assertSame('Te escribo desde el celular', $message->texto_cuerpo);
 
-        // Un chat que no empezó el cliente no se abre.
+        // Un chat empezado desde el teléfono también entra a la bandeja, por ese número y sin IA.
         $this->upsert($this->text('PHONE2', 'Hola primo', '51900000000@s.whatsapp.net', fromMe: true));
-        $this->assertSame(1, Conversation::count());
+        $this->assertSame(2, Conversation::count());
+        $started = Conversation::whereHas('contact', fn ($q) => $q->where('whatsapp_id', '51900000000'))->sole();
+        $this->assertSame('humano', $started->estado);
+        $this->assertSame($this->account->id, $started->personal_account_id);
+    }
+
+    public function test_history_is_imported_without_unread_counts_or_duplicates(): void
+    {
+        $old = now()->subDays(3)->timestamp;
+        $this->evo = [
+            '/chat/findChats/' => Http::response([
+                ['remoteJid' => '51911111111@s.whatsapp.net', 'pushName' => 'Lucía', 'updatedAt' => now()->subDays(3)->toIso8601String()],
+                ['remoteJid' => '120363@g.us', 'pushName' => 'Grupo familia'],
+            ]),
+            '/chat/findMessages/' => Http::response(['messages' => ['total' => 3, 'pages' => 1, 'currentPage' => 1, 'records' => [
+                ['key' => ['id' => 'H3', 'fromMe' => true, 'remoteJid' => '51911111111@s.whatsapp.net'], 'message' => ['conversation' => 'Mañana te lo llevo'], 'messageTimestamp' => $old + 120],
+                ['key' => ['id' => 'H2', 'fromMe' => false, 'remoteJid' => '51911111111@s.whatsapp.net'], 'pushName' => 'Lucía', 'message' => ['imageMessage' => ['caption' => 'este']], 'messageTimestamp' => $old + 60],
+                ['key' => ['id' => 'H1', 'fromMe' => false, 'remoteJid' => '51911111111@s.whatsapp.net'], 'pushName' => 'Lucía', 'message' => ['conversation' => 'Hola, ¿tienen cuy?'], 'messageTimestamp' => $old],
+            ]]]),
+            '/webhook/set/' => Http::response(['webhook' => ['enabled' => true]]),
+        ];
+
+        $result = app(\App\Services\Evolution\PersonalHistory::class)->import($this->account);
+        $this->assertSame(['chats' => 1, 'messages' => 3], $result);
+        // Otra vez no duplica.
+        $this->assertSame(['chats' => 0, 'messages' => 0], app(\App\Services\Evolution\PersonalHistory::class)->import($this->account));
+
+        $conversation = Conversation::sole();
+        $this->assertSame('humano', $conversation->estado);
+        $this->assertSame($this->account->id, $conversation->personal_account_id);
+        $this->assertSame('Lucía', $conversation->contact->nombre_whatsapp);
+        $this->assertSame(0, (int) $conversation->contact->contador_sin_leer);
+        $this->assertSame($old + 120, $conversation->updated_at->timestamp, 'la lista se ordena por la fecha del historial');
+
+        $messages = Message::where('conversation_id', $conversation->id)->orderBy('created_at')->get();
+        $this->assertSame(['incoming', 'incoming', 'outgoing'], $messages->pluck('direccion')->all());
+        $this->assertSame('📷 Foto este', $messages[1]->texto_cuerpo);
+        $this->assertSame('phone', $messages[2]->origin);
+        $this->assertSame($old, $messages[0]->created_at->timestamp);
+        $this->assertNotNull($this->account->fresh()->history_imported_at);
+    }
+
+    public function test_connecting_resyncs_the_webhook_and_history_comes_with_messages_set(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->postJson(route('webhooks.evolution', $this->account->webhook_token), [
+            'event' => 'connection.update', 'instance' => $this->account->instance_name, 'data' => ['state' => 'open', 'wuid' => '51902235011@s.whatsapp.net'],
+        ])->assertOk();
+
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/webhook/set/') && in_array('MESSAGES_UPSERT', $r['webhook']['events'], true) && in_array('MESSAGES_SET', $r['webhook']['events'], true));
+        $this->assertNotNull($this->account->fresh()->webhook_synced_at);
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\ImportPersonalHistoryJob::class);
+
+        $this->postJson(route('webhooks.evolution', $this->account->webhook_token), [
+            'event' => 'messages.set', 'instance' => $this->account->instance_name,
+            'data' => ['messages' => [$this->text('SET1', 'Mensaje de ayer') + ['messageTimestamp' => now()->subDay()->timestamp]]],
+        ])->assertOk();
+        $this->assertSame('Mensaje de ayer', Message::where('meta_message_id', 'evo:SET1')->value('texto_cuerpo'));
+        $this->assertSame(0, (int) Conversation::sole()->contact->contador_sin_leer);
+    }
+
+    public function test_pending_numbers_get_their_webhook_and_history_from_the_scheduler(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->artisan('personal-whatsapp:sync-webhooks --pending')->assertSuccessful();
+
+        $this->assertNotNull($this->account->fresh()->webhook_synced_at);
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\ImportPersonalHistoryJob::class, 1);
+    }
+
+    public function test_a_new_chat_can_start_from_a_connected_personal_number_without_template(): void
+    {
+        $this->actingAs($this->owner)->post(route('chat.new-conversation'), [
+            'phone' => '+51 955 111 222', 'personal_account_id' => $this->account->id, 'message' => 'Hola, te escribo de la granja',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $conversation = Conversation::sole();
+        $this->assertSame('51955111222', $conversation->contact->whatsapp_id);
+        $this->assertSame($this->account->id, $conversation->personal_account_id);
+        $this->assertSame('Hola, te escribo de la granja', Message::sole()->texto_cuerpo);
+        $this->assertSame(1, PersonalMessage::count(), 'sale por la cola del número');
+
+        $this->account->update(['status' => 'disconnected']);
+        $this->actingAs($this->owner)->post(route('chat.new-conversation'), [
+            'phone' => '51955111333', 'personal_account_id' => $this->account->id, 'message' => 'Hola',
+        ])->assertSessionHasErrors('personal_account_id');
+
+        $stranger = User::factory()->role('Asesor')->create();
+        $this->actingAs($stranger)->post(route('chat.new-conversation'), [
+            'phone' => '51955111333', 'personal_account_id' => $this->account->id, 'message' => 'Hola',
+        ])->assertSessionHasErrors('personal_account_id');
+    }
+
+    public function test_inbox_lists_only_working_lines_and_filters_by_type(): void
+    {
+        config(['services.whatsapp.token' => 'token-de-prueba-largo', 'services.whatsapp.phone_number_id' => '123']);
+        \App\Models\WhatsAppAccount::create(['name' => 'Canal 1', 'phone_number_id' => '111', 'access_token' => 'x', 'is_active' => true, 'is_default' => true]);
+        \App\Models\WhatsAppAccount::create(['name' => 'Raquel', 'phone_number_id' => '910359200', 'access_token' => 'x', 'is_active' => true, 'is_default' => false, 'last_error' => 'Unsupported get request']);
+        $off = PersonalAccount::create(['name' => 'Apagado', 'user_id' => $this->owner->id, 'status' => 'disconnected', 'min_delay_seconds' => 5, 'max_delay_seconds' => 9, 'daily_limit' => 100]);
+
+        $this->upsert($this->text('AAA1', 'Hola'));
+        $contact = \App\Models\Contact::create(['whatsapp_id' => '51933333333']);
+        Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
+
+        $this->actingAs($this->owner)->get(route('chat.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('inbox.lines', fn ($lines) => collect($lines)->pluck('name')->all() === ['Canal 1'])
+                ->where('inbox.personal', fn ($p) => collect($p)->pluck('name')->all() === ['Celular ventas']));
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->get(route('chat.index', ['linea' => 'api']))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('filters.linea', 'api')
+                ->where('conversations.items', fn ($items) => collect($items)->pluck('whatsapp_id')->all() === ['51933333333']));
+        $this->actingAs($admin)->get(route('chat.index', ['personal' => 'todos']))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('conversations.items', fn ($items) => collect($items)->pluck('whatsapp_id')->all() === ['51987654321']));
+        $this->assertFalse($off->isConnected());
     }
 
     public function test_a_disconnected_number_fails_the_reply_with_a_clear_reason(): void

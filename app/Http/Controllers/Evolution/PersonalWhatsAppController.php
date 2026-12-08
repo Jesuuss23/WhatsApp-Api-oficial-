@@ -48,6 +48,8 @@ class PersonalWhatsAppController extends Controller
                     'last_disconnected_at' => $a->last_disconnected_at?->diffForHumans(),
                     'disconnect_reason' => $a->disconnect_reason,
                     'last_error' => $a->last_error,
+                    'last_webhook_at' => $a->last_webhook_at?->diffForHumans(),
+                    'history_imported_at' => $a->history_imported_at?->diffForHumans(),
                     'can_manage' => $a->canManage($user),
                     'chats_count' => $a->chats_count,
                     'queued_count' => $a->queued_count,
@@ -179,7 +181,7 @@ class PersonalWhatsAppController extends Controller
         }
 
         // Mantiene al día los avisos que escucha la instancia (por ejemplo, estados de entrega).
-        rescue(fn () => (new EvolutionClient)->setWebhook($account, route('webhooks.evolution', $account->webhook_token)), null, false);
+        EvolutionEvents::syncWebhook($account);
 
         $status = match ($state) {
             'open' => 'connected',
@@ -204,7 +206,11 @@ class PersonalWhatsAppController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', "Sincronizado: {$result['groups']} grupos y {$result['chats']} chats.");
+        // Además trae a la bandeja los chats recientes con sus últimos mensajes.
+        EvolutionEvents::syncWebhook($account);
+        \App\Jobs\ImportPersonalHistoryJob::dispatch($account->id);
+
+        return back()->with('success', "Sincronizado: {$result['groups']} grupos y {$result['chats']} chats. Los chats recientes se están trayendo a la bandeja.");
     }
 
     /** Chats y grupos del número para elegir destino (búsqueda). */

@@ -36,8 +36,34 @@ class EvolutionEvents
             'remove.instance' => $this->closed($account, 'La instancia se borró en el servidor Evolution.'),
             'messages.update' => $this->statuses($account, is_array($data) ? (array_is_list($data) ? $data : [$data]) : []),
             'messages.upsert' => app(PersonalInbox::class)->receive($account, is_array($data) ? (array_is_list($data) ? $data : [$data]) : []),
+            // Historial reciente que WhatsApp entrega al vincular el número.
+            'messages.set' => app(PersonalHistory::class)->store($account, self::records($data)),
             default => null,
         };
+    }
+
+    /** Configura en Evolution el webhook con todos los avisos que necesita la bandeja. */
+    public static function syncWebhook(PersonalAccount $account): bool
+    {
+        try {
+            app(EvolutionClient::class)->setWebhook($account, route('webhooks.evolution', $account->webhook_token));
+            $account->forceFill(['webhook_synced_at' => now()])->saveQuietly();
+
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** MESSAGES_SET llega como lista o como {messages: [...]}. */
+    protected static function records(mixed $data): array
+    {
+        if (! is_array($data)) {
+            return [];
+        }
+        $list = array_is_list($data) ? $data : ($data['messages'] ?? [$data]);
+
+        return array_values(array_filter((array) $list, 'is_array'));
     }
 
     protected function qr(PersonalAccount $account, array $data): void
@@ -71,7 +97,10 @@ class EvolutionEvents
                 'disconnect_reason' => null,
                 'last_error' => null,
             ]);
+            // Al conectar se asegura que la instancia avise de todos los mensajes y se trae el historial.
+            self::syncWebhook($account);
             \App\Jobs\SyncPersonalChatsJob::dispatch($account->id)->delay(now()->addSeconds(20));
+            \App\Jobs\ImportPersonalHistoryJob::dispatch($account->id)->delay(now()->addSeconds(45));
 
             return;
         }

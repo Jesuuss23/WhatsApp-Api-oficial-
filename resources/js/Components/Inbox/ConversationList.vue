@@ -46,28 +46,42 @@ const f = reactive({
 });
 
 /*
- * Pestañas por línea (oficiales y números personales) con chats sin leer.
- * Cambiar de pestaña filtra la lista al instante; Alt + 1…9 salta a una, Alt + 0 a «Todas».
+ * Pestañas por tipo de número: «API WhatsApp» (líneas oficiales de Meta) y
+ * «Evolution» (números personales por QR). Si un tipo tiene varios números,
+ * debajo aparece uno por número. Alt + 1…9 salta a un número, Alt + 0 a «Todas».
  */
 const showLineTabs = computed(() => lineTabs.value.length > 1);
 const counts = ref({ all: 0, official: {}, personal: {} });
-const lineTab = computed({
-    get: () => (f.personal ? `p${f.personal}` : f.linea ? `o${f.linea}` : 'all'),
+const sum = (obj, list) => list.reduce((n, item) => n + Number(obj?.[item.id] || 0), 0);
+const groupTab = computed({
+    get: () => (f.personal ? 'evo' : f.linea ? 'api' : 'all'),
     set: (key) => {
-        const tab = lineTabs.value.find((t) => t.key === key);
-        f.linea = tab?.kind === 'official' ? tab.id : null;
-        f.personal = tab?.kind === 'personal' ? tab.id : null;
+        f.linea = key === 'api' ? 'api' : null;
+        f.personal = key === 'evo' ? 'todos' : null;
     },
 });
-const lineTabOptions = computed(() => [
+const groupOptions = computed(() => [
     { value: 'all', label: 'Todas', count: counts.value.all || null },
-    ...lineTabs.value.map((t) => ({
-        value: t.key,
-        label: t.name,
-        icon: t.kind === 'personal' ? Smartphone : Phone,
-        count: (t.kind === 'personal' ? counts.value.personal?.[t.id] : counts.value.official?.[t.id]) || null,
-    })),
+    ...(lines.value.length ? [{ value: 'api', label: 'API WhatsApp', icon: Phone, count: sum(counts.value.official, lines.value) || null }] : []),
+    ...(personal.value.length ? [{ value: 'evo', label: 'Evolution', icon: Smartphone, count: sum(counts.value.personal, personal.value) || null }] : []),
 ]);
+// Números del tipo elegido (solo si hay más de uno).
+const numberOptions = computed(() => {
+    if (groupTab.value === 'api' && lines.value.length > 1) {
+        return [{ value: 'api', label: 'Todos' }, ...lines.value.map((l) => ({ value: l.id, label: l.name, count: counts.value.official?.[l.id] || null }))];
+    }
+    if (groupTab.value === 'evo' && personal.value.length > 1) {
+        return [{ value: 'todos', label: 'Todos' }, ...personal.value.map((p) => ({ value: p.id, label: p.name, count: counts.value.personal?.[p.id] || null }))];
+    }
+    return [];
+});
+const numberTab = computed({
+    get: () => (groupTab.value === 'evo' ? f.personal : f.linea),
+    set: (value) => {
+        if (groupTab.value === 'evo') f.personal = value;
+        else f.linea = value;
+    },
+});
 let countsTimer = null;
 async function loadCounts() {
     if (!showLineTabs.value) return;
@@ -83,8 +97,14 @@ const refreshCounts = () => {
     countsTimer = setTimeout(loadCounts, 800);
 };
 function selectLine(index) {
-    const option = lineTabOptions.value[index];
-    if (option) lineTab.value = option.value;
+    if (index === 0) {
+        groupTab.value = 'all';
+        return;
+    }
+    const tab = lineTabs.value[index - 1];
+    if (!tab) return;
+    f.linea = tab.kind === 'official' ? tab.id : null;
+    f.personal = tab.kind === 'personal' ? tab.id : null;
 }
 
 const estadoTabs = [
@@ -168,7 +188,8 @@ watch(rows, (r) => {
 
 // Tiempo real: la conversación que cambia sube al primer lugar.
 function lineMatches(conv) {
-    if (f.linea) {
+    if (f.linea === 'api' && conv.personal_line_id) return false;
+    if (f.linea && f.linea !== 'api') {
         if (conv.personal_line_id) return false;
         const line = conv.line_id ?? lines.value.find((l) => l.is_default)?.id;
         if (line !== f.linea) return false;
@@ -258,7 +279,8 @@ defineExpose({ move, selectLine, focusSearch: () => searchInput.value?.focus(), 
                     <button type="button" class="rounded p-1 text-fg-subtle hover:text-fg" aria-label="Limpiar búsqueda" @click="f.search = ''"><X class="h-3.5 w-3.5" /></button>
                 </template>
             </UiInput>
-            <UiTabs v-if="showLineTabs" v-model="lineTab" :options="lineTabOptions" variant="underline" size="sm" aria-label="Líneas de WhatsApp" />
+            <UiTabs v-if="showLineTabs" v-model="groupTab" :options="groupOptions" variant="underline" size="sm" aria-label="Tipo de número" />
+            <UiTabs v-if="showLineTabs && numberOptions.length" v-model="numberTab" :options="numberOptions" size="sm" aria-label="Número" />
             <UiTabs v-model="f.estado" :options="estadoTabs" size="sm" class="w-full [&>button]:flex-1 [&>button]:justify-center" />
             <div v-if="showFilters" class="grid grid-cols-2 gap-2">
                 <UiSelect v-model="f.asignado_a" size="sm" aria-label="Asignación">

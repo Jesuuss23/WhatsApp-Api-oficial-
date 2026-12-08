@@ -2,32 +2,45 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\ImportPersonalHistoryJob;
 use App\Models\PersonalAccount;
-use App\Services\Evolution\EvolutionClient;
+use App\Services\Evolution\EvolutionEvents;
 use Illuminate\Console\Command;
-use Throwable;
 
 /**
- * Vuelve a configurar los avisos de cada número personal en Evolution.
- * Hace falta una vez tras actualizar, para que los mensajes que reciben
- * esos números lleguen a la bandeja de chats.
+ * Vuelve a configurar los avisos de cada número personal en Evolution, para que
+ * los mensajes que reciben y envían esos números lleguen a la bandeja de chats.
+ * Con --pending solo atiende los números conectados que aún no se configuraron
+ * (corre solo cada 10 minutos) y les trae el historial la primera vez.
  */
 class SyncPersonalWebhooksCommand extends Command
 {
-    protected $signature = 'personal-whatsapp:sync-webhooks';
+    protected $signature = 'personal-whatsapp:sync-webhooks {--pending : Solo números conectados sin configurar}';
 
-    protected $description = 'Actualiza los avisos (webhooks) de los números personales en Evolution';
+    protected $description = 'Actualiza los avisos (webhooks) de los números personales en Evolution y trae su historial';
 
-    public function handle(EvolutionClient $client): int
+    public function handle(): int
     {
+        $pending = (bool) $this->option('pending');
+        $accounts = PersonalAccount::query()
+            ->when($pending, fn ($q) => $q->where('status', 'connected')->where(fn ($w) => $w->whereNull('webhook_synced_at')->orWhereNull('history_imported_at')))
+            ->orderBy('id')->get();
+
         $failed = 0;
-        foreach (PersonalAccount::orderBy('id')->get() as $account) {
-            try {
-                $client->setWebhook($account, route('webhooks.evolution', $account->webhook_token));
-                $this->line("✓ {$account->name}");
-            } catch (Throwable $e) {
-                $failed++;
-                $this->warn("✗ {$account->name}: ".$e->getMessage());
+        foreach ($accounts as $account) {
+            if (! $pending || ! $account->webhook_synced_at) {
+                if (EvolutionEvents::syncWebhook($account)) {
+                    $this->line("✓ {$account->name}");
+                } else {
+                    $failed++;
+                    $this->warn("✗ {$account->name}: Evolution no respondió.");
+
+                    continue;
+                }
+            }
+            if ($account->isConnected() && ! $account->history_imported_at) {
+                ImportPersonalHistoryJob::dispatch($account->id);
+                $this->line("  Trayendo historial de {$account->name}…");
             }
         }
 
