@@ -95,4 +95,13 @@ interface TelephonyProviderInterface
      * @throws TelephonyException
      */
     public function startOutbound(TelephonyAgent $agent, string $from, array $urls): string;
+
+    /**
+     * Descarga una grabación (mensaje de voz o llamada) del proveedor.
+     *
+     * @return array{contents: string, extension: string}
+     *
+     * @throws TelephonyException
+     */
+    public function downloadRecording(string $url): array;
 }

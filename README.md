@@ -242,6 +242,11 @@ Cada aviso de Twilio se valida con la firma `X-Twilio-Signature`. Las llamadas q
 - Los SDK de voz (`@twilio/voice-sdk`, `@telnyx/webrtc`) se cargan solo cuando el teléfono web está activo.
 - El navegador necesita https y permiso de micrófono.
 
+**Horario, cola y buzón de voz** (tarjeta «Horario, espera y buzón de voz»):
+- **Horario de atención** por día, hora de Lima, con hasta 3 tramos por día. Fuera de horario no timbra a nadie: se dice el mensaje de fuera de horario y, si el buzón está activo, se graba un mensaje.
+- **Cola de espera** (solo con «Contestar en el navegador»). Si no hay agentes libres o no contestan, el cliente escucha el mensaje de espera y la música (`<Play>` + `<Redirect>` a `/webhook/voice/{token}/queue`), y se vuelve a timbrar a los disponibles. Pasada la espera máxima se desvía al celular o se pasa al buzón.
+- **Buzón de voz**: `<Record>` hasta 2 minutos. El mensaje se descarga del proveedor con las credenciales del cliente y se guarda en nuestro almacenamiento (el mismo de los archivos del chat). Se escucha en «Llamadas», donde la llamada queda como «Buzón de voz». La descarga necesita la cola corriendo.
+
 Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `https`, porque Twilio firma la URL exacta que tiene configurada.
 
 ## Alertas instantáneas

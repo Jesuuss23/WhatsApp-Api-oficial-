@@ -4,7 +4,7 @@ import { router, useForm } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
 import axios from 'axios';
 import {
-    Calculator, CheckCircle2, Headset, Copy, ExternalLink, KeyRound, Loader2, Phone, PhoneCall, PhoneForwarded, PhoneIncoming,
+    Calculator, CheckCircle2, Clock3, Headset, Pause, Play, Copy, ExternalLink, KeyRound, Loader2, Phone, PhoneCall, PhoneForwarded, PhoneIncoming,
     Plus, RefreshCw, ShieldCheck, Trash2, Voicemail,
 } from 'lucide-vue-next';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty, UiField, UiInput, UiModal, UiSwitch, UiTabs, UiTextarea } from '@/Components/ui';
@@ -31,7 +31,47 @@ const form = useForm({
     greeting: props.settings.greeting || '',
     unavailable_message: props.settings.unavailable_message || '',
     rates: { ...props.settings.rates },
+    business_hours_enabled: props.settings.business_hours_enabled,
+    business_hours: JSON.parse(JSON.stringify(props.settings.business_hours || {})),
+    after_hours_message: props.settings.after_hours_message || '',
+    queue_enabled: props.settings.queue_enabled,
+    queue_max_wait: props.settings.queue_max_wait || 120,
+    hold_music_url: props.settings.hold_music_url || '',
+    hold_message: props.settings.hold_message || '',
+    voicemail_enabled: props.settings.voicemail_enabled,
+    voicemail_message: props.settings.voicemail_message || '',
 });
+
+// --- Horario ---------------------------------------------------------------------
+const days = [
+    ['1', 'Lunes'], ['2', 'Martes'], ['3', 'Miércoles'], ['4', 'Jueves'], ['5', 'Viernes'], ['6', 'Sábado'], ['7', 'Domingo'],
+];
+for (const [d] of days) {
+    if (!Array.isArray(form.business_hours[d])) form.business_hours[d] = [];
+}
+function toggleDay(d, open) {
+    form.business_hours[d] = open ? [{ open: '09:00', close: '18:00' }] : [];
+}
+function addRange(d) {
+    const last = form.business_hours[d].at(-1);
+    form.business_hours[d].push({ open: last?.close || '14:00', close: '18:00' });
+}
+function copyToWeekdays() {
+    const base = JSON.parse(JSON.stringify(form.business_hours['1'] || []));
+    ['2', '3', '4', '5'].forEach((d) => (form.business_hours[d] = JSON.parse(JSON.stringify(base))));
+}
+
+const holdAudio = ref(null);
+const playingHold = ref(false);
+function previewHold() {
+    if (!holdAudio.value) return;
+    if (playingHold.value) {
+        holdAudio.value.pause();
+        playingHold.value = false;
+    } else {
+        holdAudio.value.play().then(() => (playingHold.value = true)).catch(() => {});
+    }
+}
 
 function save() {
     form.put(route('settings.telephony.update'), { preserveScroll: true, onSuccess: () => form.reset('auth_token', 'telnyx_api_key', 'telnyx_public_key') });
@@ -278,6 +318,81 @@ const steps = computed(() => [
                             <UiField label="Mensaje si nadie contesta" :error="form.errors.unavailable_message">
                                 <UiTextarea v-model="form.unavailable_message" rows="2" :placeholder="defaults.unavailable_message" />
                             </UiField>
+                        </div>
+                    </div>
+                </UiCard>
+
+                <!-- Horario, cola y buzón -->
+                <UiCard>
+                    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-info-soft text-info"><Clock3 class="h-4 w-4" /></span>
+                            <div>
+                                <h3 class="font-semibold text-fg">Horario, espera y buzón de voz</h3>
+                                <p class="text-sm text-fg-muted">Qué escucha el cliente fuera de horario, mientras espera y si nadie puede contestar.</p>
+                            </div>
+                        </div>
+                        <UiBadge v-if="settings.business_hours_enabled" :tone="settings.is_open ? 'success' : 'neutral'" dot>{{ settings.is_open ? 'Abierto ahora' : 'Cerrado ahora' }}</UiBadge>
+                    </div>
+
+                    <div class="grid gap-6 lg:grid-cols-2">
+                        <!-- Horario -->
+                        <div class="space-y-3">
+                            <UiSwitch v-model="form.business_hours_enabled" label="Horario de atención" description="Fuera de este horario no timbra a nadie (hora de Lima)." />
+                            <div v-if="form.business_hours_enabled" class="space-y-1.5 rounded-xl border border-line p-3">
+                                <div v-for="[d, label] in days" :key="d" class="flex flex-wrap items-center gap-2 py-1">
+                                    <label class="flex w-28 items-center gap-2 text-sm text-fg">
+                                        <input type="checkbox" class="rounded border-line text-primary focus:ring-primary" :checked="form.business_hours[d].length > 0" @change="toggleDay(d, $event.target.checked)" />
+                                        {{ label }}
+                                    </label>
+                                    <template v-if="form.business_hours[d].length">
+                                        <div v-for="(r, i) in form.business_hours[d]" :key="i" class="flex items-center gap-1">
+                                            <input v-model="r.open" type="time" class="ui-input h-8 w-[6.5rem] px-2 text-sm" />
+                                            <span class="text-fg-subtle">–</span>
+                                            <input v-model="r.close" type="time" class="ui-input h-8 w-[6.5rem] px-2 text-sm" />
+                                            <button v-if="form.business_hours[d].length > 1" type="button" class="px-1 text-fg-subtle hover:text-danger" aria-label="Quitar tramo" @click="form.business_hours[d].splice(i, 1)">×</button>
+                                        </div>
+                                        <button v-if="form.business_hours[d].length < 3" type="button" class="ui-link text-xs" @click="addRange(d)">+ tramo</button>
+                                    </template>
+                                    <span v-else class="text-sm text-fg-subtle">Cerrado</span>
+                                </div>
+                                <button type="button" class="ui-link text-xs" @click="copyToWeekdays">Copiar el lunes de martes a viernes</button>
+                            </div>
+                            <UiField v-if="form.business_hours_enabled" label="Mensaje fuera de horario" :error="form.errors.after_hours_message || form.errors.business_hours">
+                                <UiTextarea v-model="form.after_hours_message" rows="2" :placeholder="defaults.after_hours_message" />
+                            </UiField>
+                        </div>
+
+                        <div class="space-y-5">
+                            <!-- Cola -->
+                            <div class="space-y-3">
+                                <UiSwitch v-model="form.queue_enabled" :disabled="form.inbound_mode !== 'browser'" label="Cola de espera con música"
+                                    :description="form.inbound_mode === 'browser' ? 'Si los agentes están ocupados o no contestan, el cliente espera con música y se vuelve a intentar.' : 'Solo con «Contestar en el navegador».'" />
+                                <div v-if="form.queue_enabled && form.inbound_mode === 'browser'" class="grid gap-3 sm:grid-cols-3">
+                                    <UiField label="Espera máxima (seg)" :error="form.errors.queue_max_wait">
+                                        <UiInput v-model.number="form.queue_max_wait" type="number" min="15" max="1800" />
+                                    </UiField>
+                                    <UiField label="Música de espera (URL mp3)" hint="Vacío = música clásica de Twilio." :error="form.errors.hold_music_url" class="sm:col-span-2">
+                                        <div class="flex gap-2">
+                                            <UiInput v-model="form.hold_music_url" class="flex-1 text-xs" :placeholder="defaults.hold_music_url" />
+                                            <UiButton size="sm" :icon="playingHold ? Pause : Play" icon-only :title="playingHold ? 'Pausar' : 'Escuchar'" @click="previewHold" />
+                                            <audio ref="holdAudio" :src="form.hold_music_url || defaults.hold_music_url" preload="none" @ended="playingHold = false" />
+                                        </div>
+                                    </UiField>
+                                    <UiField label="Mensaje mientras espera" class="sm:col-span-3" :error="form.errors.hold_message">
+                                        <UiTextarea v-model="form.hold_message" rows="2" :placeholder="defaults.hold_message" />
+                                    </UiField>
+                                </div>
+                            </div>
+
+                            <!-- Buzón -->
+                            <div class="space-y-3">
+                                <UiSwitch v-model="form.voicemail_enabled" label="Buzón de voz"
+                                    description="Si nadie contesta (o fuera de horario), el cliente puede dejar un mensaje. Lo escuchas en «Llamadas»." />
+                                <UiField v-if="form.voicemail_enabled" label="Mensaje antes del tono" :error="form.errors.voicemail_message">
+                                    <UiTextarea v-model="form.voicemail_message" rows="2" :placeholder="defaults.voicemail_message" />
+                                </UiField>
+                            </div>
                         </div>
                     </div>
                 </UiCard>

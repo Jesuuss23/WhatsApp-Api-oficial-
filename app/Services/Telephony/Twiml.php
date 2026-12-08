@@ -58,6 +58,31 @@ class Twiml
         return $this;
     }
 
+    /** Música o audio (la cola de espera la repite con <Redirect>). */
+    public function play(string $url, int $loop = 1): self
+    {
+        $this->verbs[] = '<Play loop="'.max(1, $loop).'">'.self::e($url).'</Play>';
+
+        return $this;
+    }
+
+    /** Vuelve a pedir instrucciones a otra URL (siguiente vuelta de la cola). */
+    public function redirect(string $url): self
+    {
+        $this->verbs[] = '<Redirect method="POST">'.self::e($url).'</Redirect>';
+
+        return $this;
+    }
+
+    /** Graba un mensaje de voz; al terminar, el proveedor avisa a $action. */
+    public function record(string $action, int $maxLength = 120): self
+    {
+        $this->verbs[] = '<Record action="'.self::e($action).'" method="POST" maxLength="'.max(5, min(600, $maxLength)).'"'
+            .' playBeep="true" finishOnKey="#" recordingStatusCallback="'.self::e($action).'" recordingStatusCallbackMethod="POST"/>';
+
+        return $this;
+    }
+
     public function hangup(): self
     {
         $this->verbs[] = '<Hangup/>';

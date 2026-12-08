@@ -226,6 +226,30 @@ class TelnyxClient implements TelephonyProviderInterface
         return (string) ($sid ?: throw new TelephonyException('Telnyx no devolvió el id de la llamada.'));
     }
 
+    public function downloadRecording(string $url): array
+    {
+        if (! str_starts_with($url, 'https://')) {
+            throw new TelephonyException('La grabación no tiene una URL segura.');
+        }
+
+        try {
+            // Telnyx entrega enlaces firmados (sin llave); si pidiera llave, se reintenta con ella.
+            $response = Http::timeout(60)->get($url);
+            if (in_array($response->status(), [401, 403], true) && str_starts_with($url, self::BASE_URL)) {
+                $response = Http::withToken($this->apiKey)->timeout(60)->get($url);
+            }
+        } catch (ConnectionException $e) {
+            throw new TelephonyException('No se pudo descargar la grabación: '.$e->getMessage());
+        }
+        if ($response->failed()) {
+            throw new TelephonyException('Telnyx no entregó la grabación (HTTP '.$response->status().').', $response->status());
+        }
+
+        $ext = str_contains(strtolower((string) $response->header('Content-Type')), 'wav') || str_contains(strtolower($url), '.wav') ? 'wav' : 'mp3';
+
+        return ['contents' => $response->body(), 'extension' => $ext];
+    }
+
     /**
      * Conexión de credenciales del CRM (una por cuenta): agrupa las credenciales
      * SIP de los agentes. Solo acepta llamadas SIP de la misma cuenta.

@@ -71,6 +71,9 @@ class CallController extends Controller
             'price' => $c->price,
             'price_unit' => $c->price_unit,
             'city' => $c->caller_city,
+            'voicemail' => $c->voicemail_path ? \App\Support\MediaStore::url($c->voicemail_path) : null,
+            'voicemail_pending' => $c->voicemail_url && ! $c->voicemail_path,
+            'voicemail_duration' => $c->voicemail_duration,
         ]);
 
         return Inertia::render('Calls/Index', [
@@ -92,7 +95,8 @@ class CallController extends Controller
 
         return [
             'today' => Call::where('started_at', '>=', $today)->count(),
-            'missed_today' => Call::where('started_at', '>=', $today)->where('outcome', 'missed')->count(),
+            'missed_today' => Call::where('started_at', '>=', $today)->whereIn('outcome', ['missed', 'voicemail'])->count(),
+            'voicemail_today' => Call::where('started_at', '>=', $today)->where('outcome', 'voicemail')->count(),
             'month' => (clone $monthCalls)->count(),
             'answer_rate' => ($total = (clone $monthCalls)->where('outcome', '!=', 'in_progress')->count())
                 ? (int) round((clone $answered)->count() * 100 / $total) : null,

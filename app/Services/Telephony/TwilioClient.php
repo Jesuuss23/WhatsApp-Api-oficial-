@@ -194,6 +194,28 @@ class TwilioClient implements TelephonyProviderInterface
         return (string) ($call['sid'] ?? throw new TwilioException('Twilio no devolvió el id de la llamada.'));
     }
 
+    public function downloadRecording(string $url): array
+    {
+        // Las grabaciones de Twilio piden autenticación; sin extensión devuelven XML.
+        if (! preg_match('/\.(mp3|wav)$/i', parse_url($url, PHP_URL_PATH) ?? '')) {
+            $url .= '.mp3';
+        }
+        if (! str_starts_with($url, 'https://api.twilio.com/')) {
+            throw new TwilioException('La grabación no viene de Twilio.');
+        }
+
+        try {
+            $response = Http::withBasicAuth($this->accountSid, $this->authToken)->timeout(60)->get($url);
+        } catch (ConnectionException $e) {
+            throw new TwilioException('No se pudo descargar la grabación: '.$e->getMessage());
+        }
+        if ($response->failed()) {
+            throw new TwilioException('Twilio no entregó la grabación (HTTP '.$response->status().').', $response->status());
+        }
+
+        return ['contents' => $response->body(), 'extension' => str_ends_with(strtolower($url), '.wav') ? 'wav' : 'mp3'];
+    }
+
     /**
      * API Key para firmar los tokens del navegador. Se crea una sola vez en la
      * cuenta del cliente y se guarda cifrada.
