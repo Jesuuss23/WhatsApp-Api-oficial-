@@ -1,0 +1,342 @@
+<script setup>
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { router, useForm } from '@inertiajs/vue3';
+import { computed, reactive, ref } from 'vue';
+import axios from 'axios';
+import {
+    Calculator, CheckCircle2, Copy, ExternalLink, KeyRound, Loader2, Phone, PhoneCall, PhoneForwarded, PhoneIncoming,
+    Plus, RefreshCw, ShieldCheck, Trash2, Voicemail,
+} from 'lucide-vue-next';
+import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty, UiField, UiInput, UiModal, UiSwitch, UiTabs, UiTextarea } from '@/Components/ui';
+
+const props = defineProps({
+    settings: Object,
+    defaults: Object,
+    numbers: Array,
+    month: Object,
+    webhookUrl: String,
+});
+
+const form = useForm({
+    is_enabled: props.settings.is_enabled,
+    account_sid: props.settings.account_sid || '',
+    auth_token: '',
+    inbound_mode: props.settings.inbound_mode || 'forward',
+    forward_to: props.settings.forward_to || '',
+    ring_seconds: props.settings.ring_seconds || 25,
+    greeting: props.settings.greeting || '',
+    unavailable_message: props.settings.unavailable_message || '',
+    rates: { ...props.settings.rates },
+});
+
+function save() {
+    form.put(route('settings.telephony.update'), { preserveScroll: true, onSuccess: () => form.reset('auth_token') });
+}
+
+const testing = ref(false);
+function test() {
+    testing.value = true;
+    router.post(route('settings.telephony.test'), {}, { preserveScroll: true, onFinish: () => (testing.value = false) });
+}
+
+// --- Números -----------------------------------------------------------------
+const picker = reactive({ open: false, loading: false, error: null, numbers: [], connecting: null });
+
+async function openPicker() {
+    Object.assign(picker, { open: true, loading: true, error: null, numbers: [] });
+    try {
+        const { data } = await axios.get(route('settings.telephony.available'));
+        picker.numbers = data.numbers;
+    } catch (e) {
+        picker.error = e.response?.data?.message || 'No se pudo consultar Twilio.';
+    } finally {
+        picker.loading = false;
+    }
+}
+
+function connect(n) {
+    if (n.in_use && !confirm(`${n.phone_number} ya tiene otro destino en Twilio (${n.voice_url}). Al conectarlo, sus llamadas entrarán al CRM. Si luego lo desconectas, vuelve a quedar como estaba. ¿Continuar?`)) {
+        return;
+    }
+    picker.connecting = n.sid;
+    router.post(route('settings.telephony.numbers.connect'), { sid: n.sid }, {
+        preserveScroll: true,
+        onSuccess: () => (picker.open = false),
+        onFinish: () => (picker.connecting = null),
+    });
+}
+
+function disconnect(n) {
+    if (confirm(`¿Desconectar ${n.phone_number}? Sus llamadas dejarán de entrar al CRM y el número volverá a como estaba en Twilio.`)) {
+        router.delete(route('settings.telephony.numbers.disconnect', n.id), { preserveScroll: true });
+    }
+}
+
+function rotate() {
+    if (confirm('Se generará una URL secreta nueva y se actualizará en tus números conectados. ¿Continuar?')) {
+        router.post(route('settings.telephony.rotate-webhook'), {}, { preserveScroll: true });
+    }
+}
+
+const copied = ref(false);
+function copyWebhook() {
+    navigator.clipboard?.writeText(props.webhookUrl);
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 2000);
+}
+
+const modes = [
+    { value: 'forward', label: 'Desviar a un celular', icon: PhoneForwarded },
+    { value: 'message', label: 'Solo mensaje', icon: Voicemail },
+];
+
+// --- Calculadora ---------------------------------------------------------------
+const calc = reactive({
+    numbers: Math.max(1, props.numbers.length),
+    inbound: 300,
+    outbound: 100,
+    record: false,
+});
+
+const currency = computed(() => form.rates.currency || 'USD');
+const r = (k) => Number(form.rates[k] || 0);
+
+const estimate = computed(() => {
+    const forwarding = form.inbound_mode === 'forward';
+    const rows = [
+        { label: `Alquiler de ${calc.numbers} número${calc.numbers === 1 ? '' : 's'}`, value: calc.numbers * r('number_monthly') },
+        { label: `${calc.inbound} min de llamadas entrantes`, value: calc.inbound * r('inbound_per_min') },
+    ];
+    if (forwarding) {
+        rows.push({ label: `Desvío al celular (${calc.inbound} min)`, value: calc.inbound * r('outbound_per_min') });
+    }
+    if (calc.outbound > 0) {
+        rows.push({ label: `${calc.outbound} min de llamadas salientes`, value: calc.outbound * r('outbound_per_min') });
+    }
+    if (calc.record) {
+        rows.push({ label: `Grabación (${calc.inbound + calc.outbound} min)`, value: (calc.inbound + calc.outbound) * r('recording_per_min') });
+    }
+    return { rows, total: rows.reduce((s, x) => s + x.value, 0) };
+});
+
+const fmt = (v, d = 2) => `${currency.value} ${Number(v || 0).toLocaleString('es-PE', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+
+const rateFields = [
+    { key: 'number_monthly', label: 'Número (al mes)' },
+    { key: 'inbound_per_min', label: 'Entrante (por min)' },
+    { key: 'outbound_per_min', label: 'Saliente (por min)' },
+    { key: 'browser_per_min', label: 'Navegador (por min)' },
+    { key: 'recording_per_min', label: 'Grabación (por min)' },
+];
+
+function resetRates() {
+    form.rates = { ...props.defaults.rates };
+}
+
+const steps = computed(() => [
+    { done: props.settings.has_credentials, title: 'Conecta tu cuenta', text: 'Pega el Account SID y el Auth Token de tu consola de Twilio.' },
+    { done: props.numbers.length > 0, title: 'Elige tu número', text: 'Lo configuramos solos para que sus llamadas entren aquí.' },
+    { done: props.settings.ready, title: 'Activa y recibe', text: 'Cada llamada queda en el historial, ligada al cliente.' },
+]);
+</script>
+
+<template>
+    <AuthenticatedLayout title="Telefonía">
+        <PageHeader title="Telefonía" description="Recibe las llamadas de tus clientes en el CRM con tu propia cuenta de Twilio.">
+            <UiButton v-if="settings.ready" :icon="PhoneCall" :href="route('calls.index')">Ver llamadas</UiButton>
+            <UiBadge :tone="settings.ready ? 'success' : 'neutral'" dot>{{ settings.ready ? 'Activa' : 'Inactiva' }}</UiBadge>
+        </PageHeader>
+
+        <div class="mx-auto max-w-5xl space-y-4">
+            <!-- Pasos -->
+            <div class="relative overflow-hidden rounded-2xl border border-line bg-gradient-to-br from-primary-soft/60 via-surface to-surface p-5 shadow-card">
+                <div class="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
+                <div class="relative flex flex-wrap items-start justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <span class="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-fg shadow-sm"><Phone class="h-5 w-5" /></span>
+                        <div>
+                            <p class="font-semibold text-fg">{{ settings.account_name || 'Tu cuenta de Twilio' }}</p>
+                            <p class="text-sm text-fg-muted">Los minutos y los números se cobran en tu cuenta de Twilio, no en el CRM.</p>
+                        </div>
+                    </div>
+                    <a href="https://console.twilio.com/" target="_blank" rel="noopener" class="ui-link inline-flex items-center gap-1 text-sm">Abrir consola de Twilio <ExternalLink class="h-3.5 w-3.5" /></a>
+                </div>
+                <ol class="relative mt-5 grid gap-3 sm:grid-cols-3">
+                    <li v-for="(s, i) in steps" :key="i" class="flex gap-3 rounded-xl border border-line/70 bg-surface/80 p-3">
+                        <span :class="['inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold', s.done ? 'bg-success text-white' : 'bg-subtle text-fg-muted']">
+                            <CheckCircle2 v-if="s.done" class="h-4 w-4" /><template v-else>{{ i + 1 }}</template>
+                        </span>
+                        <span class="min-w-0">
+                            <span class="block text-sm font-medium text-fg">{{ s.title }}</span>
+                            <span class="block text-xs text-fg-muted">{{ s.text }}</span>
+                        </span>
+                    </li>
+                </ol>
+            </div>
+
+            <form id="telephony-form" class="space-y-4" @submit.prevent="save">
+                <div class="grid gap-4 lg:grid-cols-5">
+                    <!-- Cuenta -->
+                    <UiCard title="Cuenta de Twilio" description="En la consola de Twilio, en la portada (Account Info)." class="lg:col-span-3">
+                        <div class="space-y-4">
+                            <UiSwitch v-model="form.is_enabled" label="Activar telefonía" description="Muestra «Llamadas» en el menú y registra cada llamada." />
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <UiField label="Account SID" :error="form.errors.account_sid">
+                                    <UiInput v-model="form.account_sid" class="font-mono" placeholder="AC..." autocomplete="off" />
+                                </UiField>
+                                <UiField label="Auth Token" :error="form.errors.auth_token">
+                                    <UiInput v-model="form.auth_token" type="password" class="font-mono" autocomplete="new-password"
+                                        :placeholder="settings.auth_token_masked ? settings.auth_token_masked + ' (vacío = no cambiar)' : 'Tu Auth Token'" />
+                                </UiField>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div>
+                                    <p v-if="settings.last_verified_at" class="flex items-center gap-1 text-fg-subtle"><ShieldCheck class="h-3.5 w-3.5 text-success" /> Verificada: {{ settings.last_verified_at }}</p>
+                                    <p v-if="settings.last_error" class="text-danger">Último error: {{ settings.last_error }}</p>
+                                    <p class="text-fg-subtle">El token se guarda cifrado.</p>
+                                </div>
+                                <UiButton v-if="settings.has_credentials" size="sm" :icon="KeyRound" :loading="testing" @click="test">Probar conexión</UiButton>
+                            </div>
+                        </div>
+                    </UiCard>
+
+                    <!-- Números -->
+                    <UiCard title="Números conectados" class="lg:col-span-2" flush>
+                        <template #actions>
+                            <UiButton size="xs" variant="soft" :icon="Plus" :disabled="!settings.has_credentials" @click="openPicker">Agregar</UiButton>
+                        </template>
+                        <UiEmpty v-if="!numbers.length" compact :icon="Phone" title="Sin números todavía"
+                            :description="settings.has_credentials ? 'Agrega uno de los números de tu cuenta.' : 'Primero guarda tus credenciales.'" />
+                        <ul v-else class="divide-y divide-line">
+                            <li v-for="n in numbers" :key="n.id" class="flex items-center gap-3 px-5 py-3">
+                                <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-success-soft text-success"><PhoneIncoming class="h-4 w-4" /></span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="block font-mono text-sm font-medium text-fg">{{ n.phone_number }}</span>
+                                    <span class="block truncate text-xs text-fg-subtle">{{ n.friendly_name }} · {{ n.calls_month }} llamadas este mes</span>
+                                    <span v-if="n.last_error" class="block text-xs text-danger">{{ n.last_error }}</span>
+                                </span>
+                                <UiButton size="xs" variant="danger-soft" :icon="Trash2" icon-only title="Desconectar" @click="disconnect(n)" />
+                            </li>
+                        </ul>
+                    </UiCard>
+                </div>
+
+                <!-- Llamadas entrantes -->
+                <UiCard title="Cuando entra una llamada" description="Mientras llega la opción de contestar desde el navegador, elige qué pasa con cada llamada.">
+                    <div class="space-y-4">
+                        <UiTabs v-model="form.inbound_mode" :options="modes" />
+                        <div v-if="form.inbound_mode === 'forward'" class="grid gap-3 sm:grid-cols-3">
+                            <UiField label="Desviar al número" hint="Con código de país." :error="form.errors.forward_to" class="sm:col-span-2">
+                                <UiInput v-model="form.forward_to" class="font-mono" placeholder="+51987654321" />
+                            </UiField>
+                            <UiField label="Timbrar (segundos)" :error="form.errors.ring_seconds">
+                                <UiInput v-model.number="form.ring_seconds" type="number" min="5" max="60" />
+                            </UiField>
+                        </div>
+                        <div class="grid gap-3 md:grid-cols-2">
+                            <UiField label="Saludo al contestar (opcional)" hint="Se dice antes de desviar. Vacío = sin saludo." :error="form.errors.greeting">
+                                <UiTextarea v-model="form.greeting" rows="2" :placeholder="defaults.greeting" />
+                            </UiField>
+                            <UiField label="Mensaje si nadie contesta" :error="form.errors.unavailable_message">
+                                <UiTextarea v-model="form.unavailable_message" rows="2" :placeholder="defaults.unavailable_message" />
+                            </UiField>
+                        </div>
+                    </div>
+                </UiCard>
+
+                <!-- Calculadora -->
+                <UiCard>
+                    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent"><Calculator class="h-4 w-4" /></span>
+                            <div>
+                                <h3 class="font-semibold text-fg">Calculadora de costos</h3>
+                                <p class="text-sm text-fg-muted">Estimado mensual en tu cuenta de Twilio. Ajusta las tarifas a las de tu país.</p>
+                            </div>
+                        </div>
+                        <div class="text-right text-xs text-fg-subtle">
+                            <p>Este mes, real</p>
+                            <p class="text-base font-semibold text-fg tabular-nums">{{ month.currency }} {{ Number(month.cost).toFixed(2) }}</p>
+                            <p>{{ month.calls }} llamadas · {{ month.minutes }} min</p>
+                        </div>
+                    </div>
+
+                    <div class="grid gap-5 lg:grid-cols-2">
+                        <div class="space-y-4">
+                            <div class="grid grid-cols-3 gap-3">
+                                <UiField label="Números"><UiInput v-model.number="calc.numbers" type="number" min="1" /></UiField>
+                                <UiField label="Min entrantes"><UiInput v-model.number="calc.inbound" type="number" min="0" /></UiField>
+                                <UiField label="Min salientes"><UiInput v-model.number="calc.outbound" type="number" min="0" /></UiField>
+                            </div>
+                            <UiCheckbox v-model="calc.record" label="Incluir grabación de llamadas" />
+                            <details class="rounded-lg border border-line px-3 py-2 text-sm">
+                                <summary class="cursor-pointer font-medium text-fg">Tarifas ({{ currency }})</summary>
+                                <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                    <UiField label="Moneda"><UiInput v-model="form.rates.currency" maxlength="8" /></UiField>
+                                    <UiField v-for="f in rateFields" :key="f.key" :label="f.label">
+                                        <UiInput v-model="form.rates[f.key]" type="number" step="0.0001" min="0" />
+                                    </UiField>
+                                </div>
+                                <div class="mt-2 flex justify-between text-xs text-fg-subtle">
+                                    <span>Se guardan con el botón Guardar.</span>
+                                    <button type="button" class="ui-link" @click="resetRates">Usar tarifas de referencia</button>
+                                </div>
+                            </details>
+                        </div>
+
+                        <div class="rounded-xl bg-subtle/60 p-4">
+                            <ul class="space-y-2 text-sm">
+                                <li v-for="row in estimate.rows" :key="row.label" class="flex justify-between gap-3">
+                                    <span class="text-fg-muted">{{ row.label }}</span>
+                                    <span class="tabular-nums text-fg">{{ fmt(row.value) }}</span>
+                                </li>
+                            </ul>
+                            <div class="mt-3 flex items-end justify-between border-t border-line pt-3">
+                                <span class="text-sm font-medium text-fg">Total estimado al mes</span>
+                                <span class="text-2xl font-semibold tracking-tight text-fg tabular-nums">{{ fmt(estimate.total) }}</span>
+                            </div>
+                            <p class="mt-2 text-xs text-fg-subtle">Referencia: tarifas públicas de Twilio para números locales. El precio real de cada llamada aparece en el historial.</p>
+                        </div>
+                    </div>
+                </UiCard>
+
+                <UiAlert v-if="Object.keys(form.errors).length" tone="danger">
+                    <p v-for="(e, f) in form.errors" :key="f">{{ e }}</p>
+                </UiAlert>
+
+                <div class="sticky bottom-3 z-10 flex justify-end">
+                    <UiButton type="submit" variant="primary" :loading="form.processing" class="shadow-lg">Guardar cambios</UiButton>
+                </div>
+            </form>
+
+            <UiCard title="Webhook" description="Se configura solo en cada número que conectas. No tienes que pegarlo en Twilio.">
+                <div class="flex gap-2">
+                    <UiInput :model-value="webhookUrl" readonly class="flex-1 font-mono text-xs" />
+                    <UiButton :icon="Copy" @click="copyWebhook">{{ copied ? 'Copiado' : 'Copiar' }}</UiButton>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-subtle">
+                    <span>Último aviso de Twilio: {{ settings.last_webhook_at || 'ninguno todavía' }}</span>
+                    <UiButton size="xs" variant="danger-soft" :icon="RefreshCw" @click="rotate">Generar URL nueva</UiButton>
+                </div>
+            </UiCard>
+        </div>
+
+        <UiModal :show="picker.open" title="Agregar número" description="Números de tu cuenta de Twilio. Para comprar uno nuevo, hazlo en la consola de Twilio." @close="picker.open = false">
+            <div v-if="picker.loading" class="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted"><Loader2 class="h-4 w-4 animate-spin" /> Consultando Twilio…</div>
+            <UiAlert v-else-if="picker.error" tone="danger">{{ picker.error }}</UiAlert>
+            <UiEmpty v-else-if="!picker.numbers.length" compact :icon="Phone" title="Tu cuenta no tiene números" description="Compra uno en la consola de Twilio (Phone Numbers → Buy a number) y vuelve aquí." />
+            <ul v-else class="divide-y divide-line rounded-lg border border-line">
+                <li v-for="n in picker.numbers" :key="n.sid" class="flex items-center gap-3 px-4 py-3">
+                    <span class="min-w-0 flex-1">
+                        <span class="block font-mono text-sm font-medium text-fg">{{ n.phone_number }}</span>
+                        <span class="block truncate text-xs text-fg-subtle">{{ n.friendly_name }}</span>
+                        <span v-if="n.in_use && !n.connected" class="block truncate text-xs text-warning">Ahora apunta a otro destino</span>
+                        <span v-if="!n.voice" class="block text-xs text-danger">Este número no admite llamadas</span>
+                    </span>
+                    <UiBadge v-if="n.connected" tone="success" dot>Conectado</UiBadge>
+                    <UiButton v-else size="sm" variant="primary" :disabled="!n.voice" :loading="picker.connecting === n.sid" @click="connect(n)">Conectar</UiButton>
+                </li>
+            </ul>
+        </UiModal>
+    </AuthenticatedLayout>
+</template>

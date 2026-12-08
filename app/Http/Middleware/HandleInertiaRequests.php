@@ -47,7 +47,8 @@ class HandleInertiaRequests extends Middleware
                     'two_factor_required' => $user->requiresTwoFactor(),
                 ] : null,
                 'rol'       => $user?->roleName(),
-                'abilities' => $user ? $user->abilities() : [],
+                // «Llamadas» solo aparece con el módulo de telefonía activo.
+                'abilities' => $user ? array_values(array_diff($user->abilities(), \App\Models\TelephonySetting::enabled() ? [] : ['calls'])) : [],
             ],
             'alerts' => $user ? [
                 'unread' => fn () => $user->unreadNotifications()->count(),
