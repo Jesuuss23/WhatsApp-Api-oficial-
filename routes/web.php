@@ -60,6 +60,7 @@ Route::middleware('throttle:webhooks')->group(function () {
     // Telefonía (Twilio): URL secreta + firma X-Twilio-Signature con el token del cliente.
     Route::post('/webhook/voice/{token}', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'incoming'])->name('webhooks.voice');
     Route::post('/webhook/voice/{token}/dial', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'dial'])->name('webhooks.voice.dial');
+    Route::post('/webhook/voice/{token}/bridge', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'bridge'])->name('webhooks.voice.bridge');
     Route::post('/webhook/voice/{token}/status', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'status'])->name('webhooks.voice.status');
     Route::post('/webhook/orders', \App\Http\Controllers\Orders\OrderStatusWebhookController::class)->name('webhooks.orders');
 });
@@ -387,6 +388,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/rotate-webhook', [$c, 'rotateWebhook'])->name('rotate-webhook');
     });
     Route::get('/calls', [\App\Http\Controllers\Telephony\CallController::class, 'index'])->middleware('can:calls')->name('calls.index');
+    Route::middleware('can:calls')->prefix('phone')->name('phone.')->group(function () {
+        $p = \App\Http\Controllers\Telephony\PhoneController::class;
+        Route::get('/token', [$p, 'token'])->middleware('throttle:30,1')->name('token');
+        Route::post('/presence', [$p, 'presence'])->middleware('throttle:60,1')->name('presence');
+        Route::get('/lookup', [$p, 'lookup'])->middleware('throttle:60,1')->name('lookup');
+        Route::post('/calls/{call}/answered', [$p, 'answered'])->name('answered');
+        Route::post('/dial', [$p, 'dial'])->middleware('throttle:20,1')->name('dial');
+    });
 
     Route::middleware('can:payments.manage')->prefix('settings/culqi')->name('settings.culqi.')->group(function () {
         Route::get('/', [CulqiSettingsController::class, 'edit'])->name('edit');

@@ -234,6 +234,14 @@ Cada aviso de Twilio se valida con la firma `X-Twilio-Signature`. Las llamadas q
 
 **Telnyx:** elige «Telnyx» en el selector y pega la **API Key** (`KEY…`) y la **Public Key** (portal de Telnyx → Keys & Credentials); ambas se guardan cifradas. Al conectar un número, el sistema crea (o actualiza) una **TeXML Application** que apunta a `/webhook/voice/{token}` y le liga el número; al desconectarlo vuelve a su conexión anterior. Los avisos se validan con la firma Ed25519 (`telnyx-signature-ed25519` sobre `timestamp|cuerpo`, máximo 5 minutos de antigüedad). TeXML usa la misma sintaxis que TwiML, así que las respuestas son las mismas. El precio de cada llamada se consulta en `/v2/texml/Accounts/{account}/Calls/{sid}`; Telnyx solo lo da si la cuenta tiene activado el costo de llamadas. Para cambiar de proveedor hay que desconectar antes los números.
 
+**Contestar en el navegador (fase 2):** en «Cuando entra una llamada» elige «Contestar en el navegador». Cada usuario con permiso `calls` ve abajo a la derecha su teléfono web. Lo marca como «Disponible» y mantiene el panel abierto (envía un latido cada 45 s; si no hay latido en 90 s, deja de timbrarle).
+- Una llamada entrante timbra a la vez en todos los disponibles. Contesta el primero y queda registrado como quien atendió. Se pueden atender varias llamadas a la vez.
+- Si nadie contesta, se desvía al celular configurado (si lo hay) y, si tampoco, se dice el mensaje de no disponible.
+- Para llamar a un cliente (botón de teléfono en el chat, en «Llamadas» o en el marcador): primero timbra el navegador del agente, que contesta solo, y luego se marca al cliente desde el primer número conectado.
+- El sistema crea solo lo que necesita en la cuenta del cliente. En Twilio, una API Key para firmar los tokens del navegador (guardada cifrada). En Telnyx, una conexión de credenciales (solo acepta llamadas SIP de la misma cuenta) y una credencial SIP por agente.
+- Los SDK de voz (`@twilio/voice-sdk`, `@telnyx/webrtc`) se cargan solo cuando el teléfono web está activo.
+- El navegador necesita https y permiso de micrófono.
+
 Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `https`, porque Twilio firma la URL exacta que tiene configurada.
 
 ## Alertas instantáneas

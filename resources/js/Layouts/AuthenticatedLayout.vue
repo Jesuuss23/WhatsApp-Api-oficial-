@@ -10,6 +10,7 @@ import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import FlashBanner from '@/Components/FlashBanner.vue';
 import NotificationBell from '@/Components/NotificationBell.vue';
 import CommandPalette from '@/Layouts/partials/CommandPalette.vue';
+import Softphone from '@/Components/Phone/Softphone.vue';
 import SidebarLink from '@/Layouts/partials/SidebarLink.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiMenu from '@/Components/ui/UiMenu.vue';
@@ -336,6 +337,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
         </nav>
 
         <CommandPalette ref="palette" />
+        <Softphone v-if="page.props.telephony?.browser" />
         <UiModal :show="iosHelp" title="Instalar en iPhone o iPad" size="sm" @close="iosHelp = false">
             <ol class="list-decimal space-y-2 pl-5 text-sm text-fg-muted">
                 <li>Abre el panel en <strong class="text-fg">Safari</strong>.</li>

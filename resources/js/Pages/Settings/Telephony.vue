@@ -4,7 +4,7 @@ import { router, useForm } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
 import axios from 'axios';
 import {
-    Calculator, CheckCircle2, Copy, ExternalLink, KeyRound, Loader2, Phone, PhoneCall, PhoneForwarded, PhoneIncoming,
+    Calculator, CheckCircle2, Headset, Copy, ExternalLink, KeyRound, Loader2, Phone, PhoneCall, PhoneForwarded, PhoneIncoming,
     Plus, RefreshCw, ShieldCheck, Trash2, Voicemail,
 } from 'lucide-vue-next';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty, UiField, UiInput, UiModal, UiSwitch, UiTabs, UiTextarea } from '@/Components/ui';
@@ -90,6 +90,7 @@ function copyWebhook() {
 }
 
 const modes = [
+    { value: 'browser', label: 'Contestar en el navegador', icon: Headset },
     { value: 'forward', label: 'Desviar a un celular', icon: PhoneForwarded },
     { value: 'message', label: 'Solo mensaje', icon: Voicemail },
 ];
@@ -113,6 +114,9 @@ const estimate = computed(() => {
     ];
     if (forwarding) {
         rows.push({ label: `Desvío al celular (${calc.inbound} min)`, value: calc.inbound * r('outbound_per_min') });
+    }
+    if (form.inbound_mode === 'browser') {
+        rows.push({ label: `Navegador de los agentes (${calc.inbound + calc.outbound} min)`, value: (calc.inbound + calc.outbound) * r('browser_per_min') });
     }
     if (calc.outbound > 0) {
         rows.push({ label: `${calc.outbound} min de llamadas salientes`, value: calc.outbound * r('outbound_per_min') });
@@ -251,11 +255,16 @@ const steps = computed(() => [
                 </div>
 
                 <!-- Llamadas entrantes -->
-                <UiCard title="Cuando entra una llamada" description="Mientras llega la opción de contestar desde el navegador, elige qué pasa con cada llamada.">
+                <UiCard title="Cuando entra una llamada" description="Elige quién contesta las llamadas de tus números.">
                     <div class="space-y-4">
                         <UiTabs v-model="form.inbound_mode" :options="modes" />
-                        <div v-if="form.inbound_mode === 'forward'" class="grid gap-3 sm:grid-cols-3">
-                            <UiField label="Desviar al número" hint="Con código de país." :error="form.errors.forward_to" class="sm:col-span-2">
+                        <UiAlert v-if="form.inbound_mode === 'browser'" tone="info">
+                            Timbran a la vez todos los agentes que tengan el teléfono web en «Disponible» (abajo a la derecha del panel). Contesta el primero; los demás quedan libres para otras llamadas.
+                            Necesitan permiso de «Llamadas», el panel abierto con https y aceptar el micrófono.
+                        </UiAlert>
+                        <div v-if="form.inbound_mode !== 'message'" class="grid gap-3 sm:grid-cols-3">
+                            <UiField :label="form.inbound_mode === 'browser' ? 'Si nadie contesta, desviar a (opcional)' : 'Desviar al número'"
+                                hint="Con código de país." :error="form.errors.forward_to" class="sm:col-span-2">
                                 <UiInput v-model="form.forward_to" class="font-mono" placeholder="+51987654321" />
                             </UiField>
                             <UiField label="Timbrar (segundos)" :error="form.errors.ring_seconds">
@@ -263,7 +272,7 @@ const steps = computed(() => [
                             </UiField>
                         </div>
                         <div class="grid gap-3 md:grid-cols-2">
-                            <UiField label="Saludo al contestar (opcional)" hint="Se dice antes de desviar. Vacío = sin saludo." :error="form.errors.greeting">
+                            <UiField label="Saludo al contestar (opcional)" hint="Se dice antes de pasar la llamada. Vacío = sin saludo." :error="form.errors.greeting">
                                 <UiTextarea v-model="form.greeting" rows="2" :placeholder="defaults.greeting" />
                             </UiField>
                             <UiField label="Mensaje si nadie contesta" :error="form.errors.unavailable_message">

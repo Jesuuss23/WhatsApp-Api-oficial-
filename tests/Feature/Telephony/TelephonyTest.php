@@ -204,7 +204,7 @@ class TelephonyTest extends TestCase
         $this->assertStringContainsString('<Say language="es-MX">Hola, gracias por llamar.</Say>', $xml);
         $this->assertStringContainsString('<Number>+51900000001</Number>', $xml);
         $this->assertStringContainsString('callerId="+51911111111"', $xml);
-        $this->assertStringContainsString('action="'.route('webhooks.voice.dial', TelephonySetting::current()->webhook_token).'"', $xml);
+        $this->assertStringContainsString('action="'.e(route('webhooks.voice.dial', ['token' => TelephonySetting::current()->webhook_token, 'stage' => 'forward'])).'"', $xml);
 
         $call = Call::firstOrFail();
         $this->assertSame('inbound', $call->direction);

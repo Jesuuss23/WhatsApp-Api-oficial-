@@ -74,6 +74,12 @@ class HandleInertiaRequests extends Middleware
                     \App\Models\WhatsAppGroup::whereNotNull('contact_id')->exists() ? ['group'] : [],
                 ), ['whatsapp'], false),
             ] : null,
+            // Teléfono web: solo con el modo «Contestar en el navegador» y permiso de llamadas.
+            'telephony' => $user && $user->can('calls') ? fn () => rescue(function () {
+                $s = \App\Models\TelephonySetting::current();
+
+                return $s->answersInBrowser() ? ['browser' => true, 'provider' => $s->provider] : null;
+            }, null, false) : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error'   => fn () => $request->session()->get('error'),

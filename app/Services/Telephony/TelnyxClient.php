@@ -3,12 +3,14 @@
 namespace App\Services\Telephony;
 
 use App\Models\Call;
+use App\Models\TelephonyAgent;
 use App\Models\TelephonyNumber;
 use App\Models\TelephonySetting;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /**
  * Cliente de la API v2 de Telnyx con la API Key del cliente. Las llamadas se
@@ -179,6 +181,100 @@ class TelnyxClient implements TelephonyProviderInterface
         ];
     }
 
+    public function webToken(TelephonyAgent $agent): array
+    {
+        $credentialId = $this->ensureAgentCredential($agent);
+
+        try {
+            $token = $this->request('post', '/telephony_credentials/'.rawurlencode($credentialId).'/token', [], raw: true);
+        } catch (TelephonyException $e) {
+            if ($e->getCode() !== 404) {
+                throw $e;
+            }
+            // Borraron la credencial en el portal: se crea otra.
+            $agent->forceFill(['credential_id' => null, 'sip_username' => null])->save();
+            $credentialId = $this->ensureAgentCredential($agent);
+            $token = $this->request('post', '/telephony_credentials/'.rawurlencode($credentialId).'/token', [], raw: true);
+        }
+
+        return ['token' => trim((string) $token), 'identity' => (string) $agent->sip_username, 'expires_in' => 86400];
+    }
+
+    public function agentTarget(TelephonyAgent $agent): ?array
+    {
+        return $agent->provider === 'telnyx' && filled($agent->sip_username)
+            ? ['sip', 'sip:'.$agent->sip_username.'@sip.telnyx.com']
+            : null;
+    }
+
+    public function startOutbound(TelephonyAgent $agent, string $from, array $urls): string
+    {
+        $target = $this->agentTarget($agent);
+        $appId = $this->settings?->telnyx_texml_app_id;
+        if (! $target || ! $appId) {
+            throw new TelephonyException('Abre el teléfono web y conecta un número antes de llamar.');
+        }
+
+        $res = $this->request('post', '/texml/calls/'.rawurlencode($appId), [
+            'From' => $from,
+            'To' => $target[1],
+            'Url' => $urls['answer'],
+            'Method' => 'POST',
+        ]);
+        $sid = $res['call_sid'] ?? $res['data']['call_sid'] ?? null;
+
+        return (string) ($sid ?: throw new TelephonyException('Telnyx no devolvió el id de la llamada.'));
+    }
+
+    /**
+     * Conexión de credenciales del CRM (una por cuenta): agrupa las credenciales
+     * SIP de los agentes. Solo acepta llamadas SIP de la misma cuenta.
+     */
+    private function ensureCredentialConnection(): string
+    {
+        if ($id = $this->settings?->telnyx_credential_connection_id) {
+            return $id;
+        }
+
+        $created = $this->request('post', '/credential_connections', [
+            'connection_name' => mb_substr(config('app.name', 'CRM').' - navegador', 0, 60),
+            'user_name' => 'crm'.Str::lower(Str::random(20)),
+            'password' => Str::random(32),
+            'sip_uri_calling_preference' => 'internal',
+            'active' => true,
+        ])['data'] ?? [];
+        $id = (string) ($created['id'] ?? '');
+        if ($id === '') {
+            throw new TelephonyException('Telnyx no devolvió el id de la conexión de credenciales.');
+        }
+        $this->settings?->forceFill(['telnyx_credential_connection_id' => $id])->save();
+
+        return $id;
+    }
+
+    private function ensureAgentCredential(TelephonyAgent $agent): string
+    {
+        if ($agent->provider === 'telnyx' && $agent->credential_id) {
+            return $agent->credential_id;
+        }
+
+        $credential = $this->request('post', '/telephony_credentials', [
+            'connection_id' => $this->ensureCredentialConnection(),
+            'name' => 'Agente '.$agent->user_id,
+        ])['data'] ?? [];
+
+        if (blank($credential['id'] ?? null) || blank($credential['sip_username'] ?? null)) {
+            throw new TelephonyException('Telnyx no devolvió la credencial del agente.');
+        }
+        $agent->forceFill([
+            'provider' => 'telnyx',
+            'credential_id' => (string) $credential['id'],
+            'sip_username' => (string) $credential['sip_username'],
+        ])->save();
+
+        return $agent->credential_id;
+    }
+
     /** Crea (o actualiza) la TeXML Application del CRM y guarda su id. */
     private function ensureApplication(array $webhooks): string
     {
@@ -215,10 +311,10 @@ class TelnyxClient implements TelephonyProviderInterface
         return $appId;
     }
 
-    private function request(string $method, string $path, array $data = []): array
+    private function request(string $method, string $path, array $data = [], bool $raw = false): array|string
     {
         $url = self::BASE_URL.$path;
-        $http = Http::withToken($this->apiKey)->acceptJson()->timeout(15);
+        $http = Http::withToken($this->apiKey)->accept($raw ? 'text/plain' : 'application/json')->timeout(15);
 
         try {
             /** @var Response $response */
@@ -239,6 +335,6 @@ class TelnyxClient implements TelephonyProviderInterface
             throw new TelephonyException($message, $response->status());
         }
 
-        return $response->json() ?? [];
+        return $raw ? $response->body() : ($response->json() ?? []);
     }
 }

@@ -27,11 +27,33 @@ class Twiml
     /** Desvía la llamada a un número; al terminar, Twilio avisa a $action. */
     public function dialNumber(string $number, string $action, int $timeout, ?string $callerId = null): self
     {
+        return $this->dial([['number', $number]], $action, $timeout, $callerId);
+    }
+
+    /**
+     * Timbra a la vez a todos los destinos (el primero que contesta se queda con
+     * la llamada). Cada destino: ['number', '+51…'], ['client', 'agent_5']
+     * (Twilio) o ['sip', 'sip:usuario@sip.telnyx.com'] (Telnyx).
+     *
+     * @param  array<int, array{0: string, 1: string}>  $targets
+     */
+    public function dial(array $targets, string $action, int $timeout, ?string $callerId = null): self
+    {
         $attrs = 'action="'.self::e($action).'" method="POST" timeout="'.max(5, min(60, $timeout)).'" answerOnBridge="true"';
         if ($callerId) {
             $attrs .= ' callerId="'.self::e($callerId).'"';
         }
-        $this->verbs[] = '<Dial '.$attrs.'><Number>'.self::e($number).'</Number></Dial>';
+
+        $nouns = '';
+        foreach ($targets as [$type, $value]) {
+            $tag = match ($type) {
+                'client' => 'Client',
+                'sip' => 'Sip',
+                default => 'Number',
+            };
+            $nouns .= "<{$tag}>".self::e($value)."</{$tag}>";
+        }
+        $this->verbs[] = '<Dial '.$attrs.'>'.$nouns.'</Dial>';
 
         return $this;
     }
