@@ -11,6 +11,7 @@ class Call extends Model
         'in_progress' => 'En curso',
         'answered' => 'Atendida',
         'missed' => 'Perdida',
+        'voicemail' => 'Buzón de voz',
         'busy' => 'Ocupado',
         'failed' => 'Fallida',
     ];
@@ -23,6 +24,7 @@ class Call extends Model
         'from', 'to', 'status', 'outcome', 'answered_by', 'caller_city', 'caller_country',
         'started_at', 'answered_at', 'ended_at', 'duration', 'talk_seconds',
         'price', 'price_unit', 'price_checked_at',
+        'voicemail_sid', 'voicemail_url', 'voicemail_path', 'voicemail_duration',
     ];
 
     protected $casts = [
@@ -33,6 +35,7 @@ class Call extends Model
         'duration' => 'integer',
         'talk_seconds' => 'integer',
         'price' => 'float',
+        'voicemail_duration' => 'integer',
     ];
 
     public function contact()

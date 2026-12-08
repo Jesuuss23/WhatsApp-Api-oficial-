@@ -23,6 +23,28 @@ class TelephonySetting extends Model
         'recording_per_min' => 0.0025,
     ];
 
+    public const TIMEZONE = 'America/Lima';
+
+    /** Música de espera pública de Twilio (sirve también para Telnyx). */
+    public const DEFAULT_HOLD_MUSIC = 'http://com.twilio.music.classical.s3.amazonaws.com/BusyStrings.mp3';
+
+    public const DEFAULT_HOLD = 'Todos nuestros asesores están ocupados. Por favor espera en línea, en breve te atendemos.';
+
+    public const DEFAULT_AFTER_HOURS = 'Gracias por llamar. En este momento estamos fuera de nuestro horario de atención.';
+
+    public const DEFAULT_VOICEMAIL = 'Déjanos tu mensaje después del tono y te devolveremos la llamada.';
+
+    /** Lunes a viernes de 9 a 18 y sábado de 9 a 13. */
+    public const DEFAULT_HOURS = [
+        '1' => [['open' => '09:00', 'close' => '18:00']],
+        '2' => [['open' => '09:00', 'close' => '18:00']],
+        '3' => [['open' => '09:00', 'close' => '18:00']],
+        '4' => [['open' => '09:00', 'close' => '18:00']],
+        '5' => [['open' => '09:00', 'close' => '18:00']],
+        '6' => [['open' => '09:00', 'close' => '13:00']],
+        '7' => [],
+    ];
+
     public const DEFAULT_GREETING = 'Gracias por llamar. En un momento te atendemos.';
 
     public const DEFAULT_UNAVAILABLE = 'En este momento no podemos atenderte. Escríbenos por WhatsApp a este mismo número y te respondemos pronto.';
@@ -31,6 +53,8 @@ class TelephonySetting extends Model
         'is_enabled', 'provider', 'account_sid', 'auth_token', 'twilio_api_key_sid', 'twilio_api_key_secret', 'telnyx_credential_connection_id', 'telnyx_api_key', 'telnyx_public_key', 'telnyx_texml_app_id', 'account_name', 'webhook_token',
         'inbound_mode', 'forward_to', 'ring_seconds', 'greeting', 'unavailable_message', 'rates',
         'last_verified_at', 'last_error', 'last_webhook_at',
+        'business_hours_enabled', 'business_hours', 'after_hours_message', 'queue_enabled', 'queue_max_wait',
+        'hold_music_url', 'hold_message', 'voicemail_enabled', 'voicemail_message',
     ];
 
     protected $hidden = ['auth_token', 'twilio_api_key_secret', 'telnyx_api_key', 'telnyx_public_key', 'webhook_token'];
@@ -43,6 +67,11 @@ class TelephonySetting extends Model
         'telnyx_public_key' => 'encrypted',
         'rates' => 'array',
         'ring_seconds' => 'integer',
+        'business_hours_enabled' => 'boolean',
+        'business_hours' => 'array',
+        'queue_enabled' => 'boolean',
+        'queue_max_wait' => 'integer',
+        'voicemail_enabled' => 'boolean',
         'last_verified_at' => 'datetime',
         'last_webhook_at' => 'datetime',
     ];
@@ -80,6 +109,48 @@ class TelephonySetting extends Model
     public function answersInBrowser(): bool
     {
         return $this->isReady() && $this->inbound_mode === 'browser';
+    }
+
+    /** ¿Está dentro del horario de atención? Sin horario activado, siempre. */
+    public function isOpen(?\DateTimeInterface $at = null): bool
+    {
+        if (! $this->business_hours_enabled) {
+            return true;
+        }
+
+        $now = \Illuminate\Support\Carbon::instance($at ?? now())->timezone(self::TIMEZONE);
+        $hours = $this->business_hours ?? self::DEFAULT_HOURS;
+        $time = $now->format('H:i');
+
+        foreach ($hours[(string) $now->dayOfWeekIso] ?? [] as $range) {
+            $open = $range['open'] ?? null;
+            $close = $range['close'] ?? null;
+            if ($open && $close && $time >= $open && $time < $close) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function holdMusic(): string
+    {
+        return filled($this->hold_music_url) ? $this->hold_music_url : self::DEFAULT_HOLD_MUSIC;
+    }
+
+    public function holdText(): string
+    {
+        return filled($this->hold_message) ? $this->hold_message : self::DEFAULT_HOLD;
+    }
+
+    public function afterHoursText(): string
+    {
+        return filled($this->after_hours_message) ? $this->after_hours_message : self::DEFAULT_AFTER_HOURS;
+    }
+
+    public function voicemailText(): string
+    {
+        return filled($this->voicemail_message) ? $this->voicemail_message : self::DEFAULT_VOICEMAIL;
     }
 
     public function greetingText(): string

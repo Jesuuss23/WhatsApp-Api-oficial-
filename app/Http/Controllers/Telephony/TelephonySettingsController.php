@@ -42,6 +42,16 @@ class TelephonySettingsController extends Controller
                 'greeting' => $s->greeting,
                 'unavailable_message' => $s->unavailable_message,
                 'rates' => $s->effectiveRates(),
+                'business_hours_enabled' => $s->business_hours_enabled,
+                'business_hours' => $s->business_hours ?? TelephonySetting::DEFAULT_HOURS,
+                'after_hours_message' => $s->after_hours_message,
+                'queue_enabled' => $s->queue_enabled,
+                'queue_max_wait' => $s->queue_max_wait,
+                'hold_music_url' => $s->hold_music_url,
+                'hold_message' => $s->hold_message,
+                'voicemail_enabled' => $s->voicemail_enabled,
+                'voicemail_message' => $s->voicemail_message,
+                'is_open' => $s->isOpen(),
                 'last_verified_at' => $s->last_verified_at?->timezone('America/Lima')->format('d/m/Y H:i'),
                 'last_error' => $s->last_error,
                 'last_webhook_at' => $s->last_webhook_at?->timezone('America/Lima')->format('d/m/Y H:i'),
@@ -52,6 +62,10 @@ class TelephonySettingsController extends Controller
                 'greeting' => TelephonySetting::DEFAULT_GREETING,
                 'unavailable_message' => TelephonySetting::DEFAULT_UNAVAILABLE,
                 'rates' => TelephonySetting::DEFAULT_RATES,
+                'after_hours_message' => TelephonySetting::DEFAULT_AFTER_HOURS,
+                'hold_message' => TelephonySetting::DEFAULT_HOLD,
+                'hold_music_url' => TelephonySetting::DEFAULT_HOLD_MUSIC,
+                'voicemail_message' => TelephonySetting::DEFAULT_VOICEMAIL,
             ],
             'numbers' => TelephonyNumber::orderBy('phone_number')->get()->map(fn (TelephonyNumber $n) => [
                 'id' => $n->id,
@@ -92,6 +106,18 @@ class TelephonySettingsController extends Controller
             'ring_seconds' => ['required', 'integer', 'min:5', 'max:60'],
             'greeting' => ['nullable', 'string', 'max:500'],
             'unavailable_message' => ['nullable', 'string', 'max:500'],
+            'business_hours_enabled' => ['sometimes', 'boolean'],
+            'business_hours' => ['nullable', 'array'],
+            'business_hours.*' => ['array', 'max:3'],
+            'business_hours.*.*.open' => ['required', 'date_format:H:i'],
+            'business_hours.*.*.close' => ['required', 'date_format:H:i'],
+            'after_hours_message' => ['nullable', 'string', 'max:500'],
+            'queue_enabled' => ['sometimes', 'boolean'],
+            'queue_max_wait' => ['sometimes', 'integer', 'min:15', 'max:1800'],
+            'hold_music_url' => ['nullable', 'url:https,http', 'max:500'],
+            'hold_message' => ['nullable', 'string', 'max:500'],
+            'voicemail_enabled' => ['sometimes', 'boolean'],
+            'voicemail_message' => ['nullable', 'string', 'max:500'],
             'rates' => ['nullable', 'array'],
             'rates.currency' => ['nullable', 'string', 'max:8'],
             'rates.number_monthly' => ['nullable', 'numeric', 'min:0', 'max:1000'],
@@ -105,6 +131,21 @@ class TelephonySettingsController extends Controller
             'forward_to.required_if' => 'Escribe el número al que se desvían las llamadas.',
             'telnyx_api_key.starts_with' => 'La API Key de Telnyx empieza con «KEY».',
         ]);
+
+        foreach ($validated['business_hours'] ?? [] as $day => $ranges) {
+            if (! in_array((int) $day, range(1, 7), true)) {
+                return back()->withErrors(['business_hours' => 'Día de la semana no válido.']);
+            }
+            foreach ($ranges as $range) {
+                if ($range['open'] >= $range['close']) {
+                    return back()->withErrors(['business_hours' => 'En el horario, la hora de cierre debe ser después de la de apertura.']);
+                }
+            }
+        }
+        if (isset($validated['business_hours'])) {
+            // Se guardan los 7 días (los que no vienen, cerrados).
+            $validated['business_hours'] = collect(range(1, 7))->mapWithKeys(fn ($d) => [(string) $d => array_values($validated['business_hours'][$d] ?? $validated['business_hours'][(string) $d] ?? [])])->all();
+        }
 
         $settings = TelephonySetting::current();
 

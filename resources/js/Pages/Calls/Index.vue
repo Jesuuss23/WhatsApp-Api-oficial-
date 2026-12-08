@@ -4,7 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { dial, phone } from '@/lib/phone/store';
 import { reactive } from 'vue';
 import {
-    Clock, MessageSquare, Phone, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Search, Settings2, Timer, Wallet,
+    Clock, MessageSquare, Voicemail, Phone, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Search, Settings2, Timer, Wallet,
 } from 'lucide-vue-next';
 import { PageHeader, UiBadge, UiButton, UiCard, UiEmpty, UiInput, UiPagination, UiSelect, UiStat, UiTable } from '@/Components/ui';
 
@@ -37,6 +37,7 @@ const tabs = [{ key: 'all', label: 'Todas' }, ...Object.entries(props.outcomes).
 const look = {
     answered: { tone: 'success', icon: PhoneIncoming, label: 'Atendida' },
     missed: { tone: 'danger', icon: PhoneMissed, label: 'Perdida' },
+    voicemail: { tone: 'warning', icon: Voicemail, label: 'Buzón de voz' },
     busy: { tone: 'warning', icon: PhoneOff, label: 'Ocupado' },
     failed: { tone: 'danger', icon: PhoneOff, label: 'Fallida' },
     in_progress: { tone: 'info', icon: PhoneCall, label: 'En curso' },
@@ -70,7 +71,7 @@ const numberOptions = [{ value: '', label: 'Todos los números' }, ...props.numb
         <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <UiStat label="Llamadas de hoy" :value="stats.today" :icon="Phone" :hint="`${stats.month} en el mes`" />
             <UiStat label="Perdidas hoy" :value="stats.missed_today" :icon="PhoneMissed" tone="danger"
-                :hint="stats.missed_today ? 'Devuélvelas o escríbeles por WhatsApp' : 'Ninguna, bien'"
+                :hint="stats.missed_today ? (stats.voicemail_today ? `${stats.voicemail_today} dejaron mensaje de voz` : 'Devuélvelas o escríbeles por WhatsApp') : 'Ninguna, bien'"
                 :href="route('calls.index', { outcome: 'missed' })" />
             <UiStat label="Atendidas en el mes" :value="stats.answer_rate === null ? '—' : stats.answer_rate + '%'" :icon="Timer" tone="success"
                 :hint="stats.avg_talk ? `Conversación promedio ${secs(stats.avg_talk)}` : null" />
@@ -130,6 +131,8 @@ const numberOptions = [{ value: '', label: 'Todos los números' }, ...props.numb
                         <td>
                             <UiBadge :tone="lookOf(c).tone" dot>{{ lookOf(c).label }}</UiBadge>
                             <p v-if="c.answered_by" class="mt-1 text-xs text-fg-subtle">por {{ c.answered_by }}</p>
+                            <audio v-if="c.voicemail" :src="c.voicemail" controls preload="none" class="mt-2 h-8 w-56 max-w-full" />
+                            <p v-else-if="c.voicemail_pending" class="mt-1 text-xs text-fg-subtle">Mensaje de {{ secs(c.voicemail_duration) }}, descargando…</p>
                         </td>
                         <td class="text-fg-muted">{{ c.line }}</td>
                         <td class="whitespace-nowrap text-right tabular-nums">
