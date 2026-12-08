@@ -14,8 +14,9 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * Trae el mensaje de voz del proveedor a nuestro almacenamiento (el mismo de
- * los archivos del chat), para escucharlo en el CRM sin depender del proveedor.
+ * Trae la grabación de la llamada o el mensaje de voz del proveedor a nuestro
+ * almacenamiento (el mismo de los archivos del chat). Después, si está
+ * configurado, la borra en el proveedor y pide la transcripción.
  */
 class DownloadCallRecordingJob implements ShouldQueue
 {
@@ -23,7 +24,8 @@ class DownloadCallRecordingJob implements ShouldQueue
 
     public int $tries = 5;
 
-    public function __construct(public int $callId) {}
+    /** @param  string  $kind  'voicemail' | 'recording' */
+    public function __construct(public int $callId, public string $kind = 'voicemail') {}
 
     public function backoff(): array
     {
@@ -34,12 +36,17 @@ class DownloadCallRecordingJob implements ShouldQueue
     {
         $call = Call::find($this->callId);
         $settings = TelephonySetting::current();
-        if (! $call || blank($call->voicemail_url) || filled($call->voicemail_path) || ! $settings->hasCredentials($call->provider)) {
+        $url = $this->kind === 'recording' ? $call?->recording_url : $call?->voicemail_url;
+        $pathColumn = $this->kind === 'recording' ? 'recording_path' : 'voicemail_path';
+
+        if (! $call || blank($url) || filled($call->{$pathColumn}) || ! $settings->hasCredentials($call->provider)) {
             return;
         }
 
+        $provider = TelephonyProviders::make($settings, $call->provider);
+
         try {
-            $file = TelephonyProviders::make($settings, $call->provider)->downloadRecording($call->voicemail_url);
+            $file = $provider->downloadRecording($url);
         } catch (TelephonyException $e) {
             // Recién grabado puede no estar listo todavía: se reintenta.
             if ($this->attempts() < $this->tries) {
@@ -54,6 +61,20 @@ class DownloadCallRecordingJob implements ShouldQueue
             return;
         }
 
-        $call->update(['voicemail_path' => MediaStore::putContents($file['contents'], MediaStore::APP, 'calls/voicemail', $file['extension'])]);
+        $folder = $this->kind === 'recording' ? 'calls/recordings' : 'calls/voicemail';
+        $call->update([$pathColumn => MediaStore::putContents($file['contents'], MediaStore::APP, $folder, $file['extension'])]);
+
+        // Ya está guardada aquí: se puede borrar en el proveedor (no ocupa espacio ni queda allá).
+        if ($this->kind === 'recording' && $settings->recording_delete_remote) {
+            try {
+                $provider->deleteRecording($call);
+            } catch (TelephonyException $e) {
+                report($e);
+            }
+        }
+
+        if ($settings->recording_transcribe && blank($call->transcript)) {
+            TranscribeCallJob::dispatch($call->id);
+        }
     }
 }

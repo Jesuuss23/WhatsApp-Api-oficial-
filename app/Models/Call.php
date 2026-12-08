@@ -25,6 +25,7 @@ class Call extends Model
         'started_at', 'answered_at', 'ended_at', 'duration', 'talk_seconds',
         'price', 'price_unit', 'price_checked_at',
         'voicemail_sid', 'voicemail_url', 'voicemail_path', 'voicemail_duration',
+        'recording_sid', 'recording_url', 'recording_path', 'recording_duration', 'transcript', 'summary', 'transcribed_at',
     ];
 
     protected $casts = [
@@ -36,6 +37,8 @@ class Call extends Model
         'talk_seconds' => 'integer',
         'price' => 'float',
         'voicemail_duration' => 'integer',
+        'recording_duration' => 'integer',
+        'transcribed_at' => 'datetime',
     ];
 
     public function contact()
@@ -51,6 +54,12 @@ class Call extends Model
     public function number()
     {
         return $this->belongsTo(TelephonyNumber::class, 'telephony_number_id');
+    }
+
+    /** Quién puede escuchar la grabación: con «calls.recordings», o el agente que la atendió. */
+    public function recordingVisibleTo(User $user): bool
+    {
+        return $user->can('calls.recordings') || ($this->user_id !== null && $this->user_id === $user->id);
     }
 
     public function isFinished(): bool

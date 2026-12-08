@@ -63,6 +63,7 @@ Route::middleware('throttle:webhooks')->group(function () {
     Route::post('/webhook/voice/{token}/bridge', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'bridge'])->name('webhooks.voice.bridge');
     Route::post('/webhook/voice/{token}/queue', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'queue'])->name('webhooks.voice.queue');
     Route::post('/webhook/voice/{token}/voicemail', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'voicemail'])->name('webhooks.voice.voicemail');
+    Route::post('/webhook/voice/{token}/recording', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'recording'])->name('webhooks.voice.recording');
     Route::post('/webhook/voice/{token}/status', [\App\Http\Controllers\Telephony\VoiceWebhookController::class, 'status'])->name('webhooks.voice.status');
     Route::post('/webhook/orders', \App\Http\Controllers\Orders\OrderStatusWebhookController::class)->name('webhooks.orders');
 });

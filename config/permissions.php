@@ -32,6 +32,8 @@ return [
         'personal_whatsapp'    => ['Administrador', 'Supervisor', 'Asesor'],
         // Telefonía (si el módulo está activo): ver el historial de llamadas.
         'calls'                => ['Administrador', 'Supervisor', 'Asesor'],
+        // Escuchar las grabaciones de cualquier llamada (sin esto, solo las que uno atendió).
+        'calls.recordings'     => ['Administrador', 'Supervisor'],
 
         // Logística
         'delivery'             => ['Administrador', 'Supervisor', 'Repartidor'],

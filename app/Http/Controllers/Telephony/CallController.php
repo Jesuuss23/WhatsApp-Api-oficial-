@@ -52,6 +52,7 @@ class CallController extends Controller
 
         $chats = $this->chatsFor($request, $calls->getCollection()->pluck('contact_id')->filter()->unique()->all());
 
+        $user = $request->user();
         $calls->through(fn (Call $c) => [
             'id' => $c->id,
             'started_at' => $c->started_at?->timezone('America/Lima')->format('d/m/Y H:i'),
@@ -74,6 +75,18 @@ class CallController extends Controller
             'voicemail' => $c->voicemail_path ? \App\Support\MediaStore::url($c->voicemail_path) : null,
             'voicemail_pending' => $c->voicemail_url && ! $c->voicemail_path,
             'voicemail_duration' => $c->voicemail_duration,
+            // Grabación de la llamada (y su transcripción): solo para quien puede escucharla.
+            // El mensaje de voz lo escucha todo el equipo, para devolver la llamada.
+            ...(($c->recording_url || $c->recording_path) && ! $c->recordingVisibleTo($user)
+                ? ['recording' => null, 'recording_pending' => false, 'recording_duration' => null, 'transcript' => null, 'summary' => null, 'recording_hidden' => true]
+                : [
+                    'recording' => $c->recording_path ? \App\Support\MediaStore::url($c->recording_path) : null,
+                    'recording_pending' => $c->recording_url && ! $c->recording_path,
+                    'recording_duration' => $c->recording_duration,
+                    'transcript' => $c->transcript,
+                    'summary' => $c->summary,
+                    'recording_hidden' => false,
+                ]),
         ]);
 
         return Inertia::render('Calls/Index', [
