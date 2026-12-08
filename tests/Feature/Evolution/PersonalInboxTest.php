@@ -108,6 +108,70 @@ class PersonalInboxTest extends TestCase
         $this->assertSame(1, Message::count());
     }
 
+    public function test_incoming_messages_from_anonymous_lid_chats_land_in_the_same_chat_as_the_phone_replies(): void
+    {
+        \App\Models\AiSetting::current()->update(['read_audio_enabled' => true, 'transcription_api_key' => 'sk-test-transcribe']);
+        $this->evo = [
+            'api.openai.com/v1/audio/transcriptions' => Http::response(['text' => 'Mándame la ubicación']),
+            '/chat/getBase64FromMediaMessage/' => Http::response(['base64' => base64_encode('OGGDATA'), 'mimetype' => 'audio/ogg; codecs=opus', 'fileName' => null]),
+        ];
+
+        // Lo que se escribe desde el celular trae el «@lid» y el número aparte.
+        $this->upsert($this->text('OUT1', 'Hola, te escribo yo', '208833445566@lid', fromMe: true, key: ['remoteJidAlt' => '51972230491@s.whatsapp.net', 'addressingMode' => 'lid']));
+        $chat = Conversation::sole();
+        $this->assertSame('208833445566@lid', Contact::sole()->whatsapp_lid, 'se recuerda el id anónimo del cliente');
+
+        // La respuesta del cliente llega con el número en otro campo, según la versión de Evolution.
+        $this->upsert($this->text('IN1', 'Hola!', '208833445566@lid', key: ['senderPn' => '51972230491@s.whatsapp.net']));
+        $this->upsert($this->text('IN2', 'Con dispositivo', '208833445566@lid', key: ['remoteJidAlt' => '51972230491:12@s.whatsapp.net']));
+        $this->upsert(['key' => ['remoteJid' => '208833445566@lid', 'fromMe' => false, 'id' => 'IN3'], 'senderPn' => '51972230491', 'pushName' => 'Rosa', 'message' => ['conversation' => 'En el mensaje']]);
+        // Y a veces llega solo con el «@lid»: se usa el número ya conocido.
+        $this->upsert($this->text('IN4', 'Solo lid', '208833445566@lid'));
+
+        $this->assertSame(1, Conversation::count(), 'todo queda en un solo chat');
+        $this->assertSame(1, Contact::count());
+        $this->assertSame(['Hola, te escribo yo', 'Hola!', 'Con dispositivo', 'En el mensaje', 'Solo lid'], Message::orderBy('id')->pluck('texto_cuerpo')->all());
+        $this->assertSame(['outgoing', 'incoming', 'incoming', 'incoming', 'incoming'], Message::orderBy('id')->pluck('direccion')->all());
+        $this->assertSame(4, $chat->fresh()->unread_count);
+
+        // Una nota de voz entrante por «@lid»: se guarda, se descarga y se transcribe para la IA.
+        $this->upsert(['key' => ['remoteJid' => '208833445566@lid', 'fromMe' => false, 'id' => 'AUD9'], 'message' => [
+            'audioMessage' => ['mimetype' => 'audio/ogg; codecs=opus', 'ptt' => true, 'seconds' => 3],
+        ]]);
+        $audio = Message::where('meta_message_id', 'evo:AUD9')->sole();
+        $this->assertSame($chat->id, $audio->conversation_id);
+        $this->assertSame('incoming', $audio->direccion);
+        $this->assertSame('OGGDATA', Storage::disk('public')->get(MessageAttachment::where('message_id', $audio->id)->sole()->ruta_archivo));
+        $this->assertSame('Mándame la ubicación', $audio->fresh()->transcripcion);
+        $this->assertSame('[Nota de voz transcrita] Mándame la ubicación', \App\Services\Ai\ConversationTranscript::describe($audio->fresh()));
+    }
+
+    public function test_messages_that_arrived_without_a_number_can_be_recovered_later(): void
+    {
+        // Un cliente nuevo escribe y el aviso trae solo su «@lid»: no hay a qué chat ponerlo.
+        $sent = now()->subHours(2)->startOfMinute();
+        $this->postJson(route('webhooks.evolution', $this->account->webhook_token), [
+            'event' => 'messages.upsert', 'instance' => $this->account->instance_name,
+            'data' => ['key' => ['remoteJid' => '777000111@lid', 'fromMe' => false, 'id' => 'LOST1'], 'pushName' => 'Nuevo', 'message' => ['conversation' => '¿Hacen delivery?'], 'messageTimestamp' => $sent->timestamp],
+        ], ['x-crm-token' => $this->account->webhook_token])->assertOk();
+        $this->assertSame(0, Message::count());
+        $this->assertStringContainsString('777000111@lid', (string) EvolutionWebhookEvent::latest('id')->value('error'), 'el registro dice por qué no entró');
+
+        // Luego se conoce su número (por ejemplo, al responderle desde el celular).
+        $this->upsert($this->text('OUT2', 'Sí, ¿a dónde?', '777000111@lid', fromMe: true, key: ['remoteJidAlt' => '51955000111@s.whatsapp.net']));
+
+        $this->artisan('personal-whatsapp:recover-messages')->expectsOutputToContain('Mensajes recuperados: 1')->assertSuccessful();
+        $lost = Message::where('meta_message_id', 'evo:LOST1')->sole();
+        $this->assertSame('¿Hacen delivery?', $lost->texto_cuerpo);
+        $this->assertSame('incoming', $lost->direccion);
+        $this->assertSame(Message::where('meta_message_id', 'evo:OUT2')->value('conversation_id'), $lost->conversation_id);
+        $this->assertTrue($lost->created_at->equalTo($sent), 'conserva la hora en que lo escribió');
+
+        // Correrlo otra vez no duplica nada.
+        $this->artisan('personal-whatsapp:recover-messages')->expectsOutputToContain('Mensajes recuperados: 0')->assertSuccessful();
+        $this->assertSame(2, Message::count());
+    }
+
     public function test_photos_are_downloaded_from_evolution(): void
     {
         $this->upsert(['key' => ['remoteJid' => '51987654321@s.whatsapp.net', 'fromMe' => false, 'id' => 'IMG1'], 'message' => [
