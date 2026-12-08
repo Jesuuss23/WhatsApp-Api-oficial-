@@ -25,9 +25,9 @@ class Twiml
     }
 
     /** Desvía la llamada a un número; al terminar, Twilio avisa a $action. */
-    public function dialNumber(string $number, string $action, int $timeout, ?string $callerId = null): self
+    public function dialNumber(string $number, string $action, int $timeout, ?string $callerId = null, ?string $recordCallback = null): self
     {
-        return $this->dial([['number', $number]], $action, $timeout, $callerId);
+        return $this->dial([['number', $number]], $action, $timeout, $callerId, $recordCallback);
     }
 
     /**
@@ -37,11 +37,15 @@ class Twiml
      *
      * @param  array<int, array{0: string, 1: string}>  $targets
      */
-    public function dial(array $targets, string $action, int $timeout, ?string $callerId = null): self
+    public function dial(array $targets, string $action, int $timeout, ?string $callerId = null, ?string $recordCallback = null): self
     {
         $attrs = 'action="'.self::e($action).'" method="POST" timeout="'.max(5, min(60, $timeout)).'" answerOnBridge="true"';
         if ($callerId) {
             $attrs .= ' callerId="'.self::e($callerId).'"';
+        }
+        // Grabación desde que contestan, en dos canales (cliente y agente por separado).
+        if ($recordCallback) {
+            $attrs .= ' record="record-from-answer-dual" recordingStatusCallback="'.self::e($recordCallback).'" recordingStatusCallbackMethod="POST"';
         }
 
         $nouns = '';

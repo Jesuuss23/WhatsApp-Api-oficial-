@@ -216,6 +216,20 @@ class TwilioClient implements TelephonyProviderInterface
         return ['contents' => $response->body(), 'extension' => str_ends_with(strtolower($url), '.wav') ? 'wav' : 'mp3'];
     }
 
+    public function deleteRecording(Call $call): void
+    {
+        if (blank($call->recording_sid)) {
+            return;
+        }
+        try {
+            $this->request('delete', '/Recordings/'.rawurlencode($call->recording_sid).'.json');
+        } catch (TwilioException $e) {
+            if ($e->getCode() !== 404) {
+                throw $e;
+            }
+        }
+    }
+
     /**
      * API Key para firmar los tokens del navegador. Se crea una sola vez en la
      * cuenta del cliente y se guarda cifrada.
@@ -304,7 +318,11 @@ class TwilioClient implements TelephonyProviderInterface
 
         try {
             /** @var Response $response */
-            $response = $method === 'post' ? $http->asForm()->post($url, $form) : $http->get($url);
+            $response = match ($method) {
+                'post' => $http->asForm()->post($url, $form),
+                'delete' => $http->delete($url),
+                default => $http->get($url),
+            };
         } catch (ConnectionException $e) {
             throw new TwilioException('No se pudo conectar con Twilio: '.$e->getMessage());
         }

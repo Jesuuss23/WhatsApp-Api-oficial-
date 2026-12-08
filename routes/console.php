@@ -13,6 +13,7 @@ Schedule::command('orders:tick')->everyMinute()->withoutOverlapping(10);
 Schedule::command('chats:route')->everyMinute()->withoutOverlapping(5);
 // Números personales recién actualizados o conectados: avisos de Evolution e historial de chats.
 Schedule::command('personal-whatsapp:sync-webhooks --pending')->everyTenMinutes()->withoutOverlapping(10);
+Schedule::command('telephony:purge-recordings')->dailyAt('04:00')->timezone('America/Lima')->withoutOverlapping(60);
 Schedule::command('whatsapp:sync-templates')->dailyAt('05:00')->timezone('America/Lima');
 Schedule::command('system:health')->everyFiveMinutes()->withoutOverlapping();
 

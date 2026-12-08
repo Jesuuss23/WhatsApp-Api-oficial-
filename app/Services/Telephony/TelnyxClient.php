@@ -250,6 +250,20 @@ class TelnyxClient implements TelephonyProviderInterface
         return ['contents' => $response->body(), 'extension' => $ext];
     }
 
+    public function deleteRecording(Call $call): void
+    {
+        if (blank($call->recording_sid) || blank($call->provider_account_sid)) {
+            return;
+        }
+        try {
+            $this->request('delete', '/texml/Accounts/'.rawurlencode($call->provider_account_sid).'/Recordings/'.rawurlencode($call->recording_sid).'.json');
+        } catch (TelephonyException $e) {
+            if ($e->getCode() !== 404) {
+                throw $e;
+            }
+        }
+    }
+
     /**
      * Conexión de credenciales del CRM (una por cuenta): agrupa las credenciales
      * SIP de los agentes. Solo acepta llamadas SIP de la misma cuenta.
@@ -345,6 +359,7 @@ class TelnyxClient implements TelephonyProviderInterface
             $response = match ($method) {
                 'post' => $http->asJson()->post($url, $data),
                 'patch' => $http->asJson()->patch($url, $data),
+                'delete' => $http->delete($url),
                 default => $http->get($url, $data),
             };
         } catch (ConnectionException $e) {

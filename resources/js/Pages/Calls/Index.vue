@@ -2,11 +2,11 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { dial, phone } from '@/lib/phone/store';
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 import {
-    Clock, MessageSquare, Voicemail, Phone, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Search, Settings2, Timer, Wallet,
+    Clock, CircleDot, FileText, MessageSquare, Voicemail, Phone, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Search, Settings2, Timer, Wallet,
 } from 'lucide-vue-next';
-import { PageHeader, UiBadge, UiButton, UiCard, UiEmpty, UiInput, UiPagination, UiSelect, UiStat, UiTable } from '@/Components/ui';
+import { PageHeader, UiBadge, UiButton, UiCard, UiEmpty, UiInput, UiModal, UiPagination, UiSelect, UiStat, UiTable } from '@/Components/ui';
 
 const props = defineProps({
     calls: Object,
@@ -31,6 +31,7 @@ function apply(extra = {}) {
 }
 
 const page = usePage();
+const detail = ref(null);
 const canCall = (c) => page.props.telephony?.browser && /^\+?\d{7,15}$/.test(c.customer || '');
 const tabs = [{ key: 'all', label: 'Todas' }, ...Object.entries(props.outcomes).map(([key, label]) => ({ key, label }))];
 
@@ -132,6 +133,11 @@ const numberOptions = [{ value: '', label: 'Todos los números' }, ...props.numb
                             <UiBadge :tone="lookOf(c).tone" dot>{{ lookOf(c).label }}</UiBadge>
                             <p v-if="c.answered_by" class="mt-1 text-xs text-fg-subtle">por {{ c.answered_by }}</p>
                             <audio v-if="c.voicemail" :src="c.voicemail" controls preload="none" class="mt-2 h-8 w-56 max-w-full" />
+                            <button v-if="c.recording || c.recording_pending || c.transcript" type="button" class="ui-link mt-1 flex items-center gap-1 text-xs" @click="detail = c">
+                                <CircleDot v-if="c.recording || c.recording_pending" class="h-3 w-3 text-danger" /><FileText v-else class="h-3 w-3" />
+                                {{ c.recording ? 'Escuchar grabación' : (c.recording_pending ? 'Grabación descargándose' : 'Ver transcripción') }}
+                            </button>
+                            <p v-else-if="c.recording_hidden" class="mt-1 text-xs text-fg-subtle">Grabada (sin permiso para escucharla)</p>
                             <p v-else-if="c.voicemail_pending" class="mt-1 text-xs text-fg-subtle">Mensaje de {{ secs(c.voicemail_duration) }}, descargando…</p>
                         </td>
                         <td class="text-fg-muted">{{ c.line }}</td>
@@ -155,5 +161,23 @@ const numberOptions = [{ value: '', label: 'Todos los números' }, ...props.numb
             </UiTable>
         </UiCard>
         <UiPagination :links="calls.links" />
+
+        <UiModal :show="!!detail" :title="detail ? (detail.contact_name || detail.customer) : ''" :description="detail ? `${detail.started_at} · ${detail.line}` : ''" size="lg" @close="detail = null">
+            <div v-if="detail" class="space-y-4">
+                <div v-if="detail.recording" class="rounded-xl bg-subtle/60 p-3">
+                    <p class="mb-2 flex items-center gap-1.5 text-xs font-medium text-fg-muted"><CircleDot class="h-3.5 w-3.5 text-danger" /> Grabación · {{ secs(detail.recording_duration) }}</p>
+                    <audio :src="detail.recording" controls preload="metadata" class="w-full" />
+                </div>
+                <p v-else-if="detail.recording_pending" class="text-sm text-fg-muted">La grabación se está descargando; vuelve en unos minutos.</p>
+                <div v-if="detail.summary" class="rounded-xl border border-primary/20 bg-primary-soft/40 p-3">
+                    <p class="mb-1 text-xs font-semibold text-primary">Resumen</p>
+                    <p class="whitespace-pre-line text-sm text-fg">{{ detail.summary }}</p>
+                </div>
+                <div v-if="detail.transcript">
+                    <p class="mb-1 text-xs font-semibold text-fg-muted">Transcripción</p>
+                    <p class="max-h-80 overflow-y-auto whitespace-pre-line rounded-xl border border-line p-3 text-sm leading-relaxed text-fg">{{ detail.transcript }}</p>
+                </div>
+            </div>
+        </UiModal>
     </AuthenticatedLayout>
 </template>

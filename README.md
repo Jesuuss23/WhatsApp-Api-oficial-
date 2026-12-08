@@ -247,6 +247,15 @@ Cada aviso de Twilio se valida con la firma `X-Twilio-Signature`. Las llamadas q
 - **Cola de espera** (solo con «Contestar en el navegador»). Si no hay agentes libres o no contestan, el cliente escucha el mensaje de espera y la música (`<Play>` + `<Redirect>` a `/webhook/voice/{token}/queue`), y se vuelve a timbrar a los disponibles. Pasada la espera máxima se desvía al celular o se pasa al buzón.
 - **Buzón de voz**: `<Record>` hasta 2 minutos. El mensaje se descarga del proveedor con las credenciales del cliente y se guarda en nuestro almacenamiento (el mismo de los archivos del chat). Se escucha en «Llamadas», donde la llamada queda como «Buzón de voz». La descarga necesita la cola corriendo.
 
+**Grabación de llamadas** (tarjeta «Grabación de llamadas», apagada por defecto):
+- Graba las llamadas entrantes y salientes desde que se contesta, en dos canales (`record="record-from-answer-dual"` en el `<Dial>`), con Twilio y con Telnyx.
+- **Aviso al cliente** (activo por defecto, texto editable): se dice después del saludo en las llamadas entrantes. En las salientes no se reproduce aviso; avisa al cliente de palabra si tu país lo exige.
+- La grabación se descarga a nuestro almacenamiento y, si está marcado «Borrar del proveedor», se elimina de Twilio o Telnyx al terminar la descarga.
+- **Retención**: con «Conservar grabaciones N días», `php artisan telephony:purge-recordings` (programado a diario a las 04:00, hora de Lima) borra el audio y conserva la transcripción y el resumen.
+- **Transcripción y resumen**: opcionales; usan la clave de transcripción (Whisper) y el motor de IA configurados en Ajustes de IA. Archivos de hasta 24 MB.
+- **Permisos**: escuchar y leer grabaciones requiere `calls.recordings` (Administrador y Supervisor por defecto); el agente que atendió la llamada siempre puede escuchar la suya. Los buzones de voz los siguen viendo todos los que ven «Llamadas».
+- Descarga, transcripción y purga necesitan la cola y el scheduler corriendo.
+
 Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `https`, porque Twilio firma la URL exacta que tiene configurada.
 
 ## Alertas instantáneas

@@ -45,6 +45,8 @@ class TelephonySetting extends Model
         '7' => [],
     ];
 
+    public const DEFAULT_RECORDING_NOTICE = 'Esta llamada puede ser grabada para mejorar nuestra atención.';
+
     public const DEFAULT_GREETING = 'Gracias por llamar. En un momento te atendemos.';
 
     public const DEFAULT_UNAVAILABLE = 'En este momento no podemos atenderte. Escríbenos por WhatsApp a este mismo número y te respondemos pronto.';
@@ -55,6 +57,8 @@ class TelephonySetting extends Model
         'last_verified_at', 'last_error', 'last_webhook_at',
         'business_hours_enabled', 'business_hours', 'after_hours_message', 'queue_enabled', 'queue_max_wait',
         'hold_music_url', 'hold_message', 'voicemail_enabled', 'voicemail_message',
+        'record_calls', 'recording_notice', 'recording_notice_text', 'recording_delete_remote',
+        'recording_retention_days', 'recording_transcribe', 'recording_summarize',
     ];
 
     protected $hidden = ['auth_token', 'twilio_api_key_secret', 'telnyx_api_key', 'telnyx_public_key', 'webhook_token'];
@@ -72,6 +76,12 @@ class TelephonySetting extends Model
         'queue_enabled' => 'boolean',
         'queue_max_wait' => 'integer',
         'voicemail_enabled' => 'boolean',
+        'record_calls' => 'boolean',
+        'recording_notice' => 'boolean',
+        'recording_delete_remote' => 'boolean',
+        'recording_retention_days' => 'integer',
+        'recording_transcribe' => 'boolean',
+        'recording_summarize' => 'boolean',
         'last_verified_at' => 'datetime',
         'last_webhook_at' => 'datetime',
     ];
@@ -151,6 +161,16 @@ class TelephonySetting extends Model
     public function voicemailText(): string
     {
         return filled($this->voicemail_message) ? $this->voicemail_message : self::DEFAULT_VOICEMAIL;
+    }
+
+    /** Aviso que escucha el cliente antes de conectar una llamada que se graba. */
+    public function recordingNoticeText(): ?string
+    {
+        if (! $this->record_calls || ! $this->recording_notice) {
+            return null;
+        }
+
+        return filled($this->recording_notice_text) ? $this->recording_notice_text : self::DEFAULT_RECORDING_NOTICE;
     }
 
     public function greetingText(): string

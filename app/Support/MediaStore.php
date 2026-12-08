@@ -45,6 +45,7 @@ class MediaStore
         ['ia_resources', 'path'],
         ['automation_steps', 'attachment_path'],
         ['calls', 'voicemail_path'],
+        ['calls', 'recording_path'],
     ];
 
     /** Columnas JSON (grafos de flujos) que pueden nombrar archivos en sus nodos. */

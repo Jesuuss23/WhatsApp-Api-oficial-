@@ -39,7 +39,8 @@ class VoiceWebhookController extends Controller
             return $this->finish($settings, $call, Twiml::make()->say($settings->afterHoursText()));
         }
 
-        $twiml = Twiml::make()->say($settings->greeting);
+        // Saludo y, si se graba, el aviso (una sola vez, no en cada vuelta de la cola).
+        $twiml = Twiml::make()->say($settings->greeting)->say($settings->inbound_mode === 'message' ? null : $settings->recordingNoticeText());
 
         return match ($settings->inbound_mode) {
             'browser' => $this->agentsOrQueue($settings, $call, $twiml),
@@ -117,11 +118,37 @@ class VoiceWebhookController extends Controller
         return Twiml::make()->say('Gracias, recibimos tu mensaje. Te llamaremos pronto.')->hangup()->response();
     }
 
+    /** Grabación de la llamada: el proveedor avisa aquí cuando el audio está listo. */
+    public function recording(Request $request, string $token)
+    {
+        $this->authorizeProvider($request, $token);
+        $p = $this->params($request);
+        $call = Call::where('provider_sid', (string) ($p['CallSid'] ?? ''))->first();
+        $url = (string) ($p['RecordingUrl'] ?? '');
+        $status = (string) ($p['RecordingStatus'] ?? 'completed');
+
+        if ($call && $url !== '' && $status === 'completed' && blank($call->recording_url)) {
+            $call->update([
+                'recording_sid' => filled($p['RecordingSid'] ?? null) ? mb_substr((string) $p['RecordingSid'], 0, 128) : null,
+                'recording_url' => $url,
+                'recording_duration' => (int) ($p['RecordingDuration'] ?? 0) ?: null,
+            ]);
+            DownloadCallRecordingJob::dispatch($call->id, 'recording')->delay(now()->addSeconds(10));
+        }
+
+        return response()->noContent();
+    }
+
+    private function recordUrl(TelephonySetting $settings): ?string
+    {
+        return $settings->record_calls ? route('webhooks.voice.recording', $settings->webhook_token) : null;
+    }
+
     /** Timbra a los agentes disponibles; si no hay, el cliente espera o se pasa al respaldo. */
     private function agentsOrQueue(TelephonySetting $settings, Call $call, Twiml $twiml)
     {
         if ($targets = $this->agentTargets($settings)) {
-            return $twiml->dial($targets, $this->dialUrl($settings, 'agents'), $settings->ring_seconds ?: 25, $this->callerId($call))->response();
+            return $twiml->dial($targets, $this->dialUrl($settings, 'agents'), $settings->ring_seconds ?: 25, $this->callerId($call), $this->recordUrl($settings))->response();
         }
 
         return $this->canWait($settings, $call)
@@ -148,7 +175,7 @@ class VoiceWebhookController extends Controller
     private function forwardOrFinish(TelephonySetting $settings, Call $call, Twiml $twiml)
     {
         if (filled($settings->forward_to)) {
-            return $twiml->dialNumber($settings->forward_to, $this->dialUrl($settings, 'forward'), $settings->ring_seconds ?: 25, $this->callerId($call))->response();
+            return $twiml->dialNumber($settings->forward_to, $this->dialUrl($settings, 'forward'), $settings->ring_seconds ?: 25, $this->callerId($call), $this->recordUrl($settings))->response();
         }
 
         return $this->finish($settings, $call, $twiml);
@@ -188,7 +215,7 @@ class VoiceWebhookController extends Controller
         $call->update(['status' => 'in-progress']);
 
         return Twiml::make()
-            ->dialNumber($call->to, $this->dialUrl($settings, 'outbound'), 40, $call->from)
+            ->dialNumber($call->to, $this->dialUrl($settings, 'outbound'), 40, $call->from, $this->recordUrl($settings))
             ->response();
     }
 

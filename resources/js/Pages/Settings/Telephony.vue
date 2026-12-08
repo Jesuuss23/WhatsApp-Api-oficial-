@@ -4,7 +4,7 @@ import { router, useForm } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
 import axios from 'axios';
 import {
-    Calculator, CheckCircle2, Clock3, Headset, Pause, Play, Copy, ExternalLink, KeyRound, Loader2, Phone, PhoneCall, PhoneForwarded, PhoneIncoming,
+    Calculator, CheckCircle2, CircleDot, Clock3, Headset, Pause, Play, Copy, ExternalLink, KeyRound, Loader2, Phone, PhoneCall, PhoneForwarded, PhoneIncoming,
     Plus, RefreshCw, ShieldCheck, Trash2, Voicemail,
 } from 'lucide-vue-next';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty, UiField, UiInput, UiModal, UiSwitch, UiTabs, UiTextarea } from '@/Components/ui';
@@ -40,6 +40,13 @@ const form = useForm({
     hold_message: props.settings.hold_message || '',
     voicemail_enabled: props.settings.voicemail_enabled,
     voicemail_message: props.settings.voicemail_message || '',
+    record_calls: props.settings.record_calls,
+    recording_notice: props.settings.recording_notice,
+    recording_notice_text: props.settings.recording_notice_text || '',
+    recording_delete_remote: props.settings.recording_delete_remote,
+    recording_retention_days: props.settings.recording_retention_days || '',
+    recording_transcribe: props.settings.recording_transcribe,
+    recording_summarize: props.settings.recording_summarize,
 });
 
 // --- Horario ---------------------------------------------------------------------
@@ -140,7 +147,7 @@ const calc = reactive({
     numbers: Math.max(1, props.numbers.length),
     inbound: 300,
     outbound: 100,
-    record: false,
+    record: props.settings.record_calls,
 });
 
 const currency = computed(() => form.rates.currency || 'USD');
@@ -393,6 +400,41 @@ const steps = computed(() => [
                                     <UiTextarea v-model="form.voicemail_message" rows="2" :placeholder="defaults.voicemail_message" />
                                 </UiField>
                             </div>
+                        </div>
+                    </div>
+                </UiCard>
+
+                <!-- Grabación -->
+                <UiCard>
+                    <div class="mb-4 flex items-center gap-3">
+                        <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-danger-soft text-danger"><CircleDot class="h-4 w-4" /></span>
+                        <div>
+                            <h3 class="font-semibold text-fg">Grabación de llamadas</h3>
+                            <p class="text-sm text-fg-muted">Se graba desde que contestan, en dos canales, y el audio se guarda en tu almacenamiento.</p>
+                        </div>
+                    </div>
+                    <div class="grid gap-5 lg:grid-cols-2">
+                        <div class="space-y-4">
+                            <UiSwitch v-model="form.record_calls" label="Grabar llamadas" description="Entrantes y salientes. Escuchan las grabaciones los administradores y supervisores, y cada agente las suyas." @update:model-value="(v) => (calc.record = v)" />
+                            <template v-if="form.record_calls">
+                                <UiSwitch v-model="form.recording_notice" label="Avisar al cliente que se graba" description="Se dice al entrar la llamada, antes de pasarla. Recomendado." />
+                                <UiField v-if="form.recording_notice" label="Aviso" :error="form.errors.recording_notice_text">
+                                    <UiInput v-model="form.recording_notice_text" :placeholder="defaults.recording_notice_text" />
+                                </UiField>
+                                <p class="text-xs text-fg-subtle">En las llamadas salientes el aviso no suena: menciónalo al saludar.</p>
+                            </template>
+                        </div>
+                        <div v-if="form.record_calls" class="space-y-4">
+                            <UiSwitch v-model="form.recording_delete_remote" :label="`Borrar de ${formProviderName} al descargarla`" description="Queda solo en tu almacenamiento y no pagas por guardarla allá." />
+                            <UiField label="Conservar grabaciones (días)" hint="Vacío = para siempre. Al vencer se borra el audio; la transcripción se queda." :error="form.errors.recording_retention_days">
+                                <UiInput v-model.number="form.recording_retention_days" type="number" min="1" max="3650" placeholder="Para siempre" class="w-40" />
+                            </UiField>
+                            <UiSwitch v-model="form.recording_transcribe" label="Transcribir (también los mensajes de voz)"
+                                :description="settings.has_transcription_key ? 'Con la llave de audios de la IA (Whisper).' : 'Primero pon la «Llave OpenAI para audios» en Motor de IA.'"
+                                :disabled="!settings.has_transcription_key" />
+                            <UiSwitch v-if="form.recording_transcribe" v-model="form.recording_summarize" label="Resumen con IA"
+                                :description="settings.has_ai ? 'Motivo, acuerdos y siguiente paso, con el motor de IA (cuenta en su gasto).' : 'Configura el Motor de IA para usarlo.'"
+                                :disabled="!settings.has_ai" />
                         </div>
                     </div>
                 </UiCard>

@@ -104,4 +104,11 @@ interface TelephonyProviderInterface
      * @throws TelephonyException
      */
     public function downloadRecording(string $url): array;
+
+    /**
+     * Borra la grabación en el proveedor (ya quedó en nuestro almacenamiento).
+     *
+     * @throws TelephonyException
+     */
+    public function deleteRecording(Call $call): void;
 }
