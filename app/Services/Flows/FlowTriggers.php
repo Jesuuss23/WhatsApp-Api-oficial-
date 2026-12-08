@@ -142,6 +142,10 @@ class FlowTriggers
     public function orderChanged(Order $order): void
     {
         $conversation = $order->conversation_id ? Conversation::find($order->conversation_id) : null;
+        if ($conversation?->personal_account_id) {
+            // Pedido tomado en un chat de un número personal: el flujo usa el chat oficial del cliente.
+            $conversation = Conversation::openFor($conversation->contact_id);
+        }
         if (! $conversation) {
             return;
         }
@@ -202,7 +206,7 @@ class FlowTriggers
             $candidates = Message::whereIn('id', $lastIds)
                 ->where('created_at', '<=', $threshold)
                 ->when($who === 'customer', fn ($q) => $q->where('direccion', 'outgoing'))
-                ->whereHas('conversation', fn ($q) => $q->where('estado', '!=', 'cerrada'))
+                ->whereHas('conversation', fn ($q) => $q->where('estado', '!=', 'cerrada')->whereNull('personal_account_id'))
                 ->limit(200)->get();
 
             foreach ($candidates as $last) {
@@ -228,7 +232,8 @@ class FlowTriggers
                 continue;
             }
 
-            $conversations = Conversation::where('estado', '!=', 'cerrada')
+            // Los flujos van solo por la línea oficial, nunca por un número personal.
+            $conversations = Conversation::where('estado', '!=', 'cerrada')->whereNull('personal_account_id')
                 ->whereHas('contact.tags', fn ($q) => $q->whereIn('tags.id', $config['tag_ids']))
                 ->whereDoesntHave('flowRuns', fn ($q) => $q->where('flow_id', $flow->id)->where('is_test', false))
                 ->limit(100)->get();
@@ -266,7 +271,7 @@ class FlowTriggers
                 ->distinct()->limit($limit)->pluck('contact_id');
 
             foreach ($contactIds as $contactId) {
-                $conversation = Conversation::where('contact_id', $contactId)->latest('id')->first();
+                $conversation = $this->conversationFor((int) $contactId);
                 if ($conversation && $this->engine->start($flow, $conversation, ['event' => 'scheduled'])) {
                     $started++;
                 }
@@ -319,6 +324,6 @@ class FlowTriggers
     private function conversationFor(int $contactId): ?Conversation
     {
         return Conversation::openFor($contactId)
-            ?? (Contact::find($contactId) ? Conversation::where('contact_id', $contactId)->latest('id')->first() : null);
+            ?? (Contact::find($contactId) ? Conversation::where('contact_id', $contactId)->whereNull('personal_account_id')->latest('id')->first() : null);
     }
 }

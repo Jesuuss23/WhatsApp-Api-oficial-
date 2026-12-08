@@ -234,6 +234,43 @@ class PersonalInboxTest extends TestCase
         $this->assertSame(1, Message::count());
     }
 
+    public function test_campaigns_and_automations_only_use_official_lines(): void
+    {
+        config(['services.whatsapp.token' => 'token-de-prueba-largo', 'services.whatsapp.phone_number_id' => '123']);
+        // Clientes que solo hablaron con el número personal: uno con número y otro solo con «@lid».
+        $this->upsert($this->text('P1', 'Hola amigo', '51911100001@s.whatsapp.net'));
+        $this->upsert($this->text('P2', 'Hola', '555444333@lid'));
+        $personalOnly = Contact::where('whatsapp_id', '51911100001')->sole();
+        // Cliente de la línea oficial, y otro que habló por los dos.
+        $official = Contact::create(['whatsapp_id' => '51911100002']);
+        Conversation::create(['contact_id' => $official->id, 'estado' => 'bot']);
+        $both = Contact::create(['whatsapp_id' => '51911100003']);
+        Conversation::create(['contact_id' => $both->id, 'estado' => 'bot']);
+        Conversation::create(['contact_id' => $both->id, 'estado' => 'humano', 'personal_account_id' => $this->account->id]);
+        // Cliente sin chats (por ejemplo, importado o de un pedido): es de la línea oficial.
+        $imported = Contact::create(['whatsapp_id' => '51911100004']);
+
+        $campaigns = app(\App\Services\Messaging\CampaignService::class);
+        $this->assertEqualsCanonicalizing([$official->id, $both->id, $imported->id], $campaigns->audience([])->pluck('id')->all(), 'la campaña no llega a quienes solo usan Evolution');
+        // «Escribieron en los últimos días» cuenta solo los mensajes de la línea oficial.
+        $this->assertSame([], $campaigns->audience(['active_days' => 7])->pluck('id')->all());
+        $this->assertFalse(\App\Services\Messaging\CustomerNotifier::reachable(Contact::where('whatsapp_id', '555444333@lid')->sole()));
+
+        // Un aviso automático pedido sobre un chat personal sale por el chat oficial del cliente, nunca por Evolution.
+        $personalChat = Conversation::where('contact_id', $personalOnly->id)->sole();
+        $message = app(\App\Services\Ai\BotMessenger::class)->text($personalChat, 'Tu pedido salió', 'notice');
+        $this->assertNull($message->conversation->personal_account_id);
+        $this->assertNotSame($personalChat->id, $message->conversation_id);
+        $this->assertSame(0, \App\Models\PersonalMessage::count());
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/message/send'));
+
+        // La etiqueta 24H (ventana de la línea oficial) no se pone por chats personales.
+        Message::query()->update(['created_at' => now()->subDays(2)]);
+        Message::where('conversation_id', '!=', $personalChat->id)->delete();
+        $this->artisan('tags:inactive-contacts')->assertSuccessful();
+        $this->assertSame(0, \DB::table('contact_tag')->count());
+    }
+
     public function test_photos_are_downloaded_from_evolution(): void
     {
         $this->upsert(['key' => ['remoteJid' => '51987654321@s.whatsapp.net', 'fromMe' => false, 'id' => 'IMG1'], 'message' => [

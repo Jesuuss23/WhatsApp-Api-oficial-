@@ -19,7 +19,8 @@ class TagInactiveContacts extends Command
         );
 
         // Obtener conversaciones no cerradas cuyo último mensaje tenga más de 24 horas
-        $conversations = Conversation::where('estado', '!=', 'cerrada')
+        // Solo la línea oficial: la etiqueta 24H es por su ventana de 24 horas.
+        $conversations = Conversation::where('estado', '!=', 'cerrada')->whereNull('personal_account_id')
             ->whereHas('messages', function ($query) {
                 $query->where('created_at', '<', now()->subDay());
             })

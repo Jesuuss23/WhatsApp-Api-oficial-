@@ -31,6 +31,8 @@ class CustomerNotifier
         if (! $contact || ! self::reachable($contact)) {
             return ['status' => 'skipped', 'reason' => 'El cliente no tiene un número válido.'];
         }
+        // Los avisos salen solo por la línea oficial, en su chat (y con su ventana de 24 h).
+        $conversation = BotMessenger::official($conversation);
 
         $text = trim(MessageVars::render((string) ($event['text'] ?? ''), $vars));
 
@@ -63,7 +65,9 @@ class CustomerNotifier
 
     public static function reachable(Contact $contact): bool
     {
-        return $contact->isWhatsApp() && filled($contact->whatsapp_id) && ! str_starts_with((string) $contact->whatsapp_id, 'anon-');
+        // Un id anónimo de WhatsApp («…@lid») o un grupo no tienen número al que escribir por la API.
+        return $contact->isWhatsApp() && filled($contact->whatsapp_id) && ! str_starts_with((string) $contact->whatsapp_id, 'anon-')
+            && ! str_contains((string) $contact->whatsapp_id, '@');
     }
 
     // ------------------------------------------------------------------
