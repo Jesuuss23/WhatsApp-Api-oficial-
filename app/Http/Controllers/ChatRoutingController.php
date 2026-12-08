@@ -37,7 +37,7 @@ class ChatRoutingController extends Controller
                 'available' => $row['available'],
                 'reason' => $row['reason'],
             ])->values(),
-            'waiting' => Conversation::whereIn('estado', Conversation::HUMAN_STATES)->whereNull('user_id')->whereNotNull('queued_at')->count(),
+            'waiting' => Conversation::whereIn('estado', Conversation::HUMAN_STATES)->whereNull('user_id')->whereNull('personal_account_id')->whereNotNull('queued_at')->count(),
             'days' => ChatRouter::DAYS,
         ]);
     }

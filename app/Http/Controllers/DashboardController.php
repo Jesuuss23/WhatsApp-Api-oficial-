@@ -26,10 +26,10 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'greeting' => $this->greeting(),
-            'chat' => $can('chat') ? fn () => $this->chatStats($today) : null,
+            'chat' => $can('chat') ? fn () => $this->chatStats($user, $today) : null,
             'sales' => ($can('orders') || $can('reports')) ? fn () => $this->salesStats($today) : null,
             'delivery' => $can('delivery') ? fn () => $this->deliveryStats($user->id, $today) : null,
-            'waiting' => $can('chat') ? fn () => $this->waitingChats() : [],
+            'waiting' => $can('chat') ? fn () => $this->waitingChats($user) : [],
             'recentOrders' => $can('orders') ? fn () => $this->recentOrders() : [],
             'aiSpend' => ($can('ai.manage') || $can('reports')) ? fn () => self::aiSpend() : null,
         ]);
@@ -65,16 +65,17 @@ class DashboardController extends Controller
         return $h < 12 ? 'Buenos días' : ($h < 19 ? 'Buenas tardes' : 'Buenas noches');
     }
 
-    private function chatStats(Carbon $today): array
+    /** Cifras de los chats que el usuario puede ver: los de un número personal, solo si se lo autorizaron. */
+    private function chatStats(\App\Models\User $user, Carbon $today): array
     {
-        $open = Conversation::where('estado', '!=', 'cerrada');
+        $open = Conversation::visibleTo($user)->where('estado', '!=', 'cerrada');
 
         return [
             'open' => (clone $open)->count(),
             'unread' => (clone $open)->where('unread_count', '>', 0)->count(),
             'with_ai' => (clone $open)->where('estado', 'bot')->count(),
             'unassigned' => (clone $open)->where('estado', '!=', 'bot')->whereNull('user_id')->count(),
-            'first_response_minutes' => $this->firstResponseMinutes($today),
+            'first_response_minutes' => $this->firstResponseMinutes($user, $today),
             'ai_conversion' => $this->aiConversion($today),
         ];
     }
@@ -83,9 +84,10 @@ class DashboardController extends Controller
      * Promedio (minutos) entre el primer mensaje del cliente en el día y la
      * primera respuesta posterior (de un asesor, la IA o un flujo).
      */
-    private function firstResponseMinutes(Carbon $today): ?float
+    private function firstResponseMinutes(\App\Models\User $user, Carbon $today): ?float
     {
         $firsts = Message::where('direccion', 'incoming')
+            ->whereIn('conversation_id', Conversation::visibleTo($user)->select('id'))
             ->where('created_at', '>=', $today)
             ->groupBy('conversation_id')
             ->select('conversation_id', DB::raw('min(created_at) as first_in'))
@@ -152,10 +154,13 @@ class DashboardController extends Controller
         ];
     }
 
-    /** Chats cuyo último mensaje es del cliente y no los atiende la IA (más antiguos primero). */
-    private function waitingChats(): array
+    /**
+     * Chats cuyo último mensaje es del cliente y no los atiende la IA (más antiguos primero).
+     * Los de un número personal solo aparecen a su dueño y a quienes él autorizó.
+     */
+    private function waitingChats(\App\Models\User $user): array
     {
-        return Conversation::with(['contact', 'messages' => fn ($q) => $q->latest('id')->limit(1)])
+        return Conversation::visibleTo($user)->with(['contact', 'messages' => fn ($q) => $q->latest('id')->limit(1)])
             ->where('estado', '!=', 'cerrada')
             ->where('estado', '!=', 'bot')
             ->where('unread_count', '>', 0)

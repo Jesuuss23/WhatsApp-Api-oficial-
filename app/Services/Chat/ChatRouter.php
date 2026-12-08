@@ -184,7 +184,8 @@ class ChatRouter
 
         [$assigned, $user] = DB::transaction(function () use ($conversation, $by) {
             $fresh = Conversation::whereKey($conversation->id)->lockForUpdate()->first();
-            if (! $fresh || $fresh->user_id || ! in_array($fresh->estado, Conversation::HUMAN_STATES, true)) {
+            // Los chats de un número personal son privados de su dueño: el reparto no los toca.
+            if (! $fresh || $fresh->user_id || $fresh->personal_account_id || ! in_array($fresh->estado, Conversation::HUMAN_STATES, true)) {
                 return [null, null];
             }
 
@@ -233,7 +234,7 @@ class ChatRouter
         }
 
         $assigned = 0;
-        $waiting = Conversation::whereIn('estado', Conversation::HUMAN_STATES)->whereNull('user_id')
+        $waiting = Conversation::whereIn('estado', Conversation::HUMAN_STATES)->whereNull('user_id')->whereNull('personal_account_id')
             ->whereNotNull('queued_at')->orderBy('queued_at')->limit(200)->get();
         foreach ($waiting as $conversation) {
             if (! $this->route($conversation)) {
@@ -250,7 +251,7 @@ class ChatRouter
     private function alertLongWaits(): void
     {
         $minutes = max(1, $this->settings()->alert_after_minutes ?: 10);
-        $late = Conversation::with('contact')->whereIn('estado', Conversation::HUMAN_STATES)->whereNull('user_id')
+        $late = Conversation::with('contact')->whereIn('estado', Conversation::HUMAN_STATES)->whereNull('user_id')->whereNull('personal_account_id')
             ->whereNotNull('queued_at')->where('queued_at', '<=', now()->subMinutes($minutes))
             ->whereNull('queue_alerted_at')->orderBy('queued_at')->get();
         if ($late->isEmpty()) {
@@ -274,7 +275,7 @@ class ChatRouter
      */
     public function queueOpenChats(): int
     {
-        return Conversation::whereIn('estado', Conversation::HUMAN_STATES)->whereNull('user_id')->whereNull('queued_at')
+        return Conversation::whereIn('estado', Conversation::HUMAN_STATES)->whereNull('user_id')->whereNull('queued_at')->whereNull('personal_account_id')
             ->where('updated_at', '>=', now()->subDay())
             ->update(['queued_at' => now()]);
     }

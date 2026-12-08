@@ -111,6 +111,21 @@ class ChatRoutingTest extends TestCase
         $this->assertSame(0, Conversation::whereIn('user_id', [$offShift->id, $paused->id])->count());
     }
 
+    public function test_personal_number_chats_are_never_routed_to_other_agents(): void
+    {
+        $agent = $this->agent();
+        $owner = User::factory()->role('Asesor')->create();
+        $account = \App\Models\PersonalAccount::create(['name' => 'Celular', 'user_id' => $owner->id, 'status' => 'connected']);
+
+        $chat = $this->chat('humano', ['personal_account_id' => $account->id]);
+        $chat->forceFill(['queued_at' => now()->subHour()])->saveQuietly();
+        $this->assertNull(app(\App\Services\Chat\ChatRouter::class)->route($chat));
+        app(\App\Services\Chat\ChatRouter::class)->routeWaiting();
+
+        $this->assertNull($chat->fresh()->user_id, 'nadie más recibe un chat de un número personal');
+        $this->assertSame(0, $agent->notifications()->count());
+    }
+
     public function test_equal_load_rotates_to_whoever_waited_longest(): void
     {
         $a = $this->agent(self::WORKDAY, ['last_chat_assigned_at' => now()->subMinutes(5)]);
