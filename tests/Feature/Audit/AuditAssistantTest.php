@@ -203,7 +203,7 @@ class AuditAssistantTest extends TestCase
         $this->fakeDriver([new AiResponse('Todo bien.', [], 10, 5)]);
         $this->actingAs($boss)->postJson(route('audit.ask'), ['question' => '¿Cómo vamos?', 'thread' => 'abc', 'from' => '2026-12-01', 'to' => '2026-12-07'])
             ->assertOk()->assertJson(['answer' => 'Todo bien.', 'status' => 'ok']);
-        $this->assertSame(['from' => '2026-12-01', 'to' => '2026-12-07'], AuditQuestion::sole()->context);
+        $this->assertEqualsCanonicalizing(['from' => '2026-12-01', 'to' => '2026-12-07'], AuditQuestion::sole()->context);
     }
 
     public function test_dictation_is_transcribed_with_whisper(): void

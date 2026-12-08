@@ -177,6 +177,7 @@ class AuditToolbox
             ->when(self::operator($a), fn ($q, $u) => $q->where('user_id', $u))
             ->when($a['resultado'] ?? null, fn ($q, $v) => $q->where('outcome', $v));
         $total = (clone $q)->count();
+        $byOutcome = (clone $q)->selectRaw('outcome, COUNT(*) as total')->groupBy('outcome')->pluck('total', 'outcome')->map(fn ($v) => (int) $v)->all();
         $canListen = $this->user?->can('calls.recordings') ?? false;
 
         $rows = $q->latest('started_at')->limit(self::MAX_ROWS)->get()->map(fn (Call $c) => [
@@ -190,7 +191,7 @@ class AuditToolbox
             'resumen' => $canListen || ($this->user && $c->user_id === $this->user->id) ? $c->summary : null,
         ]);
 
-        return ['total' => $total, 'por_resultado' => (clone $q)->selectRaw('outcome, COUNT(*) as total')->groupBy('outcome')->pluck('total', 'outcome')->all(), 'filas' => $rows->all()];
+        return ['total' => $total, 'por_resultado' => $byOutcome, 'filas' => $rows->all()];
     }
 
     private function pending(array $a): array
