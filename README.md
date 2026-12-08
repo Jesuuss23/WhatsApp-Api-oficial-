@@ -288,6 +288,26 @@ Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `htt
 
 Cada herramienta devuelve como mucho 40 filas, así la respuesta es rápida y barata. El asistente recuerda las últimas 4 preguntas del mismo hilo. Se puede elegir su modelo en «Resúmenes diarios → Ajustes». Su gasto cuenta en el tope de la IA. Nada de esto incluye los números personales de Evolution.
 
+## Sesiones de auditoría, acta y compromisos
+
+**Reportes → Sesiones de auditoría** (permiso `audit`). El supervisor crea una auditoría con un periodo y los operadores a revisar. La sesión muestra:
+
+- Las métricas de cada operador en ese periodo.
+- Los compromisos anteriores, para marcarlos como cumplidos, pendientes o descartados, con una nota.
+- El asistente: sus preguntas y respuestas entran al acta.
+- Los apuntes de la reunión, que se guardan solos.
+
+**Grabar reunión** es opcional y pide confirmar que se avisó a todos. El audio se graba liviano (16 kbps, una hora cabe en el límite de 25 MB de Whisper). Se transcribe **una sola vez al cerrar** y después se borra: solo queda el texto.
+
+Al **cerrar**, `GenerateAuditMinutesJob` hace una sola llamada de IA con las métricas, los compromisos anteriores, las preguntas, los apuntes y la transcripción. Arma el acta:
+- Un resumen general.
+- Fortalezas, cuellos de botella y recomendaciones por operador.
+- Hasta 8 compromisos con responsable y fecha límite.
+
+Los compromisos también se agregan a mano. Si la IA falla, «Intentar de nuevo» regenera el acta.
+
+Cada operador ve los suyos en **Atención → Mis compromisos** y los marca como cumplidos. La siguiente auditoría los muestra, y el asistente los consulta con la herramienta `compromisos`.
+
 ## Google Contacts
 
 Opcional, apagado por defecto: **Configuración → Google Contacts** (solo Superadministrador, permiso `google_contacts.manage`).

@@ -21,7 +21,7 @@ class AuditAssistantController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $thread = (string) ($request->query('thread') ?: AuditQuestion::where('user_id', $user->id)->latest('id')->value('thread') ?: Str::uuid());
+        $thread = (string) ($request->query('thread') ?: AuditQuestion::where('user_id', $user->id)->whereNull('audit_id')->latest('id')->value('thread') ?: Str::uuid());
         $today = now(DailyChatMetrics::TZ)->toDateString();
         [$weekStart] = PeriodSummarizer::weekBounds($today);
         $ai = AiSetting::current();
@@ -30,7 +30,7 @@ class AuditAssistantController extends Controller
             'thread' => $thread,
             'messages' => AuditQuestion::where('user_id', $user->id)->where('thread', $thread)->oldest('id')->limit(50)->get()
                 ->map(fn (AuditQuestion $q) => self::present($q)),
-            'threads' => AuditQuestion::where('user_id', $user->id)
+            'threads' => AuditQuestion::where('user_id', $user->id)->whereNull('audit_id')
                 ->selectRaw('thread, MIN(id) as first_id, MAX(created_at) as last_at, COUNT(*) as total')
                 ->groupBy('thread')->orderByDesc('last_at')->limit(15)->get()
                 ->map(fn ($t) => [
@@ -54,11 +54,12 @@ class AuditAssistantController extends Controller
             'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
             'user_id' => 'nullable|integer|exists:users,id',
+            'audit_id' => 'nullable|integer|exists:audits,id',
         ]);
 
         $q = $assistant->ask($request->user(), trim($data['question']), $data['thread'], [
             'from' => $data['from'] ?? null, 'to' => $data['to'] ?? null, 'user_id' => $data['user_id'] ?? null,
-        ]);
+        ], isset($data['audit_id']) ? \App\Models\Audit::find($data['audit_id']) : null);
 
         return response()->json(self::present($q));
     }
@@ -85,7 +86,7 @@ class AuditAssistantController extends Controller
         return response()->json(['text' => trim($text)]);
     }
 
-    private static function present(AuditQuestion $q): array
+    public static function present(AuditQuestion $q): array
     {
         return [
             'id' => $q->id,

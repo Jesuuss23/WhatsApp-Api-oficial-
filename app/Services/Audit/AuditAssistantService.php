@@ -30,10 +30,15 @@ class AuditAssistantService
     /**
      * @param  array{from?: ?string, to?: ?string, user_id?: ?int}  $context  lo elegido en pantalla
      */
-    public function ask(User $user, string $question, string $thread, array $context = []): AuditQuestion
+    public function ask(User $user, string $question, string $thread, array $context = [], ?\App\Models\Audit $audit = null): AuditQuestion
     {
         $started = microtime(true);
-        $record = new AuditQuestion(['user_id' => $user->id, 'thread' => $thread, 'question' => $question, 'context' => array_filter($context)]);
+        if ($audit) {
+            $thread = $audit->thread();
+            $context['from'] = ($context['from'] ?? null) ?: $audit->period_from;
+            $context['to'] = ($context['to'] ?? null) ?: $audit->period_to;
+        }
+        $record = new AuditQuestion(['user_id' => $user->id, 'audit_id' => $audit?->id, 'thread' => $thread, 'question' => $question, 'context' => array_filter($context)]);
 
         $ai = AuditSetting::current()->assistantAiSettings();
         if (AiBudget::isPaused(AiSetting::current())) {

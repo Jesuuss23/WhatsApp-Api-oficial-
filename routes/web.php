@@ -263,6 +263,21 @@ Route::middleware('auth')->group(function () {
     /*
     | Reportes
     */
+    Route::middleware('can:audit')->prefix('audits')->name('audits.')->group(function () {
+        $c = \App\Http\Controllers\Audit\AuditController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::post('/', [$c, 'store'])->name('store');
+        Route::get('/{audit}', [$c, 'show'])->name('show');
+        Route::put('/{audit}/notes', [$c, 'notes'])->name('notes');
+        Route::post('/{audit}/close', [$c, 'close'])->name('close');
+        Route::post('/{audit}/minutes', [$c, 'regenerate'])->middleware('throttle:5,1')->name('minutes');
+        Route::post('/{audit}/commitments', [$c, 'storeCommitment'])->name('commitments.store');
+        Route::put('/commitments/{commitment}', [$c, 'updateCommitment'])->name('commitments.update');
+        Route::delete('/commitments/{commitment}', [$c, 'destroyCommitment'])->name('commitments.destroy');
+    });
+    Route::get('/my-commitments', [\App\Http\Controllers\Audit\AuditController::class, 'mine'])->name('commitments.mine');
+    Route::put('/my-commitments/{commitment}', [\App\Http\Controllers\Audit\AuditController::class, 'markMine'])->name('commitments.mine.update');
+
     Route::middleware('can:audit')->prefix('audit')->name('audit.')->group(function () {
         $a = \App\Http\Controllers\Audit\AuditAssistantController::class;
         Route::get('/', [$a, 'index'])->name('index');

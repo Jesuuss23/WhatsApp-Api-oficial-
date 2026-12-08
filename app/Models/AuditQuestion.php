@@ -15,6 +15,11 @@ class AuditQuestion extends Model
         'cost' => 'float',
     ];
 
+    public function audit()
+    {
+        return $this->belongsTo(Audit::class);
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

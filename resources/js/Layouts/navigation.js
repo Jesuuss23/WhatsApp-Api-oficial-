@@ -1,5 +1,5 @@
 import {
-    Webhook, ContactRound, NotebookText, ClipboardCheck,
+    Webhook, ContactRound, NotebookText, ClipboardCheck, ListChecks,
     ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
     LineChart, Megaphone, MessageCircle, QrCode, MessageCircleHeart, MessageSquareHeart, Server, HardDrive, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
     CalendarClock, CalendarDays, Phone, PhoneCall, ChartNoAxesColumn, Settings, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
@@ -26,6 +26,7 @@ export const sections = [
             { label: 'Chats', route: 'chat.index', match: 'chat.*', icon: MessageCircle, can: 'chat', badge: 'unreadChats' },
             { label: 'Llamadas', route: 'calls.index', match: 'calls.*', icon: PhoneCall, can: 'calls' },
             { label: 'Equipo', route: 'internal-chat.index', match: 'internal-chat.*', icon: MessagesSquare },
+            { label: 'Mis compromisos', route: 'commitments.mine', match: 'commitments.*', icon: ListChecks, can: 'chat' },
             { label: 'Turnos de chats', route: 'chat-routing.index', match: 'chat-routing.*', icon: CalendarClock, can: 'chat.routing' },
             { label: 'Respuestas rápidas', route: 'admin.quick-replies.index', match: 'admin.quick-replies.*', icon: Zap, can: 'quick-replies.manage' },
             { label: 'Etiquetas', route: 'tags.index', match: 'tags.*', icon: Tags, can: 'tags.manage' },
@@ -73,6 +74,7 @@ export const sections = [
         label: 'Reportes',
         items: [
             { label: 'Reportes', route: 'reports.index', match: 'reports.index', icon: LineChart, can: 'reports' },
+            { label: 'Sesiones de auditoría', route: 'audits.index', match: 'audits.*', icon: ClipboardList, can: 'audit' },
             { label: 'Auditoría', route: 'audit.index', match: 'audit.*', icon: ClipboardCheck, can: 'audit' },
             { label: 'Resúmenes diarios', route: 'reports.summaries.index', match: 'reports.summaries.*', icon: NotebookText, can: 'audit' },
             { label: 'Rendimiento de la IA', route: 'reports.ai', match: 'reports.ai', icon: Gauge, can: 'reports' },

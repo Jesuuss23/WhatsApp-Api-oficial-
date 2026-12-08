@@ -72,6 +72,13 @@ class AuditToolbox
                 'parameters' => ['type' => 'object', 'properties' => $operator],
             ],
             [
+                'name' => 'compromisos',
+                'description' => 'Compromisos acordados en auditorías anteriores, con responsable, fecha límite y estado. Úsala para revisar si se cumplió lo acordado.',
+                'parameters' => ['type' => 'object', 'properties' => $operator + [
+                    'estado' => ['type' => 'string', 'enum' => ['pending', 'done', 'dropped', 'todos']],
+                ]],
+            ],
+            [
                 'name' => 'informes_periodo',
                 'description' => 'Informes semanales o mensuales ya redactados, del equipo o de un operador.',
                 'parameters' => ['type' => 'object', 'properties' => $operator + [
@@ -101,6 +108,7 @@ class AuditToolbox
                 'resumenes_llamadas' => $this->calls($args),
                 'pendientes' => $this->pending($args),
                 'informes_periodo' => $this->periods($args),
+                'compromisos' => $this->commitments($args),
                 default => ['error' => "Herramienta desconocida: {$name}"],
             };
         } catch (\Throwable $e) {
@@ -242,6 +250,27 @@ class AuditToolbox
                 'desde' => $p->period_start, 'hasta' => $p->period_end,
                 'metricas' => $p->metrics, 'motivos' => $p->top_reasons, 'informe' => $p->summary,
             ])->all()];
+    }
+
+    private function commitments(array $a): array
+    {
+        $status = $a['estado'] ?? 'pending';
+        $rows = \App\Models\AuditCommitment::with(['user:id,nombre', 'audit:id,title,closed_at'])
+            ->when(self::operator($a), fn ($q, $u) => $q->where('user_id', $u))
+            ->when($status !== 'todos', fn ($q) => $q->where('status', $status))
+            ->latest('id')->limit(self::MAX_ROWS)->get()
+            ->map(fn (\App\Models\AuditCommitment $c) => [
+                'id' => $c->id,
+                'responsable' => $c->user?->nombre,
+                'compromiso' => $c->description,
+                'fecha_limite' => $c->due_date,
+                'vencido' => $c->isOverdue(),
+                'estado' => $c->status,
+                'nota' => $c->review_note,
+                'auditoria' => $c->audit?->title,
+            ]);
+
+        return ['compromisos' => $rows->all()];
     }
 
     /** @return array{0: string, 1: string} */
