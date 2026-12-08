@@ -139,7 +139,7 @@ class PersonalWhatsAppTest extends TestCase
         $this->assertSame(0, EvolutionWebhookEvent::count());
     }
 
-    public function test_each_number_is_only_visible_to_its_owner_assigned_users_and_the_admin(): void
+    public function test_each_number_is_only_used_by_its_owner_and_the_users_they_allow(): void
     {
         $owner = User::factory()->role('Asesor')->create();
         $helper = User::factory()->role('Asesor')->create();
@@ -156,12 +156,24 @@ class PersonalWhatsAppTest extends TestCase
 
         $this->actingAs($helper)->get(route('personal-whatsapp.index'))->assertInertia(fn ($p) => $p->has('accounts', 1)->where('accounts.0.can_manage', false));
         $this->actingAs($helper)->delete(route('personal-whatsapp.destroy', $account))->assertForbidden();
+        // El administrador solo ve que el número existe y su estado: ni chats, ni envíos, ni ajustes.
         $this->actingAs($this->admin)->get(route('personal-whatsapp.index'))->assertInertia(fn ($p) => $p->component('PersonalWhatsApp/Index')
-            ->has('accounts', 1)->where('accounts.0.can_manage', true)->where('server.base_url', 'https://evo.test')->missing('accounts.0.instance_token'));
+            ->has('accounts', 1)->where('accounts.0.can_manage', false)->where('accounts.0.can_use', false)->where('accounts.0.restricted', true)
+            ->where('accounts.0.recent', [])->missing('accounts.0.chats_count')
+            ->where('server.base_url', 'https://evo.test')->missing('accounts.0.instance_token'));
+        $this->actingAs($this->admin)->getJson(route('personal-whatsapp.qr', $account))->assertForbidden();
+        $this->actingAs($this->admin)->post(route('personal-whatsapp.test', $account), ['to' => '51911111111', 'text' => 'x'])->assertForbidden();
+        $this->actingAs($this->admin)->getJson(route('personal-whatsapp.chats', $account))->assertForbidden();
+        $this->actingAs($this->admin)->put(route('personal-whatsapp.update', $account), ['name' => 'x', 'min_delay_seconds' => 4, 'max_delay_seconds' => 12, 'daily_limit' => 100, 'user_ids' => [$this->admin->id]])->assertForbidden();
+        $this->assertFalse($account->fresh()->canUse($this->admin));
 
         $this->actingAs($owner)->put(route('personal-whatsapp.update', $account), ['name' => 'V', 'min_delay_seconds' => 10, 'max_delay_seconds' => 5, 'daily_limit' => 80])
             ->assertSessionHasErrors('max_delay_seconds');
         $this->actingAs(User::factory()->role('Repartidor')->create())->get(route('personal-whatsapp.index'))->assertForbidden();
+
+        // Aun así el superadministrador puede desconectarlo (por ejemplo, si la persona deja la empresa).
+        $this->actingAs($this->admin)->post(route('personal-whatsapp.logout', $account))->assertSessionHas('success');
+        $this->assertSame('disconnected', $account->fresh()->status);
     }
 
     public function test_refresh_logout_and_delete_talk_to_evolution(): void

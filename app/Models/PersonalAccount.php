@@ -10,7 +10,8 @@ use Illuminate\Support\Str;
 
 /**
  * Número de WhatsApp personal vinculado por QR (una instancia de Evolution).
- * Solo lo ven y usan su dueño, los usuarios que él asigne y el administrador.
+ * Solo lo ven y usan su dueño y los usuarios que él autorice en «Ajustes»;
+ * ni siquiera el administrador ve sus chats ni escribe con él sin ese permiso.
  */
 class PersonalAccount extends Model
 {
@@ -74,26 +75,31 @@ class PersonalAccount extends Model
         return $this->messages()->where(fn ($q) => $q->where('status', 'sending')->orWhere('sent_at', '>=', now()->startOfDay()))->count();
     }
 
-    /** Números que el usuario puede ver y usar. */
+    /** Números que el usuario puede ver y usar: los suyos y los que le autorizaron. */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isSuperAdmin()) {
-            return $query;
-        }
-
         return $query->where(fn ($q) => $q->where('user_id', $user->id)
             ->orWhereHas('users', fn ($u) => $u->where('users.id', $user->id)));
     }
 
     public function canUse(User $user): bool
     {
-        return $user->isSuperAdmin() || $this->user_id === $user->id || $this->users()->where('users.id', $user->id)->exists();
+        return $this->user_id === $user->id || $this->users()->where('users.id', $user->id)->exists();
     }
 
-    /** Vincular, desconectar, borrar y asignar usuarios: dueño o administrador. */
+    /** Vincular por QR, cambiar ajustes y decidir quién lo usa: solo el dueño. */
     public function canManage(User $user): bool
     {
-        return $user->isSuperAdmin() || $this->user_id === $user->id;
+        return $this->user_id === $user->id;
+    }
+
+    /**
+     * Desconectar o quitar el número: el dueño, o el superadministrador (por
+     * ejemplo, cuando la persona deja la empresa). Esto no le da acceso a los chats.
+     */
+    public function canRemove(User $user): bool
+    {
+        return $this->canManage($user) || $user->isSuperAdmin();
     }
 
     public function isConnected(): bool

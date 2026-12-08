@@ -138,6 +138,24 @@ function remove(a) {
             </UiCard>
 
             <UiCard v-for="a in accounts" :key="a.id">
+                <div v-if="a.restricted" class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="min-w-0">
+                        <p class="flex flex-wrap items-center gap-2 font-semibold text-fg">
+                            {{ a.name }}
+                            <UiBadge :tone="tone[a.status] ?? 'neutral'" dot>{{ a.status_label }}</UiBadge>
+                            <UiBadge tone="neutral">Privado</UiBadge>
+                        </p>
+                        <p class="mt-0.5 text-xs text-fg-subtle">
+                            <template v-if="a.phone">+{{ a.phone }} · </template>Dueño: {{ a.owner ?? '—' }}<template v-if="a.users.length"> · También lo usan: {{ a.users.join(', ') }}</template>
+                        </p>
+                        <p class="mt-0.5 text-xs text-fg-subtle">Solo su dueño y quienes él autorice en «Ajustes» ven sus chats y escriben con él.</p>
+                    </div>
+                    <div v-if="a.can_remove" class="flex flex-wrap gap-1">
+                        <UiButton v-if="a.status === 'connected'" size="sm" variant="ghost" :icon="LogOut" :loading="busy === `out-${a.id}`" @click="logout(a)">Desconectar</UiButton>
+                        <UiButton size="sm" variant="ghost" :icon="Trash2" icon-only :aria-label="`Quitar ${a.name}`" :loading="busy === `del-${a.id}`" @click="remove(a)" />
+                    </div>
+                </div>
+                <template v-else>
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="min-w-0">
                         <p class="flex flex-wrap items-center gap-2 font-semibold text-fg">
@@ -171,6 +189,8 @@ function remove(a) {
                         <UiButton size="sm" variant="ghost" :icon="RefreshCw" :loading="busy === `ref-${a.id}`" @click="act(`ref-${a.id}`, 'post', route('personal-whatsapp.refresh', a.id))">Comprobar</UiButton>
                         <template v-if="a.can_manage">
                             <UiButton size="sm" variant="ghost" :icon="Settings2" @click="openEdit(a)">Ajustes</UiButton>
+                        </template>
+                        <template v-if="a.can_remove">
                             <UiButton v-if="a.status === 'connected'" size="sm" variant="ghost" :icon="LogOut" :loading="busy === `out-${a.id}`" @click="logout(a)">Desconectar</UiButton>
                             <UiButton size="sm" variant="ghost" :icon="Trash2" icon-only :aria-label="`Quitar ${a.name}`" :loading="busy === `del-${a.id}`" @click="remove(a)" />
                         </template>
@@ -183,6 +203,7 @@ function remove(a) {
                         <UiBadge :tone="statusTone[m.status]" :title="m.error || undefined">{{ statusLabel[m.status] ?? m.status }}</UiBadge>
                     </li>
                 </ul>
+                </template>
             </UiCard>
 
             <UiCard v-if="server" title="Servidor Evolution API" description="Tu propio servidor con Evolution API v2.3.7. Cada número que se vincule crea ahí una instancia.">
@@ -287,7 +308,7 @@ function remove(a) {
                     <div v-else class="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-line p-2">
                         <UiCheckbox v-for="u in team" :key="u.id" class="flex" :model-value="editForm.user_ids.includes(u.id)" :label="u.nombre" @update:model-value="toggleUser(u.id)" />
                     </div>
-                    <p class="mt-1 text-xs text-fg-subtle">El administrador siempre lo ve.</p>
+                    <p class="mt-1 text-xs text-fg-subtle">Solo ellos y tú ven sus chats y escriben con él. El administrador no, salvo que lo marques aquí.</p>
                 </div>
             </form>
             <template #footer>

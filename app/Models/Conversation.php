@@ -124,21 +124,18 @@ class Conversation extends Model
 
     /**
      * Chats que el usuario puede ver: los de las líneas oficiales y los de los
-     * números personales que tiene asignados (el superadministrador ve todos).
+     * números personales que son suyos o que su dueño le autorizó. Nadie más,
+     * ni siquiera el administrador, ve los chats de un número personal.
      */
     public function scopeVisibleTo(\Illuminate\Database\Eloquent\Builder $query, User $user): \Illuminate\Database\Eloquent\Builder
     {
-        if ($user->isSuperAdmin()) {
-            return $query;
-        }
-
         return $query->where(fn ($q) => $q->whereNull('personal_account_id')
             ->orWhereIn('personal_account_id', PersonalAccount::visibleTo($user)->select('id')));
     }
 
     public function isVisibleTo(User $user): bool
     {
-        return ! $this->personal_account_id || $user->isSuperAdmin()
+        return ! $this->personal_account_id
             || PersonalAccount::visibleTo($user)->whereKey($this->personal_account_id)->exists();
     }
 
