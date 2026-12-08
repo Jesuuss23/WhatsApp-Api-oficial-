@@ -120,7 +120,8 @@ class ChatController extends Controller
             }
         }
 
-        return response()->json(['all' => (int) $rows->sum('total'), 'official' => (object) $official, 'personal' => (object) $personal]);
+        // «Todas» cuenta solo la API de WhatsApp; Evolution tiene su propia pestaña.
+        return response()->json(['all' => (int) $rows->whereNull('personal_account_id')->sum('total'), 'official' => (object) $official, 'personal' => (object) $personal]);
     }
 
     /** Mensajes anteriores a un id (al subir en el chat). */
@@ -257,10 +258,13 @@ class ChatController extends Controller
         }
 
         // Número personal (Evolution); «todos» = cualquiera de los que ve el usuario.
+        // Sin elegir uno, la bandeja («Todas») muestra solo los chats de la API de WhatsApp.
         if ($personal = $request->query('personal')) {
             $personal === 'todos'
                 ? $query->whereNotNull('personal_account_id')
                 : $query->where('personal_account_id', (int) $personal);
+        } else {
+            $query->whereNull('personal_account_id');
         }
 
         if ($request->boolean('no_leidos')) {

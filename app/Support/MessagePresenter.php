@@ -38,6 +38,8 @@ class MessagePresenter
             'client_id' => $message->client_id,
             'conversation_id' => $message->conversation_id,
             'body' => $message->texto_cuerpo,
+            // Texto de la nota de voz (lo que lee la IA en lugar del audio).
+            'transcripcion' => $message->transcripcion,
             'tipo' => $message->tipo,
             'from' => $message->direccion === 'incoming' ? 'contact' : 'agent',
             'sender' => $message->direccion === 'outgoing' ? self::senderLabel($message) : null,
@@ -78,12 +80,18 @@ class MessagePresenter
             return $message->user?->nombre;
         }
 
+        // Lo escrito desde el celular del número personal no es de la IA.
+        if ($message->origin === 'phone') {
+            return $message->personalAccount?->name ? 'Celular · '.$message->personalAccount->name : 'Celular';
+        }
+
         return match ($message->origin) {
+            'ai' => 'IA',
             'automation' => 'Automatización',
             'system' => 'Sistema',
             'notice' => 'Aviso automático',
             'campaign' => 'Campaña',
-            default => 'IA',
+            default => $message->personal_account_id ? 'Celular' : 'IA',
         };
     }
 }

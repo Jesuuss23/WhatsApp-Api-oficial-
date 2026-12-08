@@ -132,7 +132,9 @@ class ProcessPersonalQueueJob implements ShouldBeUniqueUntilProcessing, ShouldQu
                 if ($disk->size($message->media_path) > self::MAX_MEDIA_BYTES) {
                     throw new EvolutionException('El archivo pesa más de 50 MB.');
                 }
-                $id = $client->sendMedia($account, $message->remote_jid, $message->type, base64_encode($disk->get($message->media_path)),
+                $id = $message->type === 'audio'
+                    ? $client->sendAudio($account, $message->remote_jid, base64_encode($disk->get($message->media_path)), $typing)
+                    : $client->sendMedia($account, $message->remote_jid, $message->type, base64_encode($disk->get($message->media_path)),
                     $message->mime_type ?: $disk->mimeType($message->media_path) ?: null,
                     $message->filename ?: basename($message->media_path), $message->body, $typing);
             }

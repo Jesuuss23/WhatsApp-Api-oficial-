@@ -44,19 +44,29 @@ class PersonalInbox
             return;
         }
 
+        $base64 = $item['message']['base64'] ?? null;
         $message = self::normalize($item['message'] ?? [], $id, $phone, $item['messageTimestamp'] ?? null);
         if (! $message) {
             return;
         }
+        $isMedia = in_array($message['type'], ['image', 'audio', 'video', 'document', 'sticker'], true);
+        if ($isMedia) {
+            // Para pedir el archivo a Evolution hace falta el mensaje completo (lleva las llaves de cifrado).
+            \App\Jobs\DownloadPersonalMediaJob::rememberRaw($id, $item);
+        }
 
         if (! empty($key['fromMe'])) {
             $this->fromPhone($account, $message, $id);
-
-            return;
+        } else {
+            $name = isset($item['pushName']) && $item['pushName'] !== '' ? mb_substr((string) $item['pushName'], 0, 100) : null;
+            $this->webhooks->processPersonal($account, $message, $name);
         }
 
-        $name = isset($item['pushName']) && $item['pushName'] !== '' ? mb_substr((string) $item['pushName'], 0, 100) : null;
-        $this->webhooks->processPersonal($account, $message, $name);
+        // Si el aviso ya trae el archivo, se guarda ahora (sin esperar a la cola).
+        if ($isMedia && is_string($base64) && $base64 !== '' && ($saved = Message::where('meta_message_id', 'evo:'.$id)->first())) {
+            $node = $message[$message['type']] ?? [];
+            \App\Jobs\DownloadPersonalMediaJob::store($saved, $base64, $node['mime_type'] ?? ($item['message']['mimetype'] ?? null), $node['filename'] ?? null);
+        }
     }
 
     /** Escrito desde el teléfono (WhatsApp o WhatsApp Web), no desde el panel. */
@@ -84,10 +94,20 @@ class PersonalInbox
             'tipo' => $message['type'] === 'text' ? 'text' : $message['type'],
             'estado' => 'sent',
             'sent_at' => now(),
-            'texto_cuerpo' => $message['text']['body'] ?? ($message[$message['type']]['caption'] ?? null) ?? self::label($message['type']),
+            'texto_cuerpo' => match ($message['type']) {
+                'text' => $message['text']['body'] ?? '',
+                'location' => $message['location']['name'] ?? self::label('location'),
+                'contacts' => collect($message['contacts'] ?? [])->pluck('name')->filter()->implode(', ') ?: 'Contacto compartido',
+                default => $message[$message['type']]['caption'] ?? null,
+            },
         ]);
         rescue(fn () => MessageSent::dispatch(MessagePresenter::toArray($saved)), report: false);
         ConversationPresenter::broadcast($conversation, $saved);
+
+        // Foto, audio o archivo enviado desde el celular: también se guarda para verlo en el chat.
+        if (in_array($message['type'], ['image', 'audio', 'video', 'document', 'sticker'], true)) {
+            \App\Jobs\DownloadPersonalMediaJob::dispatch($saved->id, $account->id, $id)->delay(now()->addSeconds(3));
+        }
     }
 
     /** Número del cliente. Los chats nuevos de WhatsApp pueden venir como «…@lid» con el número aparte. */

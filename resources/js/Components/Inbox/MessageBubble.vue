@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { CornerUpLeft, Download, FileText, Forward, MapPin, Mic, RotateCcw, Star } from 'lucide-vue-next';
+import { CornerUpLeft, Download, FileText, Forward, Loader2, MapPin, Mic, RotateCcw, Star } from 'lucide-vue-next';
 import LinkPreview from '@/Components/LinkPreview.vue';
 import MessageStatus from '@/Components/Chat/MessageStatus.vue';
 
@@ -42,6 +42,8 @@ const staticMap = computed(() => {
     const l = props.msg.location;
     return l?.latitud ? `https://staticmap.openstreetmap.de/staticmap.php?center=${l.latitud},${l.longitud}&zoom=16&size=600x300&markers=${l.latitud},${l.longitud},red-pushpin` : '';
 });
+// Un archivo recién llegado se está descargando; si pasaron más de 10 minutos, ya no llegó.
+const mediaPending = computed(() => !props.msg.date || Date.now() - new Date(`${props.msg.date}T${props.msg.time || '00:00'}`).getTime() < 10 * 60 * 1000);
 const isSticker = computed(() => props.msg.tipo === 'sticker' && props.msg.attachment?.url);
 </script>
 
@@ -104,6 +106,12 @@ const isSticker = computed(() => props.msg.tipo === 'sticker' && props.msg.attac
                 <p v-if="msg.transcripcion" class="rounded-lg border-l-2 border-warning bg-fg/5 p-2 text-xs italic text-fg-muted">“{{ msg.transcripcion }}”</p>
             </div>
 
+            <!-- Archivo que todavía se está descargando -->
+            <p v-if="['image', 'audio', 'video', 'document', 'sticker'].includes(msg.tipo) && !msg.attachment?.url" class="inline-flex items-center gap-1.5 text-xs italic text-fg-subtle">
+                <Loader2 v-if="mediaPending" class="h-3 w-3 animate-spin" aria-hidden="true" />
+                {{ { image: 'Foto', audio: 'Nota de voz', video: 'Video', document: 'Documento', sticker: 'Sticker' }[msg.tipo] }} · {{ mediaPending ? 'descargando…' : 'archivo no disponible' }}
+            </p>
+
             <!-- Documento -->
             <a
                 v-if="msg.tipo === 'document' && msg.attachment?.url"
@@ -145,7 +153,7 @@ const isSticker = computed(() => props.msg.tipo === 'sticker' && props.msg.attac
             </div>
 
             <!-- Texto -->
-            <p v-if="msg.body" class="whitespace-pre-wrap break-words leading-relaxed text-fg">
+            <p v-if="msg.body && !(msg.tipo === 'audio' && msg.body === msg.transcripcion)" class="whitespace-pre-wrap break-words leading-relaxed text-fg">
                 <template v-for="(p, i) in parts(msg.body)" :key="i">
                     <a v-if="p.url" :href="p.text" target="_blank" rel="noopener noreferrer" class="break-all text-info underline">{{ p.text }}</a>
                     <template v-else>{{ p.text }}</template>
