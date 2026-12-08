@@ -64,7 +64,10 @@ class ConversationPresenter
 
     public static function contactName($contact): string
     {
-        return $contact->nombre_personalizado ?: ($contact->nombre_whatsapp ?: $contact->whatsapp_id);
+        // Un cliente que WhatsApp solo identifica con su id anónimo no tiene número que mostrar.
+        $fallback = str_ends_with((string) $contact->whatsapp_id, '@lid') ? 'Número oculto por WhatsApp' : $contact->whatsapp_id;
+
+        return $contact->nombre_personalizado ?: ($contact->nombre_whatsapp ?: $fallback);
     }
 
     public static function preview(Message $message): string

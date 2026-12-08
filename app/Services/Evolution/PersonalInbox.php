@@ -8,6 +8,8 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\PersonalAccount;
 use App\Models\PersonalMessage;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use App\Services\WebhookService;
 use App\Support\ConversationPresenter;
 use App\Support\MessagePresenter;
@@ -23,22 +25,15 @@ use App\Support\MessagePresenter;
  */
 class PersonalInbox
 {
-    /** @var list<string> mensajes que no se pudieron ubicar en un chat */
-    protected array $skipped = [];
-
     public function __construct(protected WebhookService $webhooks) {}
 
     /** @param  list<array>  $items  data de MESSAGES_UPSERT */
     public function receive(PersonalAccount $account, array $items): void
     {
-        $this->skipped = [];
         foreach ($items as $item) {
             if (is_array($item)) {
                 $this->one($account, $item);
             }
-        }
-        if ($this->skipped) {
-            throw new \RuntimeException(implode(' ', $this->skipped));
         }
     }
 
@@ -47,15 +42,7 @@ class PersonalInbox
         $key = $item['key'] ?? [];
         $id = (string) ($key['id'] ?? '');
         $phone = self::phoneFrom($key, $item);
-        if ($id === '') {
-            return;
-        }
-        if (! $phone) {
-            if (self::lidFrom($key)) {
-                // Queda anotado en el registro de avisos para poder recuperarlo después.
-                $this->skipped[] = 'No llegó el número del cliente, solo su id anónimo '.$key['remoteJid'].' (mensaje '.$id.').';
-            }
-
+        if ($id === '' || ! $phone) {
             return;
         }
 
@@ -79,7 +66,9 @@ class PersonalInbox
 
         // El contacto pudo crearse recién: se guarda su «@lid» para reconocer sus próximos avisos.
         if ($lid = self::lidFrom($key)) {
-            self::rememberLid($phone, $lid);
+            self::isLid($phone)
+                ? Contact::where('whatsapp_id', $phone)->whereNull('whatsapp_lid')->update(['whatsapp_lid' => $lid])
+                : self::rememberLid($phone, $lid);
         }
 
         // Si el aviso ya trae el archivo, se guarda ahora (sin esperar a la cola).
@@ -134,9 +123,11 @@ class PersonalInbox
     protected const PHONE_FIELDS = ['remoteJidAlt', 'senderPn', 'participantPn', 'participantAlt', 'previousRemoteJid'];
 
     /**
-     * Número del cliente. WhatsApp identifica a muchos clientes con un id anónimo
-     * («…@lid»): el número llega aparte (remoteJidAlt o senderPn, en la llave o en
-     * el mensaje). Si llega solo el «@lid», se usa el número ya visto con ese id.
+     * A quién pertenece el chat: el número del cliente o, si WhatsApp solo dio su
+     * id anónimo («…@lid»), ese id. El número llega aparte (remoteJidAlt o senderPn,
+     * en la llave o en el mensaje); si no, se usa el ya visto con ese id. Si tampoco
+     * se conoce, el chat queda con el «@lid» (se le puede responder igual) y se pasa
+     * al número en cuanto aparezca.
      */
     public static function phoneFrom(array $key, array $item = []): ?string
     {
@@ -160,17 +151,69 @@ class PersonalInbox
             self::rememberLid($phone, $lid);
         }
         if (! $phone && $lid) {
-            $phone = rescue(fn () => Contact::where('whatsapp_lid', $lid)->value('whatsapp_id'), report: false);
+            $phone = rescue(fn () => Contact::where('whatsapp_lid', $lid)->where('whatsapp_id', 'not like', '%@lid')->value('whatsapp_id'), report: false) ?: $lid;
         }
 
         return $phone ?: null;
     }
 
-    /** Se recuerda la pareja «@lid» ↔ número para los avisos que lleguen solo con el «@lid». */
+    public static function isLid(?string $value): bool
+    {
+        return is_string($value) && str_ends_with($value, '@lid');
+    }
+
+    /**
+     * Se recuerda la pareja «@lid» ↔ número. Si el cliente ya tenía un chat abierto
+     * solo con su «@lid», pasa a su número: un solo contacto, con todo su historial.
+     */
     public static function rememberLid(string $phone, string $lid): void
     {
-        rescue(fn () => Contact::where('whatsapp_id', $phone)->where(fn ($q) => $q->whereNull('whatsapp_lid')->orWhere('whatsapp_lid', '!=', $lid))
-            ->update(['whatsapp_lid' => $lid]), report: false);
+        rescue(fn () => DB::transaction(function () use ($phone, $lid) {
+            $anonymous = Contact::where('whatsapp_id', $lid)->lockForUpdate()->first();
+            $contact = Contact::where('whatsapp_id', $phone)->first();
+
+            if ($anonymous && ! $contact) {
+                $anonymous->update(['whatsapp_id' => $phone, 'whatsapp_lid' => $lid]);
+
+                return;
+            }
+            if ($contact && $contact->whatsapp_lid !== $lid) {
+                $contact->update(['whatsapp_lid' => $lid]);
+            }
+            if ($anonymous && $contact) {
+                self::merge($anonymous, $contact);
+            }
+        }), report: false);
+    }
+
+    /** Junta el contacto anónimo («@lid») con el del número: chats, mensajes, notas, pedidos y etiquetas. */
+    protected static function merge(Contact $from, Contact $into): void
+    {
+        foreach (Conversation::where('contact_id', $from->id)->get() as $conversation) {
+            $target = $conversation->estado !== 'cerrada' ? Conversation::openFor($into->id, $conversation->personal_account_id) : null;
+            if ($target && $target->id !== $conversation->id) {
+                Message::where('conversation_id', $conversation->id)->update(['conversation_id' => $target->id, 'contact_id' => $into->id]);
+                $target->forceFill([
+                    'unread_count' => (int) $target->unread_count + (int) $conversation->unread_count,
+                    'updated_at' => max($target->updated_at, $conversation->updated_at),
+                ])->saveQuietly();
+                $conversation->delete();
+            } else {
+                $conversation->forceFill(['contact_id' => $into->id])->saveQuietly();
+                Message::where('conversation_id', $conversation->id)->update(['contact_id' => $into->id]);
+            }
+        }
+        foreach (['contact_notes', 'orders'] as $table) {
+            if (Schema::hasTable($table)) {
+                DB::table($table)->where('contact_id', $from->id)->update(['contact_id' => $into->id]);
+            }
+        }
+        $into->tags()->syncWithoutDetaching($from->tags()->pluck('tags.id')->all());
+        $into->forceFill([
+            'contador_sin_leer' => (int) $into->contador_sin_leer + (int) $from->contador_sin_leer,
+            'nombre_whatsapp' => $into->nombre_whatsapp ?: $from->nombre_whatsapp,
+        ])->save();
+        $from->delete();
     }
 
     /** Id anónimo del cliente («123…@lid»), venga en remoteJid o en remoteJidAlt. */
