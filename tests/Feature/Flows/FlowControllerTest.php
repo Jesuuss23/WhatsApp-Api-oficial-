@@ -125,4 +125,24 @@ class FlowControllerTest extends TestCase
         $flow = Flow::create(['name' => 'X', 'draft_graph' => FlowService::emptyGraph()]);
         $this->actingAs($asesor)->putJson(route('flows.update', $flow), $this->payload($this->graph()))->assertForbidden();
     }
+
+    public function test_flows_are_tested_only_with_official_line_chats(): void
+    {
+        $flow = Flow::create(['name' => 'Prueba', 'draft_graph' => $this->graph()]);
+        $account = \App\Models\PersonalAccount::create(['name' => 'Celular', 'user_id' => $this->admin->id, 'status' => 'connected']);
+        $friend = Contact::create(['whatsapp_id' => '51933300001', 'nombre_whatsapp' => 'Amigo']);
+        $personal = Conversation::create(['contact_id' => $friend->id, 'estado' => 'humano', 'personal_account_id' => $account->id]);
+        $client = Contact::create(['whatsapp_id' => '51933300002', 'nombre_whatsapp' => 'Cliente']);
+        Conversation::create(['contact_id' => $client->id, 'estado' => 'bot']);
+
+        // Para elegir con quién probar solo aparecen chats de la línea oficial.
+        $this->actingAs($this->admin)->getJson(route('flows.conversations'))->assertOk()
+            ->assertJsonCount(1)->assertJsonPath('0.name', 'Cliente');
+
+        // Y no se puede probar en un chat de un número personal (Evolution).
+        $this->actingAs($this->admin)->postJson(route('flows.test', $flow), ['conversation_id' => $personal->id])
+            ->assertStatus(422)->assertJsonFragment(['message' => 'Los flujos solo funcionan con la línea oficial: elige un chat de la API de WhatsApp.']);
+        $this->assertSame(0, FlowRun::count());
+        $this->assertSame(0, \App\Models\PersonalMessage::count());
+    }
 }
