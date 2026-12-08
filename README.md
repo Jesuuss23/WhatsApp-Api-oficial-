@@ -222,7 +222,7 @@ Necesita un worker de colas activo (`php artisan queue:work`).
 - **Herramientas → Pagos**: lista de pagos, validación de comprobantes manuales, verificación con
   Culqi y reembolsos.
 
-## Telefonía (Twilio)
+## Telefonía (Twilio o Telnyx)
 
 Complemento opcional, apagado por defecto: **Configuración → Telefonía** (solo Superadministrador).
 
@@ -231,6 +231,8 @@ Complemento opcional, apagado por defecto: **Configuración → Telefonía** (so
 3. Elige qué pasa al entrar una llamada: desviarla a un celular (con saludo opcional) o dar un mensaje. Si nadie contesta se dice el mensaje de «no disponible» y la llamada queda como perdida.
 
 Cada aviso de Twilio se valida con la firma `X-Twilio-Signature`. Las llamadas quedan en **Atención → Llamadas** (permiso `calls`), ligadas al contacto por su número y con acceso a su chat oficial. El precio real de cada llamada se consulta a Twilio unos minutos después de colgar (necesita la cola corriendo). Los minutos y números se cobran en la cuenta de Twilio del cliente; la pantalla trae una calculadora con tarifas editables.
+
+**Telnyx:** elige «Telnyx» en el selector y pega la **API Key** (`KEY…`) y la **Public Key** (portal de Telnyx → Keys & Credentials); ambas se guardan cifradas. Al conectar un número, el sistema crea (o actualiza) una **TeXML Application** que apunta a `/webhook/voice/{token}` y le liga el número; al desconectarlo vuelve a su conexión anterior. Los avisos se validan con la firma Ed25519 (`telnyx-signature-ed25519` sobre `timestamp|cuerpo`, máximo 5 minutos de antigüedad). TeXML usa la misma sintaxis que TwiML, así que las respuestas son las mismas. El precio de cada llamada se consulta en `/v2/texml/Accounts/{account}/Calls/{sid}`; Telnyx solo lo da si la cuenta tiene activado el costo de llamadas. Para cambiar de proveedor hay que desconectar antes los números.
 
 Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `https`, porque Twilio firma la URL exacta que tiene configurada.
 

@@ -101,6 +101,7 @@ class TelephonyTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())
             ->put(route('settings.telephony.update'), [
                 'is_enabled' => true,
+                'provider' => 'twilio',
                 'account_sid' => $this->SID,
                 'auth_token' => self::TOKEN,
                 'inbound_mode' => 'forward',
@@ -124,6 +125,7 @@ class TelephonyTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())
             ->put(route('settings.telephony.update'), [
                 'is_enabled' => true,
+                'provider' => 'twilio',
                 'account_sid' => $this->SID,
                 'auth_token' => 'token-equivocado-1234567',
                 'inbound_mode' => 'message',

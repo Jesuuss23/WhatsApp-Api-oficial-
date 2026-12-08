@@ -71,7 +71,7 @@ const numberOptions = [{ value: '', label: 'Todos los números' }, ...props.numb
                 :href="route('calls.index', { outcome: 'missed' })" />
             <UiStat label="Atendidas en el mes" :value="stats.answer_rate === null ? '—' : stats.answer_rate + '%'" :icon="Timer" tone="success"
                 :hint="stats.avg_talk ? `Conversación promedio ${secs(stats.avg_talk)}` : null" />
-            <UiStat label="Costo del mes" :value="`${stats.currency} ${Number(stats.cost_month).toFixed(2)}`" :icon="Wallet" tone="accent" hint="Cobrado en tu cuenta de Twilio" />
+            <UiStat label="Costo del mes" :value="`${stats.currency} ${Number(stats.cost_month).toFixed(2)}`" :icon="Wallet" tone="accent" :hint="`Cobrado en tu cuenta de ${stats.provider_name}`" />
         </div>
 
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3">

@@ -19,7 +19,7 @@ class Call extends Model
     public const FINAL_STATUSES = ['completed', 'busy', 'no-answer', 'failed', 'canceled'];
 
     protected $fillable = [
-        'provider', 'provider_sid', 'telephony_number_id', 'contact_id', 'user_id', 'direction',
+        'provider', 'provider_sid', 'provider_account_sid', 'telephony_number_id', 'contact_id', 'user_id', 'direction',
         'from', 'to', 'status', 'outcome', 'answered_by', 'caller_city', 'caller_country',
         'started_at', 'answered_at', 'ended_at', 'duration', 'talk_seconds',
         'price', 'price_unit', 'price_checked_at',

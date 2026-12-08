@@ -90,7 +90,7 @@ export const sections = [
             { label: 'Usuarios', route: 'admin.users.index', match: 'admin.users.*', icon: Users, can: 'users.manage', hint: 'Cuentas, roles y permisos' },
             { label: 'Reglas de alertas', route: 'settings.alerts.edit', match: 'settings.alerts.*', icon: Settings2, can: 'alerts.manage', hint: 'Quién recibe cada aviso y por qué canal' },
             { label: 'Pasarela Culqi', route: 'settings.culqi.edit', match: 'settings.culqi.*', icon: CreditCard, can: 'payments.manage', hint: 'Cobros con tarjeta y enlaces de pago' },
-            { label: 'Telefonía', route: 'settings.telephony.edit', match: 'settings.telephony.*', icon: Phone, can: 'telephony.manage', hint: 'Llamadas con tu cuenta de Twilio' },
+            { label: 'Telefonía', route: 'settings.telephony.edit', match: 'settings.telephony.*', icon: Phone, can: 'telephony.manage', hint: 'Llamadas con tu cuenta de Twilio o Telnyx' },
             { label: 'API e integraciones', route: 'settings.api.index', match: 'settings.api.*', icon: Webhook, can: 'api.manage', hint: 'Tokens de la API y webhooks' },
             { label: 'Almacenamiento', route: 'settings.storage.index', match: 'settings.storage.*', icon: HardDrive, can: 'storage.manage', hint: 'Dónde se guardan fotos y archivos' },
             { label: 'Sistema', route: 'system.index', match: 'system.*', icon: Server, can: 'system.manage', hint: 'Estado del servidor, colas y copias' },
