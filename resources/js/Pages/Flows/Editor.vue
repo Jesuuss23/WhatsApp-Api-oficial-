@@ -76,16 +76,32 @@ const serialize = () => ({
 // ------------------------------------------------------------------
 // Conexiones
 // ------------------------------------------------------------------
-function isValidConnection(c) {
+// Si se arrastra al revés (desde la entrada de un paso hasta la salida de otro,
+// o hasta el disparador), la conexión se da vuelta: siempre va de salida a entrada.
+function normalize(c) {
+    const node = (id) => nodes.value.find((n) => n.id === id);
+    const backwards = node(c.target)?.type === 'trigger'
+        || (c.sourceHandle == null && c.targetHandle != null && node(c.source)?.type !== 'trigger');
+    return backwards
+        ? { source: c.target, target: c.source, sourceHandle: c.targetHandle || 'next', targetHandle: null }
+        : { source: c.source, target: c.target, sourceHandle: c.sourceHandle || 'next', targetHandle: null };
+}
+
+// Vue Flow también pasa por aquí cada conexión que ya está en el lienzo (al
+// agregarla y al cargar el flujo): esa no cuenta como «salida ya usada», si no
+// se borraba apenas se creaba.
+function isValidConnection(raw) {
+    const c = normalize(raw);
     if (props.readonly || c.source === c.target) return false;
     const target = nodes.value.find((n) => n.id === c.target);
     if (!target || target.type === 'trigger') return false;
-    return !edges.value.some((e) => e.source === c.source && (e.sourceHandle || 'next') === (c.sourceHandle || 'next'));
+    return !edges.value.some((e) => e.source === c.source && (e.sourceHandle || 'next') === c.sourceHandle
+        && (raw.id ? e.id !== raw.id : true));
 }
 
-function onConnect(c) {
-    if (!isValidConnection(c)) return;
-    edges.value = [...edges.value, toEdge({ ...c, id: uid('e') })];
+function onConnect(raw) {
+    if (!isValidConnection(raw)) return;
+    edges.value = [...edges.value, toEdge({ ...normalize(raw), id: uid('e') })];
 }
 
 // Si cambian los botones u opciones de un nodo, se quitan las conexiones de salidas que ya no existen.
@@ -438,6 +454,8 @@ const input = 'ui-input py-1.5 text-xs';
                         :node-types="nodeTypes"
                         :default-edge-options="edgeStyle"
                         :is-valid-connection="isValidConnection"
+                        connection-mode="strict"
+                        :connection-radius="40"
                         :nodes-draggable="!readonly"
                         :nodes-connectable="!readonly"
                         :edges-updatable="false"

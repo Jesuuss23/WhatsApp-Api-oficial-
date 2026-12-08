@@ -218,7 +218,13 @@ class FlowController extends Controller
             ->where('is_test', true)->whereIn('status', FlowRun::ACTIVE)->get()
             ->each(fn ($r) => $engine->cancel($r, 'Reemplazada por una prueba nueva'));
 
-        $run = $engine->start($flow, Conversation::findOrFail($data['conversation_id']), ['event' => 'test'], true, $graph);
+        // Los flujos son solo de la línea oficial: tampoco se prueban en un chat de un número personal.
+        $conversation = Conversation::findOrFail($data['conversation_id']);
+        if ($conversation->personal_account_id) {
+            return response()->json(['message' => 'Los flujos solo funcionan con la línea oficial: elige un chat de la API de WhatsApp.'], 422);
+        }
+
+        $run = $engine->start($flow, $conversation, ['event' => 'test'], true, $graph);
 
         return response()->json(['run_id' => $run?->id]);
     }
@@ -231,13 +237,15 @@ class FlowController extends Controller
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('nombre_whatsapp', 'like', "%{$q}%")
                 ->orWhere('nombre_personalizado', 'like', "%{$q}%")
                 ->orWhere('whatsapp_id', 'like', "%{$q}%")))
-            ->whereHas('conversations')
+            // Solo chats de la línea oficial: ni las pruebas usan números personales (Evolution).
+            ->whereHas('conversations', fn ($c) => $c->whereNull('personal_account_id'))
+            ->where('whatsapp_id', 'not like', '%@%')
             ->orderByDesc('updated_at')
             ->limit(10)
             ->get();
 
         return response()->json($contacts->map(function (Contact $c) {
-            $conversation = $c->conversations()->latest('id')->first();
+            $conversation = $c->conversations()->whereNull('personal_account_id')->latest('id')->first();
 
             return [
                 'conversation_id' => $conversation->id,
