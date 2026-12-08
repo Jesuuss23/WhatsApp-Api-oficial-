@@ -106,7 +106,7 @@ class FileManagerController extends Controller
             if (! $contact->isWhatsApp()) {
                 continue; // los archivos se envían solo por WhatsApp
             }
-            $targetConversation = \App\Models\Conversation::where('contact_id', $contact->id)->where('estado', '!=', 'cerrada')->first()
+            $targetConversation = \App\Models\Conversation::openFor($contact->id)
                 ?? \App\Models\Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
 
             [$message, $created] = $outbound->queue($targetConversation, $data, $request->user());

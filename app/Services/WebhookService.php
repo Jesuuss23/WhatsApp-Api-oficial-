@@ -203,10 +203,8 @@ class WebhookService
             }
         }
 
-        // Buscar conversación abierta o crear una
-        $conversation = Conversation::where('contact_id', $contact->id)
-            ->where('estado', '!=', 'cerrada')
-            ->first();
+        // Chat abierto del cliente en esta línea: cada número (oficial o personal) tiene su propio chat.
+        $conversation = Conversation::openFor($contact->id, $personal?->id);
 
         $newConversation = false;
         if (!$conversation) {
@@ -224,10 +222,6 @@ class WebhookService
             $conversation->forceFill(['whatsapp_account_id' => $line->id])->saveQuietly();
         } elseif ($page && $conversation->meta_page_id !== $page->id) {
             $conversation->forceFill(['meta_page_id' => $page->id])->saveQuietly();
-        }
-        // Igual con los números personales: se responde por donde escribió el cliente la última vez.
-        if (! $newConversation && (int) $conversation->personal_account_id !== (int) $personal?->id && ! $page && ! $group) {
-            $conversation->forceFill(['personal_account_id' => $personal?->id])->saveQuietly();
         }
 
         // Respuesta a mensaje citado
@@ -375,6 +369,7 @@ class WebhookService
         }
 
         $contact->increment('contador_sin_leer');
+        $conversation->increment('unread_count');
         $conversation->update(['ultimo_lector_id' => null]);
 
 

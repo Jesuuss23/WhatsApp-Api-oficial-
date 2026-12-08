@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { Bot, Instagram, MessageCircle, Phone, Smartphone, UserRound, UsersRound } from 'lucide-vue-next';
+import { ArrowLeftRight, Bot, Instagram, MessageCircle, Phone, Smartphone, UserRound, UsersRound } from 'lucide-vue-next';
 import { useLines } from '@/lib/lines';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import MessageStatus from '@/Components/Chat/MessageStatus.vue';
@@ -66,6 +66,9 @@ const draft = computed(() => (props.active ? '' : draftPreview(props.conv.id)));
                 </span>
                 <span v-else-if="showLine" class="inline-flex max-w-[7rem] shrink-0 items-center gap-1 truncate rounded bg-info-soft px-1.5 text-2xs font-medium text-info" title="Número de WhatsApp del chat">
                     <Phone class="h-3 w-3 shrink-0" /><span class="truncate">{{ lineName(conv.line_id) }}</span>
+                </span>
+                <span v-if="conv.other_lines" class="inline-flex shrink-0 items-center gap-0.5 rounded bg-subtle px-1 text-2xs font-medium text-fg-muted" :title="`También tiene historial con ${conv.other_lines} número(s) más`">
+                    <ArrowLeftRight class="h-3 w-3" aria-hidden="true" />{{ conv.other_lines + 1 }}
                 </span>
                 <span
                     v-for="tag in conv.tags.slice(0, 2)"

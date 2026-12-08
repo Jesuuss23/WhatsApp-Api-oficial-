@@ -309,20 +309,39 @@ class PersonalInboxTest extends TestCase
         $this->assertSame('wamid.1', $message->fresh()->meta_message_id);
     }
 
-    public function test_the_official_line_takes_over_when_the_customer_writes_there(): void
+    public function test_each_number_keeps_its_own_chat_and_marks_the_other(): void
     {
         $this->upsert($this->text('AAA1', 'Hola'));
-        $conversation = Conversation::sole();
+        $personal = Conversation::sole();
 
-        app(\App\Services\WebhookService::class)->processPersonal($this->account, PersonalInbox::normalize(['conversation' => 'otra'], 'AAA2', '51987654321'), null);
-        $this->assertSame($this->account->id, $conversation->fresh()->personal_account_id);
-
+        // El mismo cliente escribe a la línea oficial: es otro chat, no se mezcla.
         app(\App\Services\WebhookService::class)->process(['entry' => [['changes' => [['value' => [
             'contacts' => [['profile' => ['name' => 'Rosa'], 'wa_id' => '51987654321']],
             'messages' => [['from' => '51987654321', 'id' => 'wamid.IN', 'timestamp' => now()->timestamp, 'type' => 'text', 'text' => ['body' => 'Ahora por la oficial']]],
         ]]]]]]);
-        $this->assertTrue(Message::where('meta_message_id', 'wamid.IN')->exists());
-        $this->assertNull($conversation->fresh()->personal_account_id, 'se responde por la oficial');
+        $official = Conversation::whereKeyNot($personal->id)->sole();
+        $this->assertNull($official->personal_account_id);
+        $this->assertSame($this->account->id, $personal->fresh()->personal_account_id, 'el chat personal sigue por el número personal');
+        $this->assertSame($official->id, Message::where('meta_message_id', 'wamid.IN')->value('conversation_id'));
+        $this->assertSame(1, $official->unread_count);
+        $this->assertSame(1, $personal->fresh()->unread_count);
+
+        // Otro mensaje por el número personal vuelve a su chat.
+        $this->upsert($this->text('AAA2', 'otra'));
+        $this->assertSame($personal->id, Message::where('meta_message_id', 'evo:AAA2')->value('conversation_id'));
+
+        // Cada chat avisa que el cliente también habló por el otro número.
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->getJson(route('chat.list'))->assertOk()
+            ->assertJsonPath('items.0.other_lines', 1)->assertJsonPath('items.1.other_lines', 1);
+        $this->actingAs($admin)->get(route('chat.show', $official->id))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('active.other_lines.0.conversation_id', $personal->id)
+                ->where('active.other_lines.0.line', 'Celular ventas (Evolution)'));
+
+        // Leer un chat no marca como leído el otro.
+        $this->actingAs($admin)->postJson(route('chat.read', $official->id))->assertSuccessful();
+        $this->assertSame(0, $official->fresh()->unread_count);
+        $this->assertSame(2, $personal->fresh()->unread_count);
     }
 
     public function test_only_users_of_the_number_see_its_chats(): void
@@ -358,7 +377,7 @@ class PersonalInboxTest extends TestCase
     {
         $this->upsert($this->text('AAA1', 'Hola'));
         $official = Contact::create(['whatsapp_id' => '51922222222', 'contador_sin_leer' => 2]);
-        Conversation::create(['contact_id' => $official->id, 'estado' => 'bot']);
+        Conversation::create(['contact_id' => $official->id, 'estado' => 'bot', 'unread_count' => 2]);
         $other = User::factory()->role('Asesor')->create();
 
         $this->actingAs($this->owner)->getJson(route('chat.line-counts'))->assertOk()
@@ -372,5 +391,21 @@ class PersonalInboxTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('inbox.personal.0.name', 'Celular ventas')->where('inbox.unread', 2));
         $this->actingAs($other)->get(route('chat.index'))->assertOk()
             ->assertInertia(fn ($page) => $page->where('inbox.personal', [])->where('inbox.unread', 1));
+    }
+
+    public function test_old_mixed_chats_are_split_by_number(): void
+    {
+        $this->upsert($this->text('AAA1', 'Hola por el personal'));
+        $mixed = Conversation::sole();
+        Message::create(['conversation_id' => $mixed->id, 'contact_id' => $mixed->contact_id, 'meta_message_id' => 'wamid.OLD', 'direccion' => 'incoming', 'tipo' => 'text', 'estado' => 'delivered', 'texto_cuerpo' => 'Hola por la oficial']);
+        Message::create(['conversation_id' => $mixed->id, 'contact_id' => $mixed->contact_id, 'direccion' => 'outgoing', 'tipo' => 'note', 'estado' => 'sent', 'texto_cuerpo' => 'nota interna']);
+
+        (require database_path('migrations/2026_12_28_000009_split_mixed_line_conversations.php'))->up();
+
+        $official = Conversation::whereKeyNot($mixed->id)->sole();
+        $this->assertNull($official->personal_account_id);
+        $this->assertSame($official->id, Message::where('meta_message_id', 'wamid.OLD')->value('conversation_id'));
+        $this->assertSame($mixed->id, Message::where('meta_message_id', 'evo:AAA1')->value('conversation_id'));
+        $this->assertSame($mixed->id, Message::where('texto_cuerpo', 'nota interna')->value('conversation_id'));
     }
 }

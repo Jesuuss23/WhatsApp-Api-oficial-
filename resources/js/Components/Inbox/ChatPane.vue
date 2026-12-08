@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
-import { ArrowDown, ChevronLeft, FileText, Loader2, PanelRight, ShoppingBag } from 'lucide-vue-next';
+import { ArrowDown, ArrowLeftRight, ChevronLeft, FileText, Loader2, PanelRight, ShoppingBag } from 'lucide-vue-next';
 import echo from '@/echo';
 import { useMessageSender } from '@/composables/useMessageSender';
 import { dayLabel } from '@/lib/format';
@@ -27,7 +27,7 @@ const props = defineProps({
     panelOpen: { type: Boolean, default: false },
     aiOn: { type: Boolean, default: false },
 });
-const emit = defineEmits(['back', 'toggle-panel', 'toggle-ai', 'new-order', 'updated']);
+const emit = defineEmits(['back', 'open', 'toggle-panel', 'toggle-ai', 'new-order', 'updated']);
 
 const list = ref([...props.messages]);
 const more = ref(props.hasMore);
@@ -248,12 +248,12 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
                     </span>
                 </span>
             </button>
-            <div v-if="active.channel !== 'group'" class="hidden items-center gap-2 rounded-lg border border-line px-2 py-1 sm:flex">
+            <div v-if="active.channel !== 'group' && !active.personal_line_id" class="hidden items-center gap-2 rounded-lg border border-line px-2 py-1 sm:flex">
                 <UiSwitch :model-value="aiOn" size="sm" @update:model-value="emit('toggle-ai')" />
                 <span class="text-xs font-medium text-fg-muted">IA</span>
             </div>
-            <UiButton v-if="isWhatsApp" variant="ghost" size="sm" :icon="FileText" class="hidden lg:inline-flex" @click="showTemplate = true">Plantilla</UiButton>
-            <UiButton variant="ghost" size="sm" icon-only :icon="FileText" class="lg:hidden" aria-label="Enviar plantilla" @click="showTemplate = true" />
+            <UiButton v-if="isWhatsApp && !active.personal_line_id" variant="ghost" size="sm" :icon="FileText" class="hidden lg:inline-flex" @click="showTemplate = true">Plantilla</UiButton>
+            <UiButton v-if="!active.personal_line_id" variant="ghost" size="sm" icon-only :icon="FileText" class="lg:hidden" aria-label="Enviar plantilla" @click="showTemplate = true" />
             <UiButton variant="soft" size="sm" :icon="ShoppingBag" class="hidden sm:inline-flex" @click="emit('new-order')">Pedido</UiButton>
             <UiButton
                 variant="ghost"
@@ -266,6 +266,18 @@ defineExpose({ focusComposer: () => composer.value?.focus() });
                 @click="emit('toggle-panel')"
             />
         </header>
+
+        <!-- El mismo cliente habló por otros números: cada número es un chat aparte -->
+        <div v-if="active.other_lines?.length" class="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-warning-soft/40 px-3 py-1.5 text-xs text-fg-muted sm:px-4">
+            <ArrowLeftRight class="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+            <span>Este cliente también tiene historial con:</span>
+            <template v-for="o in active.other_lines" :key="o.conversation_id">
+                <button v-if="o.visible" type="button" class="font-medium text-primary hover:underline" @click="emit('open', { id: o.conversation_id })">
+                    {{ o.line }}<template v-if="o.estado === 'cerrada'"> (cerrado)</template>
+                </button>
+                <span v-else class="font-medium">{{ o.line }}</span>
+            </template>
+        </div>
 
         <!-- Mensajes -->
         <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6" @scroll.passive="onScroll">

@@ -115,7 +115,7 @@ class PersonalHistory
             $contact->update(['nombre_whatsapp' => mb_substr($name, 0, 100)]);
         }
 
-        $conversation = Conversation::where('contact_id', $contact->id)->where('estado', '!=', 'cerrada')->first()
+        $conversation = Conversation::openFor($contact->id, $account->id)
             ?? Conversation::create(['contact_id' => $contact->id, 'estado' => 'humano', 'personal_account_id' => $account->id]);
 
         return [$contact, $conversation];

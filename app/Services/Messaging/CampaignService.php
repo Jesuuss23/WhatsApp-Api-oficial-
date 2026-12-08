@@ -137,7 +137,7 @@ class CampaignService
             return false;
         }
 
-        $conversation = Conversation::where('contact_id', $contact->id)->where('estado', '!=', 'cerrada')->latest('id')->first()
+        $conversation = Conversation::openFor($contact->id)
             ?? Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
 
         $built = TemplateCatalog::build($template, $campaign->template_name, $campaign->template_language,

@@ -36,7 +36,7 @@ class MessageController extends Controller
         if (! $contact->isWhatsApp()) {
             return response()->json(['message' => 'Ese número no es un contacto de WhatsApp.'], 422);
         }
-        $conversation = Conversation::where('contact_id', $contact->id)->where('estado', '!=', 'cerrada')->latest('id')->first()
+        $conversation = Conversation::openFor($contact->id)
             ?? Conversation::create(['contact_id' => $contact->id, 'estado' => 'bot']);
 
         if ($request->input('type') === 'text') {
