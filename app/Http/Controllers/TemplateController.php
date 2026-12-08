@@ -3,33 +3,67 @@
 namespace App\Http\Controllers;
 
 use App\Models\Conversation;
+use App\Models\WhatsAppAccount;
+use App\Services\WhatsApp\WhatsAppConfig;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 
 class TemplateController extends Controller
 {
 
-    public function index(WhatsAppService $ws)
+    /**
+     * Plantillas aprobadas de la línea elegida (?line=id) o de la línea del chat
+     * (?conversation=id). Las plantillas son de cada cuenta de WhatsApp Business:
+     * un número de otra cuenta no muestra las de la principal.
+     */
+    public function index(Request $request)
     {
+        $account = null;
+        if ($request->filled('conversation')) {
+            $conversation = Conversation::find((int) $request->query('conversation'));
+            abort_if($conversation && ! $conversation->isVisibleTo($request->user()), 404);
+            $account = $conversation?->whatsappAccount;
+        } elseif ($request->filled('line')) {
+            $account = WhatsAppAccount::where('is_active', true)->find((int) $request->query('line'));
+        }
+
         try {
-            $rawTemplates = $ws->getTemplates();
+            $ws = new WhatsAppService(WhatsAppConfig::forAccount($account));
+            if ($account && ! self::inSameBusinessAccount($account, $ws)) {
+                return response()->json(['error' => "«{$account->name}» está en otra cuenta de WhatsApp Business: escribe su WhatsApp Business Account ID en Configuración → WhatsApp para ver sus plantillas."], 422);
+            }
 
-            $templates = collect($rawTemplates)->map(function ($template) {
-                $t = (array) $template;
-
-                return [
+            $templates = collect($ws->getTemplates())
+                ->map(fn ($t) => (array) $t)
+                ->filter(fn ($t) => strtoupper((string) ($t['status'] ?? 'APPROVED')) === 'APPROVED')
+                ->map(fn ($t) => [
                     'id'         => $t['id'] ?? $t['name'],
                     'name'       => $t['name'],
-                    'language'   => $t['language'] ?? 'es', // Extrae "es" directamente desde la API
+                    'language'   => $t['language'] ?? 'es',
                     'category'   => $t['category'] ?? 'UTILITY',
                     'components' => $t['components'] ?? [],
-                ];
-            });
+                ])->values();
 
             return response()->json($templates);
         } catch (\Throwable $e) {
             return response()->json(['error' => $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Una línea sin su propio WhatsApp Business Account ID usa el de la principal.
+     * Eso solo vale si el número de verdad está en esa cuenta: se pregunta a Meta
+     * qué números tiene (queda en caché unos minutos).
+     */
+    public static function inSameBusinessAccount(WhatsAppAccount $account, WhatsAppService $ws): bool
+    {
+        if ($account->is_default || filled($account->business_account_id)) {
+            return true;
+        }
+        $waba = (string) $ws->config()->businessAccountId;
+        $numbers = \Illuminate\Support\Facades\Cache::remember('waba-phones:'.$waba, now()->addMinutes(10), fn () => $ws->phoneNumberIds());
+
+        return in_array((string) $account->phone_number_id, $numbers, true);
     }
 
     public function send(Request $request, $conversationId, WhatsAppService $ws)

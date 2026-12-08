@@ -25,7 +25,9 @@ const previewText = computed(() => params.value.reduce((txt, v, i) => txt.replac
 
 async function load() {
     try {
-        const url = typeof route === 'function' ? route('templates.index') : '/api/templates';
+        // Las plantillas de la línea por la que va este chat.
+        const base = typeof route === 'function' ? route('templates.index') : '/api/templates';
+        const url = props.conversationId ? `${base}?conversation=${props.conversationId}` : base;
 
         const res = await fetch(url, {
             headers: {
@@ -36,7 +38,8 @@ async function load() {
         });
 
         if (!res.ok) {
-            throw new Error(`Error en el servidor (Status HTTP: ${res.status})`);
+            const body = await res.json().catch(() => ({}));
+            throw new Error(body?.error || `Error en el servidor (Status HTTP: ${res.status})`);
         }
 
         const data = await res.json();
