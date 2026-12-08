@@ -4,8 +4,8 @@ namespace App\Jobs;
 
 use App\Models\Call;
 use App\Models\TelephonySetting;
-use App\Services\Telephony\TwilioClient;
-use App\Services\Telephony\TwilioException;
+use App\Services\Telephony\TelephonyException;
+use App\Services\Telephony\TelephonyProviders;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -13,8 +13,8 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * Twilio calcula el precio de la llamada unos minutos después de colgar: se
- * consulta la llamada hasta que lo tenga (o se rinde tras varios intentos).
+ * El proveedor (Twilio o Telnyx) calcula el precio unos minutos después de
+ * colgar: se consulta la llamada hasta que lo tenga o se agoten los intentos.
  */
 class FetchCallPriceJob implements ShouldQueue
 {
@@ -28,28 +28,28 @@ class FetchCallPriceJob implements ShouldQueue
     {
         $call = Call::find($this->callId);
         $settings = TelephonySetting::current();
-        if (! $call || $call->price !== null || ! $settings->hasCredentials()) {
+        // Cada llamada se consulta con el proveedor por el que entró.
+        if (! $call || $call->price !== null || ! $settings->hasCredentials($call->provider)) {
             return;
         }
 
         try {
-            $data = TwilioClient::fromSettings($settings)->call($call->provider_sid);
-        } catch (TwilioException $e) {
-            if ($e->getCode() === 404) {
-                return;
+            $price = TelephonyProviders::make($settings, $call->provider)->callPrice($call);
+        } catch (TelephonyException $e) {
+            if ($e->getCode() !== 404) {
+                $this->release(300);
             }
-            $this->release(300);
 
             return;
         }
 
         $call->price_checked_at = now();
-        if (isset($data['price']) && $data['price'] !== null && $data['price'] !== '') {
-            $call->price = abs((float) $data['price']);
-            $call->price_unit = mb_substr((string) ($data['price_unit'] ?? 'USD'), 0, 8);
-        }
-        if (isset($data['duration']) && is_numeric($data['duration'])) {
-            $call->duration = max($call->duration, (int) $data['duration']);
+        if ($price) {
+            $call->price = $price['price'];
+            $call->price_unit = $price['unit'];
+            if ($price['duration'] !== null) {
+                $call->duration = max($call->duration, $price['duration']);
+            }
         }
         $call->save();
 

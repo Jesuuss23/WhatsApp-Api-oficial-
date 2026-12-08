@@ -9,7 +9,7 @@ class TelephonyNumber extends Model
 {
     protected $fillable = [
         'provider', 'provider_sid', 'phone_number', 'friendly_name',
-        'previous_voice_url', 'previous_voice_method', 'previous_status_callback',
+        'previous_voice_url', 'previous_voice_method', 'previous_status_callback', 'previous_connection_id',
         'is_active', 'configured_at', 'last_error',
     ];
 

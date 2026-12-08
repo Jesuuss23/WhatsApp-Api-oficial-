@@ -2,4 +2,4 @@
 
 namespace App\Services\Telephony;
 
-class TwilioException extends \RuntimeException {}
+class TwilioException extends TelephonyException {}

@@ -6,17 +6,18 @@ use App\Http\Controllers\Controller;
 use App\Models\Call;
 use App\Models\TelephonyNumber;
 use App\Models\TelephonySetting;
-use App\Services\Telephony\TwilioClient;
-use App\Services\Telephony\TwilioException;
+use App\Services\Telephony\TelephonyException;
+use App\Services\Telephony\TelephonyProviders;
 use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 /**
- * Integraciones → Telefonía. El cliente pega las credenciales de su cuenta de
- * Twilio, elige sus números y el sistema los configura para que las llamadas
- * entren al CRM. Solo el Superadministrador (permiso telephony.manage).
+ * Integraciones → Telefonía. El cliente elige su proveedor (Twilio o Telnyx),
+ * pega las credenciales de su cuenta, elige sus números y el sistema los
+ * configura para que las llamadas entren al CRM. Solo el Superadministrador
+ * (permiso telephony.manage).
  */
 class TelephonySettingsController extends Controller
 {
@@ -31,7 +32,9 @@ class TelephonySettingsController extends Controller
                 'is_enabled' => $s->is_enabled,
                 'provider' => $s->provider,
                 'account_sid' => $s->account_sid,
-                'auth_token_masked' => $s->auth_token ? Str::mask($s->auth_token, '•', 4, max(0, strlen($s->auth_token) - 8)) : null,
+                'auth_token_masked' => self::mask($s->auth_token),
+                'telnyx_api_key_masked' => self::mask($s->telnyx_api_key),
+                'has_telnyx_public_key' => filled($s->telnyx_public_key),
                 'account_name' => $s->account_name,
                 'inbound_mode' => $s->inbound_mode,
                 'forward_to' => $s->forward_to,
@@ -66,6 +69,7 @@ class TelephonySettingsController extends Controller
                 'currency' => (clone $month)->whereNotNull('price_unit')->value('price_unit') ?: 'USD',
             ],
             'webhookUrl' => route('webhooks.voice', $s->webhook_token),
+            'providers' => TelephonyProviders::NAMES,
         ]);
     }
 
@@ -73,6 +77,14 @@ class TelephonySettingsController extends Controller
     {
         $validated = $request->validate([
             'is_enabled' => ['required', 'boolean'],
+            'provider' => ['required', 'in:'.implode(',', array_keys(TelephonyProviders::NAMES))],
+            'telnyx_api_key' => ['nullable', 'string', 'starts_with:KEY', 'max:200'],
+            'telnyx_public_key' => ['nullable', 'string', 'max:200', function ($attr, $value, $fail) {
+                $raw = base64_decode((string) $value, true);
+                if ($raw === false || strlen($raw) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+                    $fail('La Public Key de Telnyx no es válida: cópiala tal cual del portal (Keys & Credentials → Public Key).');
+                }
+            }],
             'account_sid' => ['nullable', 'string', 'regex:/^AC[0-9a-fA-F]{32}$/'],
             'auth_token' => ['nullable', 'string', 'min:16', 'max:128'],
             'inbound_mode' => ['required', 'in:forward,message'],
@@ -91,33 +103,53 @@ class TelephonySettingsController extends Controller
             'account_sid.regex' => 'El Account SID empieza con «AC» y tiene 34 caracteres.',
             'forward_to.regex' => 'Escribe el número con código de país, por ejemplo +51987654321.',
             'forward_to.required_if' => 'Escribe el número al que se desvían las llamadas.',
+            'telnyx_api_key.starts_with' => 'La API Key de Telnyx empieza con «KEY».',
         ]);
 
         $settings = TelephonySetting::current();
 
-        if (blank($validated['auth_token'] ?? null)) {
-            unset($validated['auth_token']);
+        // Secretos en blanco: se conserva lo guardado.
+        foreach (['auth_token', 'telnyx_api_key', 'telnyx_public_key'] as $secret) {
+            if (blank($validated[$secret] ?? null)) {
+                unset($validated[$secret]);
+            }
+        }
+
+        $hasNumbers = TelephonyNumber::exists();
+        if ($hasNumbers && $validated['provider'] !== $settings->provider) {
+            return back()->withErrors(['provider' => 'Desconecta los números antes de cambiar de proveedor.']);
         }
 
         $newSid = $validated['account_sid'] ?? null;
-        if ($settings->account_sid && $newSid !== $settings->account_sid && TelephonyNumber::exists()) {
+        if ($validated['provider'] === 'twilio' && $settings->account_sid && $newSid !== $settings->account_sid && $hasNumbers) {
             return back()->withErrors(['account_sid' => 'Desconecta los números antes de cambiar de cuenta de Twilio.']);
         }
+        if ($validated['provider'] === 'telnyx' && isset($validated['telnyx_api_key']) && $settings->telnyx_api_key
+            && $validated['telnyx_api_key'] !== $settings->telnyx_api_key && $hasNumbers) {
+            return back()->withErrors(['telnyx_api_key' => 'Desconecta los números antes de cambiar de cuenta de Telnyx.']);
+        }
 
-        $credentialsChanged = $newSid !== $settings->account_sid || isset($validated['auth_token']);
+        $before = [$settings->provider, $settings->account_sid, $settings->auth_token, $settings->telnyx_api_key];
         $settings->fill($validated);
+        $credentialsChanged = $before !== [$settings->provider, $settings->account_sid, $settings->auth_token, $settings->telnyx_api_key];
 
+        $providerName = TelephonyProviders::NAMES[$settings->provider];
         if ($settings->is_enabled && ! $settings->hasCredentials()) {
-            return back()->withErrors(['account_sid' => 'Para activar la telefonía faltan el Account SID y el Auth Token.']);
+            $field = $settings->provider === 'telnyx' ? 'telnyx_api_key' : 'account_sid';
+            $needs = $settings->provider === 'telnyx' ? 'la API Key y la Public Key' : 'el Account SID y el Auth Token';
+
+            return back()->withErrors([$field => "Para activar la telefonía con {$providerName} faltan {$needs}."]);
         }
 
         if ($credentialsChanged && $settings->hasCredentials()) {
             try {
-                $account = (new TwilioClient($settings->account_sid, $settings->auth_token))->account();
-            } catch (TwilioException $e) {
-                return back()->withErrors(['auth_token' => 'Twilio rechazó las credenciales: '.$e->getMessage()]);
+                $account = TelephonyProviders::make($settings)->verify();
+            } catch (TelephonyException $e) {
+                $field = $settings->provider === 'telnyx' ? 'telnyx_api_key' : 'auth_token';
+
+                return back()->withErrors([$field => "{$providerName} rechazó las credenciales: ".$e->getMessage()]);
             }
-            $settings->account_name = mb_substr((string) ($account['friendly_name'] ?? ''), 0, 191) ?: null;
+            $settings->account_name = $account['name'];
             $settings->last_verified_at = now();
             $settings->last_error = null;
         }
@@ -125,7 +157,7 @@ class TelephonySettingsController extends Controller
         $settings->save();
 
         $changes = Audit::diff($settings);
-        unset($changes['auth_token']);
+        unset($changes['auth_token'], $changes['telnyx_api_key'], $changes['telnyx_public_key']);
         Audit::log('telephony.updated', $settings, $changes);
 
         return back()->with('success', 'Telefonía actualizada.');
@@ -134,35 +166,36 @@ class TelephonySettingsController extends Controller
     public function test()
     {
         $settings = TelephonySetting::current();
+        $providerName = TelephonyProviders::NAMES[$settings->provider] ?? 'el proveedor';
 
         try {
-            $account = TwilioClient::fromSettings($settings)->account();
-        } catch (TwilioException $e) {
+            $account = TelephonyProviders::make($settings)->verify();
+        } catch (TelephonyException $e) {
             $settings->update(['last_error' => $e->getMessage()]);
 
-            return back()->with('error', 'Twilio respondió: '.$e->getMessage());
+            return back()->with('error', "{$providerName} respondió: ".$e->getMessage());
         }
 
         $settings->update([
-            'account_name' => mb_substr((string) ($account['friendly_name'] ?? ''), 0, 191) ?: $settings->account_name,
+            'account_name' => $account['name'] ?: $settings->account_name,
             'last_verified_at' => now(),
             'last_error' => null,
         ]);
 
-        $status = ($account['type'] ?? '') === 'Trial' ? ' (cuenta de prueba)' : '';
+        $who = $account['name'] ? '«'.$account['name'].'»' : $providerName;
 
-        return back()->with('success', 'Conexión correcta con «'.($account['friendly_name'] ?? 'Twilio').'»'.$status.'.');
+        return back()->with('success', "Conexión correcta con {$who}".($account['detail'] ? " ({$account['detail']})" : '').'.');
     }
 
-    /** Números de la cuenta de Twilio del cliente, para elegir cuáles conectar. */
+    /** Números de la cuenta del cliente en su proveedor, para elegir cuáles conectar. */
     public function available()
     {
         $settings = TelephonySetting::current();
         $ours = route('webhooks.voice', $settings->webhook_token);
 
         try {
-            $numbers = TwilioClient::fromSettings($settings)->incomingNumbers();
-        } catch (TwilioException $e) {
+            $numbers = TelephonyProviders::make($settings)->listNumbers();
+        } catch (TelephonyException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
@@ -170,46 +203,43 @@ class TelephonySettingsController extends Controller
 
         return response()->json([
             'numbers' => collect($numbers)->map(fn ($n) => [
-                'sid' => $n['sid'] ?? null,
-                'phone_number' => $n['phone_number'] ?? null,
-                'friendly_name' => $n['friendly_name'] ?? null,
-                'voice' => (bool) ($n['capabilities']['voice'] ?? true),
-                'connected' => in_array($n['sid'] ?? null, $connected, true),
-                // Ya tiene otro destino configurado (otra app o un TwiML): se avisa antes de reemplazarlo.
-                'in_use' => filled($n['voice_url'] ?? null) && ($n['voice_url'] ?? null) !== $ours,
-                'voice_url' => $n['voice_url'] ?? null,
-            ])->filter(fn ($n) => $n['sid'])->values(),
+                'sid' => $n['sid'],
+                'phone_number' => $n['phone_number'],
+                'friendly_name' => $n['friendly_name'],
+                'voice' => $n['voice'],
+                'connected' => in_array($n['sid'], $connected, true),
+                // Ya tiene otro destino configurado (otra app o conexión): se avisa antes de reemplazarlo.
+                'in_use' => filled($n['current']) && $n['current'] !== $ours,
+                'voice_url' => $n['current'],
+            ])->values(),
         ]);
     }
 
     public function connect(Request $request)
     {
-        $data = $request->validate(['sid' => ['required', 'string', 'regex:/^PN[0-9a-fA-F]{32}$/']]);
         $settings = TelephonySetting::current();
+        $data = $request->validate(['sid' => ['required', 'string', $settings->provider === 'telnyx'
+            ? 'regex:/^\d{4,32}$/'
+            : 'regex:/^PN[0-9a-fA-F]{32}$/']]);
+        $providerName = TelephonyProviders::NAMES[$settings->provider];
 
         try {
-            $client = TwilioClient::fromSettings($settings);
-            $current = $client->incomingNumber($data['sid']);
-            $client->updateIncomingNumber($data['sid'], $this->webhookFields($settings));
-        } catch (TwilioException $e) {
-            return back()->with('error', 'No se pudo configurar el número en Twilio: '.$e->getMessage());
+            $result = TelephonyProviders::make($settings)->connectNumber($data['sid'], $this->webhooks($settings));
+        } catch (TelephonyException $e) {
+            return back()->with('error', "No se pudo configurar el número en {$providerName}: ".$e->getMessage());
         }
 
         $existing = TelephonyNumber::where('provider_sid', $data['sid'])->first();
-        $number = TelephonyNumber::updateOrCreate(['provider_sid' => $data['sid']], [
-            'provider' => 'twilio',
-            'phone_number' => (string) ($current['phone_number'] ?? ''),
-            'friendly_name' => $current['friendly_name'] ?? null,
-            // Si ya estaba conectado, se conserva lo que tenía antes de nosotros.
-            'previous_voice_url' => $existing ? $existing->previous_voice_url : ($current['voice_url'] ?? null),
-            'previous_voice_method' => $existing ? $existing->previous_voice_method : ($current['voice_method'] ?? null),
-            'previous_status_callback' => $existing ? $existing->previous_status_callback : ($current['status_callback'] ?? null),
+        $number = TelephonyNumber::updateOrCreate(['provider_sid' => $data['sid']], array_merge([
+            'provider' => $settings->provider,
+            'phone_number' => $result['phone_number'],
+            'friendly_name' => $result['friendly_name'],
             'is_active' => true,
             'configured_at' => now(),
             'last_error' => null,
-        ]);
+        ], $existing ? [] : $result['previous'])); // si ya estaba conectado, se conserva lo de antes
 
-        Audit::log('telephony.number_connected', $number, ['phone_number' => $number->phone_number]);
+        Audit::log('telephony.number_connected', $number, ['phone_number' => $number->phone_number, 'provider' => $number->provider]);
 
         return back()->with('success', "Listo: las llamadas a {$number->phone_number} ahora entran al CRM.");
     }
@@ -217,24 +247,18 @@ class TelephonySettingsController extends Controller
     public function disconnect(TelephonyNumber $number)
     {
         $settings = TelephonySetting::current();
+        $providerName = TelephonyProviders::NAMES[$number->provider] ?? 'el proveedor';
 
         try {
-            TwilioClient::fromSettings($settings)->updateIncomingNumber($number->provider_sid, [
-                'VoiceUrl' => $number->previous_voice_url ?? '',
-                'VoiceMethod' => $number->previous_voice_method ?: 'POST',
-                'StatusCallback' => $number->previous_status_callback ?? '',
-            ]);
-        } catch (TwilioException $e) {
-            // Si el número ya no existe en Twilio, se quita igual de nuestro lado.
-            if ($e->getCode() !== 404) {
-                return back()->with('error', 'Twilio no dejó desconectar el número: '.$e->getMessage());
-            }
+            TelephonyProviders::make($settings, $number->provider)->disconnectNumber($number);
+        } catch (TelephonyException $e) {
+            return back()->with('error', "{$providerName} no dejó desconectar el número: ".$e->getMessage());
         }
 
         Audit::log('telephony.number_disconnected', $number, ['phone_number' => $number->phone_number]);
         $number->delete();
 
-        return back()->with('success', 'Número desconectado. Quedó como estaba antes en Twilio.');
+        return back()->with('success', "Número desconectado. Quedó como estaba antes en {$providerName}.");
     }
 
     /** Nueva URL secreta: se vuelve a configurar en todos los números conectados. */
@@ -254,27 +278,28 @@ class TelephonySettingsController extends Controller
     /** @return array<int, string> números que fallaron */
     private function reconfigureAll(TelephonySetting $settings): array
     {
-        $failed = [];
-        foreach (TelephonyNumber::all() as $number) {
-            try {
-                TwilioClient::fromSettings($settings)->updateIncomingNumber($number->provider_sid, $this->webhookFields($settings));
-                $number->update(['configured_at' => now(), 'last_error' => null]);
-            } catch (TwilioException $e) {
-                $number->update(['last_error' => $e->getMessage()]);
-                $failed[] = $number->phone_number;
-            }
+        $numbers = TelephonyNumber::all();
+        if ($numbers->isEmpty()) {
+            return [];
         }
 
-        return $failed;
+        try {
+            return TelephonyProviders::make($settings)->refreshWebhooks($numbers, $this->webhooks($settings));
+        } catch (TelephonyException) {
+            return $numbers->pluck('phone_number')->all();
+        }
     }
 
-    private function webhookFields(TelephonySetting $settings): array
+    private function webhooks(TelephonySetting $settings): array
     {
         return [
-            'VoiceUrl' => route('webhooks.voice', $settings->webhook_token),
-            'VoiceMethod' => 'POST',
-            'StatusCallback' => route('webhooks.voice.status', $settings->webhook_token),
-            'StatusCallbackMethod' => 'POST',
+            'voice' => route('webhooks.voice', $settings->webhook_token),
+            'status' => route('webhooks.voice.status', $settings->webhook_token),
         ];
+    }
+
+    private static function mask(?string $value): ?string
+    {
+        return $value ? Str::mask($value, '•', 4, max(0, strlen($value) - 8)) : null;
     }
 }

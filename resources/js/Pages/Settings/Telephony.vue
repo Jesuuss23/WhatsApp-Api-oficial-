@@ -15,10 +15,14 @@ const props = defineProps({
     numbers: Array,
     month: Object,
     webhookUrl: String,
+    providers: Object,
 });
 
 const form = useForm({
     is_enabled: props.settings.is_enabled,
+    provider: props.settings.provider || 'twilio',
+    telnyx_api_key: '',
+    telnyx_public_key: '',
     account_sid: props.settings.account_sid || '',
     auth_token: '',
     inbound_mode: props.settings.inbound_mode || 'forward',
@@ -30,7 +34,7 @@ const form = useForm({
 });
 
 function save() {
-    form.put(route('settings.telephony.update'), { preserveScroll: true, onSuccess: () => form.reset('auth_token') });
+    form.put(route('settings.telephony.update'), { preserveScroll: true, onSuccess: () => form.reset('auth_token', 'telnyx_api_key', 'telnyx_public_key') });
 }
 
 const testing = ref(false);
@@ -48,14 +52,14 @@ async function openPicker() {
         const { data } = await axios.get(route('settings.telephony.available'));
         picker.numbers = data.numbers;
     } catch (e) {
-        picker.error = e.response?.data?.message || 'No se pudo consultar Twilio.';
+        picker.error = e.response?.data?.message || `No se pudo consultar ${providerName.value}.`;
     } finally {
         picker.loading = false;
     }
 }
 
 function connect(n) {
-    if (n.in_use && !confirm(`${n.phone_number} ya tiene otro destino en Twilio (${n.voice_url}). Al conectarlo, sus llamadas entrarán al CRM. Si luego lo desconectas, vuelve a quedar como estaba. ¿Continuar?`)) {
+    if (n.in_use && !confirm(`${n.phone_number} ya tiene otro destino en ${providerName.value} (${n.voice_url}). Al conectarlo, sus llamadas entrarán al CRM. Si luego lo desconectas, vuelve a quedar como estaba. ¿Continuar?`)) {
         return;
     }
     picker.connecting = n.sid;
@@ -67,7 +71,7 @@ function connect(n) {
 }
 
 function disconnect(n) {
-    if (confirm(`¿Desconectar ${n.phone_number}? Sus llamadas dejarán de entrar al CRM y el número volverá a como estaba en Twilio.`)) {
+    if (confirm(`¿Desconectar ${n.phone_number}? Sus llamadas dejarán de entrar al CRM y el número volverá a como estaba en ${providerName.value}.`)) {
         router.delete(route('settings.telephony.numbers.disconnect', n.id), { preserveScroll: true });
     }
 }
@@ -133,8 +137,17 @@ function resetRates() {
     form.rates = { ...props.defaults.rates };
 }
 
+// Proveedor guardado (el del formulario puede cambiar antes de guardar).
+const providerName = computed(() => props.providers[props.settings.provider] || 'Twilio');
+const formProviderName = computed(() => props.providers[form.provider] || 'Twilio');
+const providerOptions = computed(() => Object.entries(props.providers).map(([value, label]) => ({ value, label })));
+const switchingProvider = computed(() => form.provider !== props.settings.provider);
+const consoles = { twilio: 'https://console.twilio.com/', telnyx: 'https://portal.telnyx.com/' };
+
 const steps = computed(() => [
-    { done: props.settings.has_credentials, title: 'Conecta tu cuenta', text: 'Pega el Account SID y el Auth Token de tu consola de Twilio.' },
+    { done: props.settings.has_credentials, title: 'Conecta tu cuenta', text: form.provider === 'telnyx'
+        ? 'Pega la API Key y la Public Key de tu portal de Telnyx.'
+        : 'Pega el Account SID y el Auth Token de tu consola de Twilio.' },
     { done: props.numbers.length > 0, title: 'Elige tu número', text: 'Lo configuramos solos para que sus llamadas entren aquí.' },
     { done: props.settings.ready, title: 'Activa y recibe', text: 'Cada llamada queda en el historial, ligada al cliente.' },
 ]);
@@ -142,9 +155,9 @@ const steps = computed(() => [
 
 <template>
     <AuthenticatedLayout title="Telefonía">
-        <PageHeader title="Telefonía" description="Recibe las llamadas de tus clientes en el CRM con tu propia cuenta de Twilio.">
+        <PageHeader title="Telefonía" description="Recibe las llamadas de tus clientes en el CRM con tu propia cuenta de Twilio o Telnyx.">
             <UiButton v-if="settings.ready" :icon="PhoneCall" :href="route('calls.index')">Ver llamadas</UiButton>
-            <UiBadge :tone="settings.ready ? 'success' : 'neutral'" dot>{{ settings.ready ? 'Activa' : 'Inactiva' }}</UiBadge>
+            <UiBadge :tone="settings.ready ? 'success' : 'neutral'" dot>{{ settings.ready ? `Activa · ${providerName}` : 'Inactiva' }}</UiBadge>
         </PageHeader>
 
         <div class="mx-auto max-w-5xl space-y-4">
@@ -155,11 +168,14 @@ const steps = computed(() => [
                     <div class="flex items-center gap-3">
                         <span class="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-fg shadow-sm"><Phone class="h-5 w-5" /></span>
                         <div>
-                            <p class="font-semibold text-fg">{{ settings.account_name || 'Tu cuenta de Twilio' }}</p>
-                            <p class="text-sm text-fg-muted">Los minutos y los números se cobran en tu cuenta de Twilio, no en el CRM.</p>
+                            <p class="font-semibold text-fg">{{ settings.account_name || `Tu cuenta de ${formProviderName}` }}</p>
+                            <p class="text-sm text-fg-muted">Los minutos y los números se cobran en tu cuenta de {{ formProviderName }}, no en el CRM.</p>
                         </div>
                     </div>
-                    <a href="https://console.twilio.com/" target="_blank" rel="noopener" class="ui-link inline-flex items-center gap-1 text-sm">Abrir consola de Twilio <ExternalLink class="h-3.5 w-3.5" /></a>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <UiTabs v-model="form.provider" :options="providerOptions" />
+                        <a :href="consoles[form.provider]" target="_blank" rel="noopener" class="ui-link inline-flex items-center gap-1 text-sm">Abrir {{ formProviderName }} <ExternalLink class="h-3.5 w-3.5" /></a>
+                    </div>
                 </div>
                 <ol class="relative mt-5 grid gap-3 sm:grid-cols-3">
                     <li v-for="(s, i) in steps" :key="i" class="flex gap-3 rounded-xl border border-line/70 bg-surface/80 p-3">
@@ -177,10 +193,23 @@ const steps = computed(() => [
             <form id="telephony-form" class="space-y-4" @submit.prevent="save">
                 <div class="grid gap-4 lg:grid-cols-5">
                     <!-- Cuenta -->
-                    <UiCard title="Cuenta de Twilio" description="En la consola de Twilio, en la portada (Account Info)." class="lg:col-span-3">
+                    <UiCard :title="`Cuenta de ${formProviderName}`"
+                        :description="form.provider === 'telnyx' ? 'En el portal de Telnyx: Account Settings → Keys & Credentials.' : 'En la consola de Twilio, en la portada (Account Info).'"
+                        class="lg:col-span-3">
                         <div class="space-y-4">
                             <UiSwitch v-model="form.is_enabled" label="Activar telefonía" description="Muestra «Llamadas» en el menú y registra cada llamada." />
-                            <div class="grid gap-3 sm:grid-cols-2">
+                            <UiAlert v-if="switchingProvider && numbers.length" tone="warning">Para cambiar a {{ formProviderName }} primero desconecta los números de {{ providerName }}.</UiAlert>
+                            <div v-if="form.provider === 'telnyx'" class="grid gap-3 sm:grid-cols-2">
+                                <UiField label="API Key" :error="form.errors.telnyx_api_key">
+                                    <UiInput v-model="form.telnyx_api_key" type="password" class="font-mono" autocomplete="new-password"
+                                        :placeholder="settings.telnyx_api_key_masked ? settings.telnyx_api_key_masked + ' (vacío = no cambiar)' : 'KEY...'" />
+                                </UiField>
+                                <UiField label="Public Key" hint="Sirve para comprobar que cada aviso viene de Telnyx." :error="form.errors.telnyx_public_key">
+                                    <UiInput v-model="form.telnyx_public_key" class="font-mono" autocomplete="off"
+                                        :placeholder="settings.has_telnyx_public_key ? 'guardada (vacío = no cambiar)' : 'Tu Public Key'" />
+                                </UiField>
+                            </div>
+                            <div v-else class="grid gap-3 sm:grid-cols-2">
                                 <UiField label="Account SID" :error="form.errors.account_sid">
                                     <UiInput v-model="form.account_sid" class="font-mono" placeholder="AC..." autocomplete="off" />
                                 </UiField>
@@ -193,9 +222,9 @@ const steps = computed(() => [
                                 <div>
                                     <p v-if="settings.last_verified_at" class="flex items-center gap-1 text-fg-subtle"><ShieldCheck class="h-3.5 w-3.5 text-success" /> Verificada: {{ settings.last_verified_at }}</p>
                                     <p v-if="settings.last_error" class="text-danger">Último error: {{ settings.last_error }}</p>
-                                    <p class="text-fg-subtle">El token se guarda cifrado.</p>
+                                    <p class="text-fg-subtle">Las llaves se guardan cifradas.</p>
                                 </div>
-                                <UiButton v-if="settings.has_credentials" size="sm" :icon="KeyRound" :loading="testing" @click="test">Probar conexión</UiButton>
+                                <UiButton v-if="settings.has_credentials && !switchingProvider" size="sm" :icon="KeyRound" :loading="testing" @click="test">Probar conexión</UiButton>
                             </div>
                         </div>
                     </UiCard>
@@ -203,7 +232,7 @@ const steps = computed(() => [
                     <!-- Números -->
                     <UiCard title="Números conectados" class="lg:col-span-2" flush>
                         <template #actions>
-                            <UiButton size="xs" variant="soft" :icon="Plus" :disabled="!settings.has_credentials" @click="openPicker">Agregar</UiButton>
+                            <UiButton size="xs" variant="soft" :icon="Plus" :disabled="!settings.has_credentials || switchingProvider" @click="openPicker">Agregar</UiButton>
                         </template>
                         <UiEmpty v-if="!numbers.length" compact :icon="Phone" title="Sin números todavía"
                             :description="settings.has_credentials ? 'Agrega uno de los números de tu cuenta.' : 'Primero guarda tus credenciales.'" />
@@ -251,7 +280,7 @@ const steps = computed(() => [
                             <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent"><Calculator class="h-4 w-4" /></span>
                             <div>
                                 <h3 class="font-semibold text-fg">Calculadora de costos</h3>
-                                <p class="text-sm text-fg-muted">Estimado mensual en tu cuenta de Twilio. Ajusta las tarifas a las de tu país.</p>
+                                <p class="text-sm text-fg-muted">Estimado mensual en tu cuenta de {{ formProviderName }}. Ajusta las tarifas a las de tu país y proveedor.</p>
                             </div>
                         </div>
                         <div class="text-right text-xs text-fg-subtle">
@@ -295,7 +324,7 @@ const steps = computed(() => [
                                 <span class="text-sm font-medium text-fg">Total estimado al mes</span>
                                 <span class="text-2xl font-semibold tracking-tight text-fg tabular-nums">{{ fmt(estimate.total) }}</span>
                             </div>
-                            <p class="mt-2 text-xs text-fg-subtle">Referencia: tarifas públicas de Twilio para números locales. El precio real de cada llamada aparece en el historial.</p>
+                            <p class="mt-2 text-xs text-fg-subtle">Las tarifas de referencia son las públicas de Twilio para números locales; si usas Telnyx, pon las de tu plan. El precio real de cada llamada aparece en el historial.</p>
                         </div>
                     </div>
                 </UiCard>
@@ -309,28 +338,28 @@ const steps = computed(() => [
                 </div>
             </form>
 
-            <UiCard title="Webhook" description="Se configura solo en cada número que conectas. No tienes que pegarlo en Twilio.">
+            <UiCard title="Webhook" :description="settings.provider === 'telnyx' ? 'Se configura sola en la aplicación TeXML que creamos en tu cuenta de Telnyx.' : 'Se configura sola en cada número que conectas. No tienes que pegarla en Twilio.'">
                 <div class="flex gap-2">
                     <UiInput :model-value="webhookUrl" readonly class="flex-1 font-mono text-xs" />
                     <UiButton :icon="Copy" @click="copyWebhook">{{ copied ? 'Copiado' : 'Copiar' }}</UiButton>
                 </div>
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-subtle">
-                    <span>Último aviso de Twilio: {{ settings.last_webhook_at || 'ninguno todavía' }}</span>
+                    <span>Último aviso de {{ providerName }}: {{ settings.last_webhook_at || 'ninguno todavía' }}</span>
                     <UiButton size="xs" variant="danger-soft" :icon="RefreshCw" @click="rotate">Generar URL nueva</UiButton>
                 </div>
             </UiCard>
         </div>
 
-        <UiModal :show="picker.open" title="Agregar número" description="Números de tu cuenta de Twilio. Para comprar uno nuevo, hazlo en la consola de Twilio." @close="picker.open = false">
-            <div v-if="picker.loading" class="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted"><Loader2 class="h-4 w-4 animate-spin" /> Consultando Twilio…</div>
+        <UiModal :show="picker.open" title="Agregar número" :description="`Números activos de tu cuenta de ${providerName}. Para comprar uno nuevo, hazlo en ${providerName}.`" @close="picker.open = false">
+            <div v-if="picker.loading" class="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted"><Loader2 class="h-4 w-4 animate-spin" /> Consultando {{ providerName }}…</div>
             <UiAlert v-else-if="picker.error" tone="danger">{{ picker.error }}</UiAlert>
-            <UiEmpty v-else-if="!picker.numbers.length" compact :icon="Phone" title="Tu cuenta no tiene números" description="Compra uno en la consola de Twilio (Phone Numbers → Buy a number) y vuelve aquí." />
+            <UiEmpty v-else-if="!picker.numbers.length" compact :icon="Phone" title="Tu cuenta no tiene números" :description="`Compra uno en ${providerName} y vuelve aquí.`" />
             <ul v-else class="divide-y divide-line rounded-lg border border-line">
                 <li v-for="n in picker.numbers" :key="n.sid" class="flex items-center gap-3 px-4 py-3">
                     <span class="min-w-0 flex-1">
                         <span class="block font-mono text-sm font-medium text-fg">{{ n.phone_number }}</span>
                         <span class="block truncate text-xs text-fg-subtle">{{ n.friendly_name }}</span>
-                        <span v-if="n.in_use && !n.connected" class="block truncate text-xs text-warning">Ahora apunta a otro destino</span>
+                        <span v-if="n.in_use && !n.connected" class="block truncate text-xs text-warning">Ahora va a: {{ n.voice_url }}</span>
                         <span v-if="!n.voice" class="block text-xs text-danger">Este número no admite llamadas</span>
                     </span>
                     <UiBadge v-if="n.connected" tone="success" dot>Conectado</UiBadge>

@@ -2,16 +2,19 @@
 
 namespace App\Services\Telephony;
 
+use App\Models\Call;
+use App\Models\TelephonyNumber;
 use App\Models\TelephonySetting;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
 /**
  * Cliente mínimo de la API REST de Twilio con las credenciales del cliente.
  * Todo lo que se hace aquí (números, llamadas) queda en su propia cuenta.
  */
-class TwilioClient
+class TwilioClient implements TelephonyProviderInterface
 {
     public const BASE_URL = 'https://api.twilio.com/2010-04-01';
 
@@ -20,11 +23,135 @@ class TwilioClient
     public static function fromSettings(?TelephonySetting $settings = null): self
     {
         $settings ??= TelephonySetting::current();
-        if (! $settings->hasCredentials()) {
+        if (! $settings->hasCredentials('twilio')) {
             throw new TwilioException('Falta el Account SID o el Auth Token de Twilio.');
         }
 
         return new self($settings->account_sid, $settings->auth_token);
+    }
+
+    public function name(): string
+    {
+        return 'twilio';
+    }
+
+    public function verify(): array
+    {
+        $account = $this->account();
+
+        return [
+            'name' => mb_substr((string) ($account['friendly_name'] ?? ''), 0, 191) ?: null,
+            'detail' => ($account['type'] ?? '') === 'Trial' ? 'cuenta de prueba' : null,
+        ];
+    }
+
+    public function listNumbers(): array
+    {
+        return collect($this->incomingNumbers())
+            ->filter(fn ($n) => filled($n['sid'] ?? null))
+            ->map(fn ($n) => [
+                'sid' => $n['sid'],
+                'phone_number' => (string) ($n['phone_number'] ?? ''),
+                'friendly_name' => $n['friendly_name'] ?? null,
+                'voice' => (bool) ($n['capabilities']['voice'] ?? true),
+                'current' => filled($n['voice_url'] ?? null) ? $n['voice_url'] : null,
+            ])->values()->all();
+    }
+
+    public function connectNumber(string $sid, array $webhooks): array
+    {
+        $current = $this->incomingNumber($sid);
+        $this->updateIncomingNumber($sid, $this->webhookFields($webhooks));
+
+        return [
+            'phone_number' => (string) ($current['phone_number'] ?? ''),
+            'friendly_name' => $current['friendly_name'] ?? null,
+            'previous' => [
+                'previous_voice_url' => $current['voice_url'] ?? null,
+                'previous_voice_method' => $current['voice_method'] ?? null,
+                'previous_status_callback' => $current['status_callback'] ?? null,
+            ],
+        ];
+    }
+
+    public function disconnectNumber(TelephonyNumber $number): void
+    {
+        try {
+            $this->updateIncomingNumber($number->provider_sid, [
+                'VoiceUrl' => $number->previous_voice_url ?? '',
+                'VoiceMethod' => $number->previous_voice_method ?: 'POST',
+                'StatusCallback' => $number->previous_status_callback ?? '',
+            ]);
+        } catch (TwilioException $e) {
+            // Si el número ya no existe en Twilio, no hay nada que restaurar.
+            if ($e->getCode() !== 404) {
+                throw $e;
+            }
+        }
+    }
+
+    public function refreshWebhooks(iterable $numbers, array $webhooks): array
+    {
+        $failed = [];
+        foreach ($numbers as $number) {
+            try {
+                $this->updateIncomingNumber($number->provider_sid, $this->webhookFields($webhooks));
+                $number->update(['configured_at' => now(), 'last_error' => null]);
+            } catch (TelephonyException $e) {
+                $number->update(['last_error' => $e->getMessage()]);
+                $failed[] = $number->phone_number;
+            }
+        }
+
+        return $failed;
+    }
+
+    public function validateWebhook(Request $request): bool
+    {
+        $signature = (string) $request->header('X-Twilio-Signature');
+        if ($signature === '') {
+            return false;
+        }
+        $params = $request->post();
+        // Twilio firma la URL exacta que tiene configurada; detrás de un proxy la
+        // URL que ve Laravel puede cambiar de esquema, así que se aceptan ambas.
+        $candidates = array_unique([
+            $request->fullUrl(),
+            url($request->getRequestUri()),
+            preg_replace('#^http://#', 'https://', $request->fullUrl()),
+        ]);
+
+        foreach ($candidates as $url) {
+            if (hash_equals(self::signature($this->authToken, $url, $params), $signature)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function callPrice(Call $call): ?array
+    {
+        $data = $this->call($call->provider_sid);
+        if (! isset($data['price']) || $data['price'] === null || $data['price'] === '') {
+            return null;
+        }
+
+        return [
+            'price' => abs((float) $data['price']),
+            'unit' => mb_substr((string) ($data['price_unit'] ?? 'USD'), 0, 8),
+            'duration' => isset($data['duration']) && is_numeric($data['duration']) ? (int) $data['duration'] : null,
+        ];
+    }
+
+    private function webhookFields(array $webhooks): array
+    {
+        return [
+            'VoiceUrl' => $webhooks['voice'],
+            'VoiceMethod' => 'POST',
+            'StatusCallback' => $webhooks['status'],
+            'StatusCallbackMethod' => 'POST',
+        ];
     }
 
     /** Datos de la cuenta: sirve para comprobar que las credenciales son válidas. */

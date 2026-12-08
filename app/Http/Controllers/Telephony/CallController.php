@@ -99,6 +99,7 @@ class CallController extends Controller
             'avg_talk' => (int) round((float) (clone $answered)->avg('talk_seconds')),
             'cost_month' => round((float) (clone $monthCalls)->sum('price'), 2),
             'currency' => (clone $monthCalls)->whereNotNull('price_unit')->value('price_unit') ?: 'USD',
+            'provider_name' => \App\Services\Telephony\TelephonyProviders::NAMES[TelephonySetting::current()->provider] ?? 'Twilio',
             'live' => Call::where('outcome', 'in_progress')->where('started_at', '>=', now()->subHours(2))->count(),
         ];
     }

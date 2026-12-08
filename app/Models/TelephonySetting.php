@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 /**
- * Conexión con el proveedor de telefonía (Twilio). Las credenciales son del
+ * Conexión con el proveedor de telefonía (Twilio o Telnyx). Las credenciales son del
  * cliente: sus minutos y números se cobran en su propia cuenta.
  */
 class TelephonySetting extends Model
@@ -28,16 +28,18 @@ class TelephonySetting extends Model
     public const DEFAULT_UNAVAILABLE = 'En este momento no podemos atenderte. Escríbenos por WhatsApp a este mismo número y te respondemos pronto.';
 
     protected $fillable = [
-        'is_enabled', 'provider', 'account_sid', 'auth_token', 'account_name', 'webhook_token',
+        'is_enabled', 'provider', 'account_sid', 'auth_token', 'telnyx_api_key', 'telnyx_public_key', 'telnyx_texml_app_id', 'account_name', 'webhook_token',
         'inbound_mode', 'forward_to', 'ring_seconds', 'greeting', 'unavailable_message', 'rates',
         'last_verified_at', 'last_error', 'last_webhook_at',
     ];
 
-    protected $hidden = ['auth_token', 'webhook_token'];
+    protected $hidden = ['auth_token', 'telnyx_api_key', 'telnyx_public_key', 'webhook_token'];
 
     protected $casts = [
         'is_enabled' => 'boolean',
         'auth_token' => 'encrypted',
+        'telnyx_api_key' => 'encrypted',
+        'telnyx_public_key' => 'encrypted',
         'rates' => 'array',
         'ring_seconds' => 'integer',
         'last_verified_at' => 'datetime',
@@ -54,9 +56,12 @@ class TelephonySetting extends Model
         return rescue(fn () => static::query()->where('is_enabled', true)->exists(), false, false);
     }
 
-    public function hasCredentials(): bool
+    public function hasCredentials(?string $provider = null): bool
     {
-        return filled($this->account_sid) && filled($this->auth_token);
+        return match ($provider ?? $this->provider) {
+            'telnyx' => filled($this->telnyx_api_key) && filled($this->telnyx_public_key),
+            default => filled($this->account_sid) && filled($this->auth_token),
+        };
     }
 
     public function isReady(): bool

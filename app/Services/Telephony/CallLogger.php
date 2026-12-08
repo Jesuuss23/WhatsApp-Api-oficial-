@@ -11,13 +11,14 @@ use App\Models\TelephonyNumber;
 class CallLogger
 {
     /** Llamada que acaba de entrar a uno de los números conectados. */
-    public function incoming(array $p): Call
+    public function incoming(array $p, string $provider = 'twilio'): Call
     {
-        $call = Call::firstOrNew(['provider_sid' => (string) $p['CallSid']]);
+        $call = Call::firstOrNew(['provider_sid' => mb_substr((string) $p['CallSid'], 0, 128)]);
 
         if (! $call->exists) {
             $call->fill([
-                'provider' => 'twilio',
+                'provider' => $provider,
+                'provider_account_sid' => filled($p['AccountSid'] ?? null) ? mb_substr((string) $p['AccountSid'], 0, 64) : null,
                 'direction' => 'inbound',
                 'from' => mb_substr((string) ($p['From'] ?? ''), 0, 64),
                 'to' => mb_substr((string) ($p['To'] ?? ''), 0, 64),
@@ -76,6 +77,11 @@ class CallLogger
             }
         }
         $call->save();
+
+        if (blank($call->provider_account_sid) && filled($p['AccountSid'] ?? null)) {
+            $call->provider_account_sid = mb_substr((string) $p['AccountSid'], 0, 64);
+            $call->save();
+        }
 
         if ($call->isFinished() && $call->price === null) {
             FetchCallPriceJob::dispatch($call->id)->delay(now()->addSeconds(90));

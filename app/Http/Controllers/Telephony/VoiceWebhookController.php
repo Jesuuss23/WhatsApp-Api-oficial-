@@ -7,12 +7,14 @@ use App\Models\Call;
 use App\Models\TelephonySetting;
 use App\Services\Telephony\CallLogger;
 use App\Services\Telephony\Twiml;
-use App\Services\Telephony\TwilioClient;
+use App\Services\Telephony\TelephonyException;
+use App\Services\Telephony\TelephonyProviders;
 use Illuminate\Http\Request;
 
 /**
- * Webhooks de voz de Twilio. La URL lleva un token secreto y cada aviso se
- * valida con la firma X-Twilio-Signature (hecha con el Auth Token del cliente).
+ * Webhooks de voz de Twilio o Telnyx (TeXML, misma sintaxis que TwiML). La URL
+ * lleva un token secreto y cada aviso se valida con la firma del proveedor:
+ * X-Twilio-Signature (Auth Token) o Ed25519 de Telnyx (llave pública).
  */
 class VoiceWebhookController extends Controller
 {
@@ -21,14 +23,14 @@ class VoiceWebhookController extends Controller
     /** Entra una llamada a uno de los números conectados. */
     public function incoming(Request $request, string $token)
     {
-        $settings = $this->authorizeTwilio($request, $token);
-        $p = $request->post();
+        $settings = $this->authorizeProvider($request, $token);
+        $p = $this->params($request);
 
         if (! $settings->is_enabled || blank($p['CallSid'] ?? null)) {
             return Twiml::make()->say($settings->unavailableText())->hangup()->response();
         }
 
-        $call = $this->logger->incoming($p);
+        $call = $this->logger->incoming($p, $settings->provider);
 
         if ($settings->inbound_mode === 'forward' && filled($settings->forward_to)) {
             return Twiml::make()
@@ -51,11 +53,11 @@ class VoiceWebhookController extends Controller
     /** Terminó el desvío: si nadie contestó, se da el mensaje de no disponible. */
     public function dial(Request $request, string $token)
     {
-        $settings = $this->authorizeTwilio($request, $token);
-        $call = Call::where('provider_sid', (string) $request->post('CallSid'))->first();
+        $settings = $this->authorizeProvider($request, $token);
+        $call = Call::where('provider_sid', (string) ($this->params($request)['CallSid'] ?? ''))->first();
 
         if ($call) {
-            $call = $this->logger->dialed($call, $request->post());
+            $call = $this->logger->dialed($call, $this->params($request));
             if ($call->outcome === 'answered') {
                 return Twiml::make()->hangup()->response();
             }
@@ -67,12 +69,12 @@ class VoiceWebhookController extends Controller
     /** Cambios de estado de la llamada (sonando, en curso, terminada) con su duración. */
     public function status(Request $request, string $token)
     {
-        $this->authorizeTwilio($request, $token);
-        $p = $request->post();
+        $this->authorizeProvider($request, $token);
+        $p = $this->params($request);
 
         $call = Call::where('provider_sid', (string) ($p['CallSid'] ?? ''))->first();
         if (! $call && filled($p['CallSid'] ?? null) && ($p['Direction'] ?? 'inbound') === 'inbound') {
-            $call = $this->logger->incoming($p);
+            $call = $this->logger->incoming($p, $settings->provider);
         }
         if ($call) {
             $this->logger->status($call, $p);
@@ -81,7 +83,13 @@ class VoiceWebhookController extends Controller
         return response()->noContent();
     }
 
-    private function authorizeTwilio(Request $request, string $token): TelephonySetting
+    /** Twilio manda formulario; Telnyx puede mandar formulario o JSON. */
+    private function params(Request $request): array
+    {
+        return $request->isJson() ? $request->json()->all() : $request->post();
+    }
+
+    private function authorizeProvider(Request $request, string $token): TelephonySetting
     {
         $settings = TelephonySetting::current();
 
@@ -89,22 +97,14 @@ class VoiceWebhookController extends Controller
             abort(404);
         }
 
-        $signature = (string) $request->header('X-Twilio-Signature');
-        $params = $request->post();
-        // Twilio firma la URL exacta que tiene configurada; detrás de un proxy la
-        // URL que ve Laravel puede cambiar de esquema, así que se aceptan ambas.
-        $candidates = array_unique([
-            $request->fullUrl(),
-            url($request->getRequestUri()),
-            preg_replace('#^http://#', 'https://', $request->fullUrl()),
-        ]);
-
-        $valid = $signature !== '' && collect($candidates)->contains(
-            fn ($url) => hash_equals(TwilioClient::signature($settings->auth_token, $url, $params), $signature)
-        );
+        try {
+            $valid = TelephonyProviders::make($settings)->validateWebhook($request);
+        } catch (TelephonyException) {
+            $valid = false;
+        }
 
         if (! $valid) {
-            abort(403, 'Firma de Twilio inválida.');
+            abort(403, 'Firma del proveedor de telefonía inválida.');
         }
 
         $settings->forceFill(['last_webhook_at' => now()])->saveQuietly();
