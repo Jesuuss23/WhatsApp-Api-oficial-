@@ -275,6 +275,19 @@ Si la app está detrás de un proxy, `APP_URL` debe ser la URL pública con `htt
 - **Informes en escalera**: el lunes, uno de la semana por operador y otro del equipo, armado con los resúmenes diarios; el día 1, el del mes, armado con las semanas. Los números salen de SQL.
 - Necesita la cola y el scheduler corriendo.
 
+## Asistente de auditoría
+
+**Reportes → Auditoría** (permiso `audit`). El jefe o supervisor pregunta por escrito o dictando con el micrófono (Whisper), por ejemplo «¿cómo le fue a Carlos esta semana y qué reclamos se repitieron?». La IA responde con herramientas de solo lectura sobre datos ya resumidos:
+
+- `metricas_operadores`: chats, mensajes, primera respuesta, sin responder, pedidos, ventas, llamadas y sentimiento por operador.
+- `resumenes_diarios`: los resúmenes por chat y día, filtrados por operador, sentimiento, resultado o motivo. Los problemas salen primero.
+- `motivos_frecuentes`: conteo de motivos, resultados y sentimientos.
+- `resumenes_llamadas`: llamadas con resultado y duración. El resumen de la grabación solo aparece para quien tiene `calls.recordings`.
+- `pendientes`: chats esperando respuesta, pedidos abiertos y llamadas perdidas recientes.
+- `informes_periodo`: los informes semanales y mensuales.
+
+Cada herramienta devuelve como mucho 40 filas, así la respuesta es rápida y barata. El asistente recuerda las últimas 4 preguntas del mismo hilo. Se puede elegir su modelo en «Resúmenes diarios → Ajustes». Su gasto cuenta en el tope de la IA. Nada de esto incluye los números personales de Evolution.
+
 ## Google Contacts
 
 Opcional, apagado por defecto: **Configuración → Google Contacts** (solo Superadministrador, permiso `google_contacts.manage`).

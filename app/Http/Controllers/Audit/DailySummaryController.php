@@ -115,6 +115,7 @@ class DailySummaryController extends Controller
                 'summaries_enabled' => $settings->summaries_enabled,
                 'period_summaries_enabled' => $settings->period_summaries_enabled,
                 'summary_model' => $settings->summary_model,
+                'assistant_model' => $settings->assistant_model,
                 'chats_per_request' => $settings->chats_per_request,
                 'last_run_at' => $settings->last_run_at?->toIso8601String(),
                 'last_run_date' => $settings->last_run_date,
@@ -124,6 +125,7 @@ class DailySummaryController extends Controller
                 'has_ai' => filled(AiSetting::current()->resolvedApiKey()),
                 'month_cost' => round((float) DailyConversationSummary::where('date', '>=', $monthStart)->sum('cost')
                     + (float) PeriodSummary::where('period_start', '>=', $monthStart)->sum('cost'), 4),
+                'assistant_month_cost' => round((float) \App\Models\AuditQuestion::where('created_at', '>=', \App\Services\Ai\AiBudget::monthStart())->sum('cost'), 4),
             ],
         ]);
     }
@@ -134,6 +136,7 @@ class DailySummaryController extends Controller
             'summaries_enabled' => 'required|boolean',
             'period_summaries_enabled' => 'required|boolean',
             'summary_model' => 'nullable|string|max:100',
+            'assistant_model' => 'nullable|string|max:100',
             'chats_per_request' => 'required|integer|min:1|max:20',
         ]);
         AuditSetting::current()->update($data);
