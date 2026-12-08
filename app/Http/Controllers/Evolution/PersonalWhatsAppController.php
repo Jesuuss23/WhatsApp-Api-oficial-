@@ -26,12 +26,14 @@ class PersonalWhatsAppController extends Controller
         $settings = EvolutionSetting::current();
 
         return Inertia::render('PersonalWhatsApp/Index', [
-            'accounts' => PersonalAccount::visibleTo($user)->with(['owner:id,nombre', 'users:id,nombre'])->withCount([
+            // El superadministrador ve también los números de los demás, pero solo
+            // su estado (para desconectarlos o quitarlos): ni chats ni envíos.
+            'accounts' => PersonalAccount::query()->when(! $user->isSuperAdmin(), fn ($q) => $q->visibleTo($user))->with(['owner:id,nombre', 'users:id,nombre'])->withCount([
                 'chats',
                 'messages as queued_count' => fn ($q) => $q->whereIn('status', ['queued', 'sending']),
                 'messages as failed_today' => fn ($q) => $q->where('status', 'failed')->where('failed_at', '>=', now()->startOfDay()),
             ])->orderBy('id')->get()
-                ->map(fn (PersonalAccount $a) => [
+                ->map(fn (PersonalAccount $a) => ($canUse = $a->canUse($user)) ? [
                     'id' => $a->id,
                     'name' => $a->name,
                     'status' => $a->status,
@@ -51,6 +53,8 @@ class PersonalWhatsAppController extends Controller
                     'last_webhook_at' => $a->last_webhook_at?->diffForHumans(),
                     'history_imported_at' => $a->history_imported_at?->diffForHumans(),
                     'can_manage' => $a->canManage($user),
+                    'can_use' => true,
+                    'can_remove' => $a->canRemove($user),
                     'chats_count' => $a->chats_count,
                     'queued_count' => $a->queued_count,
                     'failed_today' => $a->failed_today,
@@ -64,6 +68,19 @@ class PersonalWhatsAppController extends Controller
                         'error' => $m->error,
                         'at' => $m->created_at?->format('d/m H:i'),
                     ])->values(),
+                ] : [
+                    'id' => $a->id,
+                    'name' => $a->name,
+                    'status' => $a->status,
+                    'status_label' => PersonalAccount::STATUSES[$a->status] ?? $a->status,
+                    'phone' => $a->phone,
+                    'owner' => $a->owner?->nombre,
+                    'users' => $a->users->pluck('nombre')->values(),
+                    'can_manage' => false,
+                    'can_use' => false,
+                    'can_remove' => $a->canRemove($user),
+                    'restricted' => true,
+                    'recent' => [],
                 ])->values(),
             'server' => $user->can('personal_whatsapp.manage') ? [
                 'base_url' => $settings->base_url,
@@ -342,7 +359,7 @@ class PersonalWhatsAppController extends Controller
 
     public function logout(Request $request, PersonalAccount $account)
     {
-        abort_unless($account->canManage($request->user()), 403);
+        abort_unless($account->canRemove($request->user()), 403);
 
         try {
             (new EvolutionClient)->logout($account);
@@ -360,7 +377,7 @@ class PersonalWhatsAppController extends Controller
 
     public function destroy(Request $request, PersonalAccount $account)
     {
-        abort_unless($account->canManage($request->user()), 403);
+        abort_unless($account->canRemove($request->user()), 403);
 
         try {
             (new EvolutionClient)->deleteInstance($account);

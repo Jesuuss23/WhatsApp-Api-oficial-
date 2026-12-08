@@ -130,6 +130,7 @@ class HybridForwardTest extends TestCase
 
         $this->actingAs($this->owner)->getJson(route('personal-whatsapp.available'))->assertOk()
             ->assertJsonCount(1)->assertJsonFragment(['name' => 'Ventas', 'chats_count' => 0]);
-        $this->actingAs(User::factory()->admin()->create())->getJson(route('personal-whatsapp.available'))->assertOk()->assertJsonCount(2);
+        // El administrador tampoco puede usar números ajenos si su dueño no lo autoriza.
+        $this->actingAs(User::factory()->admin()->create())->getJson(route('personal-whatsapp.available'))->assertOk()->assertJsonCount(0);
     }
 }

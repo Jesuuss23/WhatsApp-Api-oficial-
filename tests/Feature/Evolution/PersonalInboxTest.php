@@ -358,7 +358,7 @@ class PersonalInboxTest extends TestCase
         $this->actingAs($admin)->get(route('chat.index', ['linea' => 'api']))->assertOk()
             ->assertInertia(fn ($page) => $page->where('filters.linea', 'api')
                 ->where('conversations.items', fn ($items) => collect($items)->pluck('whatsapp_id')->all() === ['51933333333']));
-        $this->actingAs($admin)->get(route('chat.index', ['personal' => 'todos']))->assertOk()
+        $this->actingAs($this->owner)->get(route('chat.index', ['personal' => 'todos']))->assertOk()
             ->assertInertia(fn ($page) => $page->where('conversations.items', fn ($items) => collect($items)->pluck('whatsapp_id')->all() === ['51987654321']));
         $this->assertFalse($off->isConnected());
     }
@@ -411,7 +411,7 @@ class PersonalInboxTest extends TestCase
         $this->assertSame($personal->id, Message::where('meta_message_id', 'evo:AAA2')->value('conversation_id'));
 
         // Cada chat avisa que el cliente también habló por el otro número.
-        $admin = User::factory()->admin()->create();
+        $admin = $this->owner;
         $this->actingAs($admin)->getJson(route('chat.list'))->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.other_lines', 1);
         $this->actingAs($admin)->getJson(route('chat.list', ['personal' => 'todos']))->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.other_lines', 1);
         $this->actingAs($admin)->get(route('chat.show', $official->id))->assertOk()
@@ -443,8 +443,38 @@ class PersonalInboxTest extends TestCase
 
         $this->account->users()->attach($other->id);
         $this->actingAs($other)->getJson(route('chat.list', ['personal' => 'todos']))->assertOk()->assertJsonCount(1, 'items');
-        $this->actingAs($admin)->get(route('chat.show', $conversation->id))->assertOk()
+        $this->actingAs($other)->get(route('chat.show', $conversation->id))->assertOk()
             ->assertInertia(fn ($page) => $page->where('active.personal_line_id', $this->account->id)->where('active.window_open', true));
+    }
+
+    public function test_admins_cannot_see_or_use_a_personal_number_unless_its_owner_allows_it(): void
+    {
+        $this->upsert($this->text('AAA1', 'Hola'));
+        $conversation = Conversation::sole();
+        $admin = User::factory()->administrator()->create();
+        $super = User::factory()->admin()->create();
+
+        foreach ([$admin, $super] as $user) {
+            $this->actingAs($user)->getJson(route('chat.list', ['personal' => 'todos']))->assertOk()->assertJsonCount(0, 'items');
+            $this->actingAs($user)->getJson(route('chat.list', ['personal' => $this->account->id]))->assertOk()->assertJsonCount(0, 'items');
+            $this->actingAs($user)->get(route('chat.show', $conversation->id))->assertNotFound();
+            $this->actingAs($user)->postJson(route('chat.send', $conversation->id), ['message' => 'desde otro'])->assertNotFound();
+            $this->actingAs($user)->post(route('chat.new-conversation'), [
+                'phone' => '51955111333', 'personal_account_id' => $this->account->id, 'message' => 'Hola',
+            ])->assertSessionHasErrors('personal_account_id');
+            $this->actingAs($user)->get(route('chat.index'))->assertOk()
+                ->assertInertia(fn ($page) => $page->where('inbox.personal', []));
+            $this->assertFalse($this->account->canUse($user));
+        }
+        $this->assertSame(0, \App\Models\PersonalMessage::count(), 'nada salió por el número');
+
+        // Cuando el dueño lo autoriza en «Ajustes», ya puede verlo y escribir.
+        $this->actingAs($this->owner)->put(route('personal-whatsapp.update', $this->account), [
+            'name' => 'Celular ventas', 'min_delay_seconds' => 5, 'max_delay_seconds' => 9, 'daily_limit' => 100, 'user_ids' => [$admin->id],
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->getJson(route('chat.list', ['personal' => 'todos']))->assertOk()->assertJsonCount(1, 'items');
+        $this->actingAs($admin)->get(route('chat.show', $conversation->id))->assertOk();
+        $this->actingAs($super)->get(route('chat.show', $conversation->id))->assertNotFound();
     }
 
     public function test_the_webhooks_of_existing_numbers_can_be_updated_to_receive_messages(): void
