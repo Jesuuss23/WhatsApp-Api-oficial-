@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, watch } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
 import { ChevronLeft, FileText, Phone } from 'lucide-vue-next';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
@@ -38,16 +38,36 @@ const isPersonal = computed(() => current.value?.kind === 'evo');
 const canSubmit = computed(() => !!form.phone && (isPersonal.value ? !!form.message.trim() : !!form.template_name));
 
 const templates = ref([]);
+const templatesError = ref('');
+const loadingTemplates = ref(false);
 const selectedTemplate = ref(null);
 
-onMounted(async () => {
+// Las plantillas son de cada número (de su cuenta de WhatsApp Business): se cargan las del elegido.
+async function loadTemplates() {
+    templates.value = [];
+    templatesError.value = '';
+    selectedTemplate.value = null;
+    form.template_name = '';
+    if (!current.value || isPersonal.value) return;
+    loadingTemplates.value = true;
+    const line = current.value.id;
     try {
-        const res = await fetch('/api/templates'); // O la ruta de tus plantillas
-        templates.value = await res.json();
+        const res = await fetch(`/api/templates?line=${line}`, { headers: { Accept: 'application/json' } });
+        const data = await res.json();
+        if (current.value?.id !== line || isPersonal.value) return; // cambió de número mientras cargaba
+        if (!res.ok) {
+            templatesError.value = data?.error || 'No se pudieron cargar las plantillas de este número.';
+        } else {
+            templates.value = Array.isArray(data) ? data : [];
+        }
     } catch (e) {
-        console.error('Error al cargar plantillas', e);
+        templatesError.value = 'No se pudieron cargar las plantillas de este número.';
+    } finally {
+        loadingTemplates.value = false;
     }
-});
+}
+onMounted(loadTemplates);
+watch(sender, loadTemplates);
 
 const selectTemplate = (tpl) => {
     selectedTemplate.value = tpl;
@@ -109,7 +129,9 @@ const sendTemplate = () => {
                             <span class="text-2xs uppercase text-fg-subtle">{{ tpl.category }} · {{ tpl.language }}</span>
                         </button>
                     </li>
-                    <li v-if="!templates.length" class="py-4 text-center text-xs text-fg-subtle">No hay plantillas aprobadas.</li>
+                    <li v-if="loadingTemplates" class="py-4 text-center text-xs text-fg-subtle">Cargando las plantillas de este número…</li>
+                    <li v-else-if="templatesError" class="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">{{ templatesError }}</li>
+                    <li v-else-if="!templates.length" class="py-4 text-center text-xs text-fg-subtle">Este número no tiene plantillas aprobadas.</li>
                 </ul>
             </UiField>
 

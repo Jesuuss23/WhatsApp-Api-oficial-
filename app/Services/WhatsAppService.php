@@ -141,6 +141,13 @@ class WhatsAppService
         ]);
     }
 
+    /** @return list<string> ids de los números que tiene la cuenta de WhatsApp Business */
+    public function phoneNumberIds(): array
+    {
+        return collect($this->get($this->config->businessAccountId.'/phone_numbers', ['fields' => 'id', 'limit' => 100])['data'] ?? [])
+            ->pluck('id')->map(fn ($id) => (string) $id)->values()->all();
+    }
+
     public function getTemplates(): array
     {
         return $this->get($this->config->businessAccountId.'/message_templates', [
