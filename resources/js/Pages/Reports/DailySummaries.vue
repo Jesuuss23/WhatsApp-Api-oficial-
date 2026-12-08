@@ -63,11 +63,12 @@ const form = useForm({
     summaries_enabled: props.settings.summaries_enabled,
     period_summaries_enabled: props.settings.period_summaries_enabled,
     summary_model: props.settings.summary_model ?? '',
+    assistant_model: props.settings.assistant_model ?? '',
     chats_per_request: props.settings.chats_per_request,
 });
 const modelOptions = computed(() => [{ value: '', label: `El mismo de Ajustes de IA (${props.settings.main_model})` }, ...props.settings.model_options]);
 function save() {
-    form.transform((d) => ({ ...d, summary_model: d.summary_model || null })).put(route('reports.summaries.settings'), { preserveScroll: true });
+    form.transform((d) => ({ ...d, summary_model: d.summary_model || null, assistant_model: d.assistant_model || null })).put(route('reports.summaries.settings'), { preserveScroll: true });
 }
 
 const running = ref(false);
@@ -226,6 +227,10 @@ function runDay() {
                 <UiField label="Chats por llamada a la IA" hint="Más chats por llamada ahorran instrucciones repetidas. Entre 6 y 10 va bien." :error="form.errors.chats_per_request">
                     <UiInput v-model.number="form.chats_per_request" type="number" min="1" max="20" class="w-28" />
                 </UiField>
+                <UiField label="Modelo del asistente de Auditoría" hint="Responde preguntas con herramientas: conviene un modelo más capaz que el de los resúmenes.">
+                    <UiSelect v-model="form.assistant_model" :options="modelOptions" />
+                </UiField>
+                <p class="text-xs text-fg-subtle">Gasto del asistente este mes: US$ {{ Number(settings.assistant_month_cost).toFixed(4) }}.</p>
                 <p class="text-xs text-fg-subtle">Gasto de resúmenes este mes: US$ {{ Number(settings.month_cost).toFixed(4) }}. Cuenta dentro del tope de gasto de la IA.</p>
                 <UiButton type="submit" variant="primary" :loading="form.processing">Guardar</UiButton>
             </form>

@@ -263,6 +263,13 @@ Route::middleware('auth')->group(function () {
     /*
     | Reportes
     */
+    Route::middleware('can:audit')->prefix('audit')->name('audit.')->group(function () {
+        $a = \App\Http\Controllers\Audit\AuditAssistantController::class;
+        Route::get('/', [$a, 'index'])->name('index');
+        Route::post('/ask', [$a, 'ask'])->middleware('throttle:20,1')->name('ask');
+        Route::post('/transcribe', [$a, 'transcribe'])->middleware('throttle:30,1')->name('transcribe');
+    });
+
     Route::middleware('can:audit')->prefix('reports/daily-summaries')->name('reports.summaries.')->group(function () {
         $d = \App\Http\Controllers\Audit\DailySummaryController::class;
         Route::get('/', [$d, 'index'])->name('index');

@@ -10,7 +10,7 @@ class AuditSetting extends Model
     use \App\Models\Concerns\SingleRow;
 
     protected $fillable = [
-        'summaries_enabled', 'summary_model', 'chats_per_request', 'max_chars_per_chat',
+        'summaries_enabled', 'summary_model', 'assistant_model', 'chats_per_request', 'max_chars_per_chat',
         'period_summaries_enabled', 'last_run_at', 'last_run_date', 'last_error',
     ];
 
@@ -33,14 +33,25 @@ class AuditSetting extends Model
      */
     public function aiSettings(): AiSetting
     {
+        return self::withModel($this->summary_model);
+    }
+
+    /** Ajustes de IA para el asistente de auditoría (por defecto, el modelo principal). */
+    public function assistantAiSettings(): AiSetting
+    {
+        return self::withModel($this->assistant_model);
+    }
+
+    private static function withModel(?string $model): AiSetting
+    {
         $ai = AiSetting::current();
-        if (! $this->summary_model || $this->summary_model === $ai->resolvedModel()) {
+        if (! $model || $model === $ai->resolvedModel()) {
             return $ai;
         }
 
         $copy = $ai->replicate();
         $copy->forceFill([
-            'model' => $this->summary_model,
+            'model' => $model,
             'price_input_per_million' => 0,
             'price_output_per_million' => 0,
             'price_cache_read_per_million' => null,

@@ -1,5 +1,5 @@
 import {
-    Webhook, ContactRound, NotebookText,
+    Webhook, ContactRound, NotebookText, ClipboardCheck,
     ArrowLeftRight, Bell, BellRing, Bot, BookOpen, Boxes, Brain, ClipboardList, CloudDownload, CreditCard, FileClock, FolderOpen, Gauge, LayoutDashboard,
     LineChart, Megaphone, MessageCircle, QrCode, MessageCircleHeart, MessageSquareHeart, Server, HardDrive, MessagesSquare, Download, Receipt, ScrollText, Settings2, ShieldCheck, Smartphone,
     CalendarClock, CalendarDays, Phone, PhoneCall, ChartNoAxesColumn, Settings, Tags, Target, Truck, Users, UsersRound, Wallet, Workflow, Zap,
@@ -73,6 +73,7 @@ export const sections = [
         label: 'Reportes',
         items: [
             { label: 'Reportes', route: 'reports.index', match: 'reports.index', icon: LineChart, can: 'reports' },
+            { label: 'Auditoría', route: 'audit.index', match: 'audit.*', icon: ClipboardCheck, can: 'audit' },
             { label: 'Resúmenes diarios', route: 'reports.summaries.index', match: 'reports.summaries.*', icon: NotebookText, can: 'audit' },
             { label: 'Rendimiento de la IA', route: 'reports.ai', match: 'reports.ai', icon: Gauge, can: 'reports' },
             { label: 'Exportar datos', route: 'admin.exports.index', match: 'admin.exports.*', icon: Download, can: 'contacts.export' },
