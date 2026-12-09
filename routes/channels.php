@@ -43,3 +43,10 @@ Broadcast::channel('internal-conversation.{conversationId}', function (User $use
         ->whereHas('users', fn ($q) => $q->where('users.id', $user->id))
         ->exists();
 });
+
+// Sala de una auditoría: supervisores y operadores invitados
+Broadcast::channel('audit.{auditId}', function (User $user, $auditId) {
+    $audit = \App\Models\Audit::find((int) $auditId);
+
+    return $audit && $audit->canJoin($user);
+});

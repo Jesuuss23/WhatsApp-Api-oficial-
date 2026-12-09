@@ -275,6 +275,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/commitments/{commitment}', [$c, 'updateCommitment'])->name('commitments.update');
         Route::delete('/commitments/{commitment}', [$c, 'destroyCommitment'])->name('commitments.destroy');
     });
+    Route::get('/audits/{audit}/room', [\App\Http\Controllers\Audit\AuditRoomController::class, 'show'])->name('audits.room');
+    Route::post('/audits/{audit}/room/token', [\App\Http\Controllers\Audit\AuditRoomController::class, 'token'])->middleware('throttle:30,1')->name('audits.room.token');
     Route::get('/my-commitments', [\App\Http\Controllers\Audit\AuditController::class, 'mine'])->name('commitments.mine');
     Route::put('/my-commitments/{commitment}', [\App\Http\Controllers\Audit\AuditController::class, 'markMine'])->name('commitments.mine.update');
 

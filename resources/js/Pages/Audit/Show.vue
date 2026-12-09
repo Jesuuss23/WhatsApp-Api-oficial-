@@ -6,6 +6,7 @@ import { CheckCircle2, Circle, CircleDot, FileText, Loader2, Plus, RefreshCw, Se
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { PageHeader, UiAlert, UiBadge, UiButton, UiCard, UiInput, UiSelect, UiTextarea } from '@/Components/ui';
 import { money } from '@/lib/format';
+import VoiceRoom from '@/Components/Audit/VoiceRoom.vue';
 
 /** Una sesión de auditoría: métricas de los operadores, asistente, apuntes, grabación y, al cerrar, el acta. */
 const props = defineProps({
@@ -17,6 +18,7 @@ const props = defineProps({
     canRecord: { type: Boolean, default: false },
     ready: { type: Boolean, default: false },
     statuses: { type: Object, required: true },
+    voice: { type: Object, default: () => ({ configured: false }) },
 });
 
 const open = computed(() => props.audit.status === 'open');
@@ -30,6 +32,24 @@ const scroller = ref(null);
 const scrollDown = () => nextTick(() => scroller.value && (scroller.value.scrollTop = scroller.value.scrollHeight));
 const format = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 
+// Respuestas que llegan desde la sala de voz (pregunta hablada o de otro supervisor).
+const room = ref(null);
+function onRoomAnswer(item) {
+    const pending = chat.value.find((m) => m.pending && m.question === item.question);
+    const existing = chat.value.find((m) => m.id === item.id);
+    if (existing) Object.assign(existing, item, { pending: false });
+    else if (pending) Object.assign(pending, item, { pending: false });
+    else chat.value.push({ ...item, pending: false });
+    scrollDown();
+}
+function onRoomAsking(text) {
+    chat.value.push({ id: 'p' + Date.now(), question: text, pending: true, tools: [] });
+    scrollDown();
+}
+function copyRoomLink() {
+    navigator.clipboard?.writeText(props.voice.room_url);
+}
+
 async function ask() {
     const q = question.value.trim();
     if (!q || asking.value) return;
@@ -40,7 +60,9 @@ async function ask() {
     scrollDown();
     try {
         const { data } = await axios.post(route('audit.ask'), { question: q, thread: props.audit.thread, audit_id: props.audit.id });
-        Object.assign(pending, data, { pending: false });
+        const dup = chat.value.find((m) => m !== pending && m.id === data.id);
+        if (dup) chat.value = chat.value.filter((m) => m !== pending);
+        else Object.assign(pending, data, { pending: false });
     } catch {
         Object.assign(pending, { pending: false, status: 'error', answer: 'No se pudo enviar la pregunta.' });
     } finally {
@@ -73,12 +95,15 @@ let audioBlob = null;
 
 async function startRecording() {
     if (!confirm('Se grabará el audio de la reunión para transcribirlo y armar el acta. Avisa a todos los participantes. El audio se borra después de transcribirlo.')) return;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // En la sala de voz se graba la mezcla de todos; si no, solo este micrófono.
+    const roomStream = room.value?.connected ? room.value.recordingStream() : null;
+    const stream = roomStream || (await navigator.mediaDevices.getUserMedia({ audio: true }));
     recorder = new MediaRecorder(stream, { audioBitsPerSecond: 16000 });
     chunks = [];
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
+        if (roomStream) room.value?.stopRecordingStream();
+        else stream.getTracks().forEach((t) => t.stop());
         audioBlob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
     };
     recorder.start(10000);
@@ -228,6 +253,15 @@ const showTranscript = ref(false);
             </div>
 
             <div class="space-y-4">
+                <!-- Sala de voz -->
+                <template v-if="open">
+                    <VoiceRoom ref="room" :audit-id="audit.id" :thread="audit.thread" :configured="voice.configured" can-ask :can-dictate="canRecord"
+                        @answer="onRoomAnswer" @asking="onRoomAsking" />
+                    <p v-if="voice.configured" class="-mt-2 text-2xs text-fg-subtle">
+                        Los operadores invitados entran desde «Mis compromisos» o con <button type="button" class="ui-link" @click="copyRoomLink">este enlace</button>.
+                    </p>
+                </template>
+
                 <!-- Asistente -->
                 <UiCard title="Asistente" :padded="false">
                     <div ref="scroller" class="max-h-[45vh] min-h-[10rem] space-y-4 overflow-y-auto px-4 py-4">
