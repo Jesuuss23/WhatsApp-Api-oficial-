@@ -107,7 +107,11 @@ class AuditController extends Controller
             'canRecord' => filled(AiSetting::current()->resolvedTranscriptionKey()),
             'ready' => filled(AiSetting::current()->resolvedApiKey()),
             'statuses' => AuditCommitment::STATUSES,
-            'voice' => ['configured' => app(LiveKit::class)->configured(), 'room_url' => route('audits.room', $audit)],
+            'voice' => [
+                'configured' => app(LiveKit::class)->configured(),
+                'room_url' => route('audits.room', $audit),
+                'assistant_name' => \App\Models\AuditSetting::current()->assistantName(),
+            ],
         ]);
     }
 

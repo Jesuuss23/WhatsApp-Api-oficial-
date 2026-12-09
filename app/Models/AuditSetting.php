@@ -10,7 +10,7 @@ class AuditSetting extends Model
     use \App\Models\Concerns\SingleRow;
 
     protected $fillable = [
-        'summaries_enabled', 'summary_model', 'assistant_model', 'chats_per_request', 'max_chars_per_chat',
+        'summaries_enabled', 'summary_model', 'assistant_model', 'assistant_name', 'chats_per_request', 'max_chars_per_chat',
         'period_summaries_enabled', 'last_run_at', 'last_run_date', 'last_error',
     ];
 
@@ -25,6 +25,12 @@ class AuditSetting extends Model
     public static function current(): self
     {
         return static::singleRow();
+    }
+
+    /** Nombre con el que se llama al asistente («Oye Jesy»). */
+    public function assistantName(): string
+    {
+        return trim((string) $this->assistant_name) ?: 'Jesy';
     }
 
     /**

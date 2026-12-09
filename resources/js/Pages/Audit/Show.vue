@@ -255,7 +255,7 @@ const showTranscript = ref(false);
             <div class="space-y-4">
                 <!-- Sala de voz -->
                 <template v-if="open">
-                    <VoiceRoom ref="room" :audit-id="audit.id" :thread="audit.thread" :configured="voice.configured" can-ask :can-dictate="canRecord"
+                    <VoiceRoom ref="room" :audit-id="audit.id" :thread="audit.thread" :configured="voice.configured" can-ask :can-dictate="canRecord" :assistant-name="voice.assistant_name || 'Jesy'"
                         @answer="onRoomAnswer" @asking="onRoomAsking" />
                     <p v-if="voice.configured" class="-mt-2 text-2xs text-fg-subtle">
                         Los operadores invitados entran desde «Mis compromisos» o con <button type="button" class="ui-link" @click="copyRoomLink">este enlace</button>.

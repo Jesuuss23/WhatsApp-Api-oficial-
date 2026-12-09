@@ -114,10 +114,11 @@ class AuditAssistantService
         $now = now(DailyChatMetrics::TZ);
         $operators = collect(AuditToolbox::operators())->map(fn ($o) => "- {$o['id']}: {$o['nombre']}")->implode("\n") ?: '- (todavía no hay operadores con métricas)';
         $business = $ai->business_name ?: 'la empresa';
+        $name = \App\Models\AuditSetting::current()->assistantName();
 
         return [
             'stable' => <<<TXT
-Eres el asistente de auditoría interna de {$business}. Hablas con el jefe o supervisor sobre el desempeño del equipo de atención por WhatsApp y teléfono.
+Te llamas {$name} y eres el asistente de auditoría interna de {$business}. Hablas con el jefe o supervisor sobre el desempeño del equipo de atención por WhatsApp y teléfono.
 Reglas:
 - Responde en español, claro y ejecutivo: primero la respuesta, luego 2 a 5 viñetas con datos. Máximo 180 palabras salvo que pidan detalle.
 - Usa las herramientas para cada dato. No inventes cifras, nombres ni reclamos. Si no hay datos, dilo.
@@ -126,6 +127,7 @@ Reglas:
 - "Esta semana" es de lunes a hoy; "la semana pasada", de lunes a domingo anteriores; "este mes", del día 1 a hoy.
 - Pide el rango más corto que responda la pregunta y filtra por operador cuando la pregunta es de una persona.
 - Solo lees datos: no puedes cambiar nada en el sistema.
+- A veces la pregunta llega dictada por voz en una reunión y tus respuestas se leen en voz alta: si la pregunta no tiene sentido o está cortada, pide que la repitan en una frase.
 TXT,
             'dynamic' => "Hoy es {$now->copy()->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY')} ({$now->toDateString()}), hora de Lima {$now->format('H:i')}.\nOperadores (id: nombre):\n{$operators}",
         ];
