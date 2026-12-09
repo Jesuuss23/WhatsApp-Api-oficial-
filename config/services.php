@@ -57,5 +57,12 @@ return [
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
     ],
+    // Sala de voz de las auditorías. LiveKit Cloud o un servidor propio:
+    // para cambiar de uno a otro solo se cambian estas tres variables.
+    'livekit' => [
+        'url' => env('LIVEKIT_URL'), // wss://tu-proyecto.livekit.cloud
+        'api_key' => env('LIVEKIT_API_KEY'),
+        'api_secret' => env('LIVEKIT_API_SECRET'),
+    ],
 
 ];

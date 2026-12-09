@@ -59,7 +59,12 @@ class AuditAssistantController extends Controller
 
         $q = $assistant->ask($request->user(), trim($data['question']), $data['thread'], [
             'from' => $data['from'] ?? null, 'to' => $data['to'] ?? null, 'user_id' => $data['user_id'] ?? null,
-        ], isset($data['audit_id']) ? \App\Models\Audit::find($data['audit_id']) : null);
+        ], $audit = isset($data['audit_id']) ? \App\Models\Audit::find($data['audit_id']) : null);
+
+        // En una sesión abierta la respuesta llega a toda la sala, que la lee en voz alta.
+        if ($audit?->isOpen()) {
+            rescue(fn () => event(new \App\Events\AuditRoomUpdated($audit->id, 'answer', AuditRoomController::answer($q, $request->user()->nombre))), report: false);
+        }
 
         return response()->json(self::present($q));
     }

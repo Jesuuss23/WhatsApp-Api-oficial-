@@ -1,14 +1,15 @@
 <script setup>
 import { ref } from 'vue';
 import axios from 'axios';
-import { ListChecks } from 'lucide-vue-next';
+import { Headphones, ListChecks } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { PageHeader, UiBadge, UiCard, UiCheckbox, UiEmpty } from '@/Components/ui';
+import { PageHeader, UiBadge, UiButton, UiCard, UiCheckbox, UiEmpty } from '@/Components/ui';
 
 /** Mis compromisos: lo que se acordó con el operador en las auditorías. */
 const props = defineProps({
     commitments: { type: Array, default: () => [] },
     statuses: { type: Object, required: true },
+    rooms: { type: Array, default: () => [] },
 });
 const list = ref([...props.commitments]);
 
@@ -21,6 +22,14 @@ async function toggle(c, done) {
 <template>
     <AuthenticatedLayout title="Mis compromisos">
         <PageHeader title="Mis compromisos" description="Lo que acordaste en las auditorías con tu supervisor. Márcalos cuando los cumplas." />
+        <UiCard v-if="rooms.length" title="Auditorías en curso" description="Tu supervisor te invitó. Entra a la sala para la reunión." :padded="false" class="mb-4">
+            <ul class="divide-y divide-line">
+                <li v-for="r in rooms" :key="r.id" class="flex items-center justify-between gap-3 px-5 py-3">
+                    <span><span class="block font-medium text-fg">{{ r.title }}</span><span class="text-xs text-fg-subtle">Periodo {{ r.period }}</span></span>
+                    <UiButton :href="route('audits.room', r.id)" size="sm" variant="primary" :icon="Headphones">Entrar a la sala</UiButton>
+                </li>
+            </ul>
+        </UiCard>
         <UiCard :padded="false">
             <UiEmpty v-if="!list.length" :icon="ListChecks" title="No tienes compromisos" description="Aparecerán aquí después de una auditoría." />
             <ul v-else class="divide-y divide-line">

@@ -41,6 +41,12 @@ class Audit extends Model
         return $this->status === 'open';
     }
 
+    /** Puede entrar a la sala: supervisores con permiso de auditoría y los operadores invitados. */
+    public function canJoin(User $user): bool
+    {
+        return $user->can('audit') || $this->participants()->whereKey($user->id)->exists();
+    }
+
     /** Hilo del asistente de esta sesión. */
     public function thread(): string
     {

@@ -308,6 +308,28 @@ Los compromisos también se agregan a mano. Si la IA falla, «Intentar de nuevo�
 
 Cada operador ve los suyos en **Atención → Mis compromisos** y los marca como cumplidos. La siguiente auditoría los muestra, y el asistente los consulta con la herramienta `compromisos`.
 
+### Sala de voz (LiveKit)
+
+Mientras la sesión está abierta, la página tiene una **sala de voz**: audio, pantalla compartida y la lista de quién está hablando. Los operadores invitados entran desde **Mis compromisos → Auditorías en curso** (o con el enlace que copia el supervisor) y solo ven sus propios números y las respuestas del asistente.
+
+- **Preguntar**: el supervisor mantiene presionado el botón (o la barra espaciadora), habla, y al soltar la pregunta se transcribe con Whisper y la responde el asistente. La respuesta llega a todos por websockets y cada navegador la lee con su propia voz (gratis). Mientras la lee, ese micrófono se silencia para que no rebote. Cada uno puede apagar la lectura.
+- El asistente **no escucha la reunión**: solo procesa lo que el supervisor pregunta.
+- **Grabar reunión** dentro de la sala graba la mezcla de todos (no solo el micrófono del supervisor) y sigue el mismo camino del acta.
+- Al **cerrar la auditoría**, la sala se cierra para todos.
+
+El CRM no transmite audio: solo firma un pase de 6 horas para la sala de esa auditoría. Para activarla con LiveKit Cloud (plan gratuito):
+
+1. Crea un proyecto en [cloud.livekit.io](https://cloud.livekit.io) y en **Settings → Keys** genera una llave.
+2. Agrega al `.env` y corre `php artisan config:cache`:
+
+   ```
+   LIVEKIT_URL=wss://tu-proyecto.livekit.cloud
+   LIVEKIT_API_KEY=API...
+   LIVEKIT_API_SECRET=...
+   ```
+
+Para pasar a un servidor propio más adelante, instala LiveKit en el VPS y cambia solo esas tres variables. El VPS del CRM no necesita abrir puertos UDP ni TURN mientras uses LiveKit Cloud. Para preguntar hablando hace falta la llave de transcripción en Ajustes de IA; sin ella se pregunta escribiendo.
+
 ## Google Contacts
 
 Opcional, apagado por defecto: **Configuración → Google Contacts** (solo Superadministrador, permiso `google_contacts.manage`).

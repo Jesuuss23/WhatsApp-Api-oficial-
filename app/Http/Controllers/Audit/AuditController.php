@@ -11,6 +11,7 @@ use App\Models\AuditQuestion;
 use App\Services\Audit\AgentMetricsService;
 use App\Services\Audit\AuditToolbox;
 use App\Services\Audit\DailyChatMetrics;
+use App\Services\Audit\LiveKit;
 use App\Services\Audit\PeriodSummarizer;
 use App\Support\Audit as AuditLog;
 use Illuminate\Http\Request;
@@ -106,6 +107,7 @@ class AuditController extends Controller
             'canRecord' => filled(AiSetting::current()->resolvedTranscriptionKey()),
             'ready' => filled(AiSetting::current()->resolvedApiKey()),
             'statuses' => AuditCommitment::STATUSES,
+            'voice' => ['configured' => app(LiveKit::class)->configured(), 'room_url' => route('audits.room', $audit)],
         ]);
     }
 
@@ -148,6 +150,10 @@ class AuditController extends Controller
 
         GenerateAuditMinutesJob::dispatch($audit->id);
         AuditLog::log('audit.closed', $audit, ['recorded' => (bool) $path]);
+
+        // Se cierra la sala de voz para todos.
+        rescue(fn () => event(new \App\Events\AuditRoomUpdated($audit->id, 'closed')), report: false);
+        app(LiveKit::class)->deleteRoom($audit);
 
         return redirect()->route('audits.show', $audit)->with('success', 'Auditoría cerrada. El acta se está generando: recarga en un minuto.');
     }
@@ -206,6 +212,11 @@ class AuditController extends Controller
                 ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->orderBy('due_date')->latest('id')->limit(100)->get()
                 ->map(fn ($c) => self::commitment($c)),
             'statuses' => AuditCommitment::STATUSES,
+            // Sesiones abiertas a las que fue invitado: desde aquí entra a la sala de voz.
+            'rooms' => Audit::where('status', 'open')
+                ->whereHas('participants', fn ($q) => $q->whereKey($request->user()->id))
+                ->latest('id')->limit(5)->get(['id', 'title', 'period_from', 'period_to'])
+                ->map(fn (Audit $a) => ['id' => $a->id, 'title' => $a->title, 'period' => $a->period_from.' al '.$a->period_to]),
         ]);
     }
 
