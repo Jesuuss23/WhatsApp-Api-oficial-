@@ -147,6 +147,23 @@ class AuditAssistantTest extends TestCase
         $this->assertSame('claude-opus-5-5', $this->calls[0][3]['model']);
     }
 
+    public function test_the_assistant_introduces_itself_with_the_configured_name(): void
+    {
+        $system = app(AuditAssistantService::class)->system(\App\Models\AiSetting::current());
+        $this->assertStringContainsString('Te llamas Jesy', $system['stable']);
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->put(route('reports.summaries.settings'), [
+            'summaries_enabled' => true, 'period_summaries_enabled' => true, 'chats_per_request' => 8, 'assistant_name' => 'Ana María',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('Ana María', AuditSetting::current()->assistantName());
+        $this->assertStringContainsString('Te llamas Ana María', app(AuditAssistantService::class)->system(\App\Models\AiSetting::current())['stable']);
+
+        $this->actingAs($admin)->put(route('reports.summaries.settings'), [
+            'summaries_enabled' => true, 'period_summaries_enabled' => true, 'chats_per_request' => 8, 'assistant_name' => 'Jesy<script>',
+        ])->assertSessionHasErrors('assistant_name');
+    }
+
     public function test_pending_lists_waiting_official_chats_but_not_personal_ones(): void
     {
         $waiting = Conversation::create(['contact_id' => Contact::create(['whatsapp_id' => '51911111111', 'nombre_personalizado' => 'Luis'])->id, 'estado' => 'humano']);

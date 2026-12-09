@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import axios from 'axios';
-import { Headphones, Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Volume2, VolumeX } from 'lucide-vue-next';
+import { Ear, EarOff, Headphones, Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Volume2, VolumeX } from 'lucide-vue-next';
+import { matchWake, wordCount } from '@/lib/wakeWord';
 import echo from '@/echo';
 import { UiAlert, UiBadge, UiButton, UiCard } from '@/Components/ui';
 
@@ -16,6 +17,7 @@ const props = defineProps({
     configured: { type: Boolean, default: false },
     canAsk: { type: Boolean, default: false },
     canDictate: { type: Boolean, default: false },
+    assistantName: { type: String, default: 'Jesy' },
 });
 const emit = defineEmits(['answer', 'asking', 'closed']);
 
@@ -106,6 +108,7 @@ function bind(r) {
             people.value = [];
             if (state.value === 'connected') state.value = 'idle';
             stopListening();
+            stopWake();
         });
 }
 
@@ -268,8 +271,20 @@ async function send(blob) {
         const form = new FormData();
         form.append('audio', blob, 'pregunta.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'));
         const { data: t } = await axios.post(route('audit.transcribe'), form);
-        emit('asking', t.text);
-        const { data } = await axios.post(route('audit.ask'), { question: t.text, thread: props.thread, audit_id: props.auditId });
+        await askText(t.text);
+    } catch (e) {
+        error.value = e?.response?.data?.message || 'No se pudo procesar la pregunta.';
+    } finally {
+        working.value = false;
+    }
+}
+
+async function askText(text) {
+    working.value = true;
+    error.value = '';
+    try {
+        emit('asking', text);
+        const { data } = await axios.post(route('audit.ask'), { question: text, thread: props.thread, audit_id: props.auditId });
         emit('answer', data);
         speak(data);
     } catch (e) {
@@ -277,6 +292,99 @@ async function send(blob) {
     } finally {
         working.value = false;
     }
+}
+
+// ——— Palabra clave «Oye <nombre>» (opcional, solo en el navegador del supervisor) ———
+// Usa el reconocimiento de voz del navegador (Chrome y Edge lo procesan en servidores de Google o Microsoft).
+// Solo se envía a la IA lo que se dice después de la palabra clave.
+const Recognition = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
+const wakeSupported = !!Recognition;
+const wakeOn = ref(false);
+const awaiting = ref(false); // escuchó «Oye Jesy» y espera la pregunta
+let recognizer = null;
+let awaitTimer = null;
+let restarts = 0;
+
+function toggleWake() {
+    if (wakeOn.value) return stopWake();
+    if (!localStorage.getItem('audit-wake-ok') && !confirm(`Mientras esté activo, este navegador escuchará para detectar «Oye ${props.assistantName}». El reconocimiento de voz del navegador procesa el audio en los servidores de Google (Chrome) o Microsoft (Edge). A la IA del CRM solo llega la pregunta que hagas después de la palabra clave.`)) return;
+    localStorage.setItem('audit-wake-ok', '1');
+    wakeOn.value = true;
+    restarts = 0;
+    startRecognizer();
+}
+
+function startRecognizer() {
+    if (!wakeOn.value || recognizer) return;
+    const r = new Recognition();
+    r.lang = 'es-PE';
+    r.continuous = true;
+    r.interimResults = true;
+    r.onresult = onSpeech;
+    r.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+            error.value = 'El navegador no permitió usar el micrófono para la palabra clave.';
+            stopWake();
+        }
+    };
+    r.onend = () => {
+        recognizer = null;
+        // El navegador corta la escucha cada cierto tiempo: se reanuda sola mientras esté activa.
+        if (wakeOn.value && restarts++ < 500) setTimeout(startRecognizer, 300);
+    };
+    recognizer = r;
+    try {
+        r.start();
+    } catch {
+        recognizer = null;
+    }
+}
+
+function stopWake() {
+    wakeOn.value = false;
+    awaiting.value = false;
+    clearTimeout(awaitTimer);
+    const r = recognizer;
+    recognizer = null;
+    r?.abort();
+}
+
+function onSpeech(event) {
+    if (pressing.value || working.value) return;
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        const text = result[0]?.transcript || '';
+        const hit = matchWake(text, props.assistantName);
+
+        if (!result.isFinal) {
+            if (hit && !awaiting.value) wakeHeard();
+            continue;
+        }
+        if (hit && wordCount(hit.rest) >= 2) {
+            done();
+            askText(hit.rest);
+        } else if (hit) {
+            wakeHeard();
+        } else if (awaiting.value && wordCount(text) >= 2) {
+            done();
+            askText(text.trim());
+        }
+    }
+}
+
+function wakeHeard() {
+    if (!awaiting.value) {
+        window.speechSynthesis?.cancel();
+        beep();
+    }
+    awaiting.value = true;
+    clearTimeout(awaitTimer);
+    awaitTimer = setTimeout(() => (awaiting.value = false), 8000);
+}
+
+function done() {
+    awaiting.value = false;
+    clearTimeout(awaitTimer);
 }
 
 const typing = (el) => el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
@@ -329,6 +437,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     window.speechSynthesis?.cancel();
+    stopWake();
     stopRecordingStream();
     leave();
     stopListening();
@@ -389,6 +498,13 @@ onBeforeUnmount(() => {
                     <p class="mt-1.5 text-center text-2xs text-fg-subtle">
                         {{ canDictate ? 'También puedes mantener la barra espaciadora. La respuesta se lee en voz alta para toda la sala.' : 'Para preguntar hablando falta la llave de transcripción en Ajustes de IA. Puedes escribir la pregunta en el asistente.' }}
                     </p>
+                    <div v-if="wakeSupported" class="mt-2 flex flex-wrap items-center justify-center gap-2 border-t border-line pt-2">
+                        <UiButton size="xs" :variant="wakeOn ? 'soft' : 'ghost'" :icon="wakeOn ? Ear : EarOff" @click="toggleWake">
+                            {{ wakeOn ? `«Oye ${assistantName}» activo` : `Activar «Oye ${assistantName}»` }}
+                        </UiButton>
+                        <UiBadge v-if="awaiting" tone="info" dot>Te escucho…</UiBadge>
+                        <span v-else-if="wakeOn" class="text-2xs text-fg-subtle">Di «Oye {{ assistantName }}» y tu pregunta.</span>
+                    </div>
                 </div>
             </template>
             <div ref="audioBox" class="hidden" />

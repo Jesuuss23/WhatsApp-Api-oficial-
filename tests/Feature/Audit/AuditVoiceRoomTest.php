@@ -79,6 +79,15 @@ class AuditVoiceRoomTest extends TestCase
         $this->assertTrue($claims['video']['roomAdmin']);
     }
 
+    public function test_the_session_page_carries_the_wake_word_name(): void
+    {
+        $boss = User::factory()->role('Supervisor')->create();
+        $audit = $this->audit([User::factory()->role('Asesor')->create()]);
+
+        $this->actingAs($boss)->get(route('audits.show', $audit))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('voice.assistant_name', 'Jesy')->where('voice.configured', true));
+    }
+
     public function test_outsiders_closed_sessions_and_missing_credentials_are_refused(): void
     {
         $carla = User::factory()->role('Asesor')->create();

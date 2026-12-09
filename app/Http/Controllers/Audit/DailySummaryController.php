@@ -116,6 +116,7 @@ class DailySummaryController extends Controller
                 'period_summaries_enabled' => $settings->period_summaries_enabled,
                 'summary_model' => $settings->summary_model,
                 'assistant_model' => $settings->assistant_model,
+                'assistant_name' => $settings->assistantName(),
                 'chats_per_request' => $settings->chats_per_request,
                 'last_run_at' => $settings->last_run_at?->toIso8601String(),
                 'last_run_date' => $settings->last_run_date,
@@ -137,6 +138,7 @@ class DailySummaryController extends Controller
             'period_summaries_enabled' => 'required|boolean',
             'summary_model' => 'nullable|string|max:100',
             'assistant_model' => 'nullable|string|max:100',
+            'assistant_name' => ['sometimes', 'required', 'string', 'min:2', 'max:30', 'regex:/^[\pL ]+$/u'],
             'chats_per_request' => 'required|integer|min:1|max:20',
         ]);
         AuditSetting::current()->update($data);

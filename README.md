@@ -314,6 +314,7 @@ Mientras la sesión está abierta, la página tiene una **sala de voz**: audio, 
 
 - **Preguntar**: el supervisor mantiene presionado el botón (o la barra espaciadora), habla, y al soltar la pregunta se transcribe con Whisper y la responde el asistente. La respuesta llega a todos por websockets y cada navegador la lee con su propia voz (gratis). Mientras la lee, ese micrófono se silencia para que no rebote. Cada uno puede apagar la lectura.
 - El asistente **no escucha la reunión**: solo procesa lo que el supervisor pregunta.
+- **«Oye Jesy»** (opcional): el supervisor activa la palabra clave en la sala y pregunta sin tocar nada, por ejemplo «Oye Jesy, ¿quién tuvo más chats sin responder esta semana?». También puede decir solo «Oye Jesy», esperar el tono y luego preguntar. Usa el reconocimiento de voz del navegador (Chrome o Edge, gratis). Ese reconocimiento procesa el audio en los servidores de Google o Microsoft mientras está activo, por eso se enciende a mano y se avisa antes. A la IA del CRM solo llega la pregunta. El nombre se cambia en **Reportes → Resúmenes diarios → Ajustes** y el asistente se presenta con él.
 - **Grabar reunión** dentro de la sala graba la mezcla de todos (no solo el micrófono del supervisor) y sigue el mismo camino del acta.
 - Al **cerrar la auditoría**, la sala se cierra para todos.
 

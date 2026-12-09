@@ -64,6 +64,7 @@ const form = useForm({
     period_summaries_enabled: props.settings.period_summaries_enabled,
     summary_model: props.settings.summary_model ?? '',
     assistant_model: props.settings.assistant_model ?? '',
+    assistant_name: props.settings.assistant_name ?? 'Jesy',
     chats_per_request: props.settings.chats_per_request,
 });
 const modelOptions = computed(() => [{ value: '', label: `El mismo de Ajustes de IA (${props.settings.main_model})` }, ...props.settings.model_options]);
@@ -229,6 +230,9 @@ function runDay() {
                 </UiField>
                 <UiField label="Modelo del asistente de Auditoría" hint="Responde preguntas con herramientas: conviene un modelo más capaz que el de los resúmenes.">
                     <UiSelect v-model="form.assistant_model" :options="modelOptions" />
+                </UiField>
+                <UiField label="Nombre del asistente" hint="En la sala de voz se le llama diciendo «Oye» y este nombre." :error="form.errors.assistant_name">
+                    <UiInput v-model="form.assistant_name" maxlength="30" class="w-48" />
                 </UiField>
                 <p class="text-xs text-fg-subtle">Gasto del asistente este mes: US$ {{ Number(settings.assistant_month_cost).toFixed(4) }}.</p>
                 <p class="text-xs text-fg-subtle">Gasto de resúmenes este mes: US$ {{ Number(settings.month_cost).toFixed(4) }}. Cuenta dentro del tope de gasto de la IA.</p>
