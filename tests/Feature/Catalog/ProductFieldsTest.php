@@ -55,6 +55,26 @@ class ProductFieldsTest extends TestCase
         $this->assertSame('unidad', Product::sole()->unidad);
     }
 
+    public function test_stock_is_set_from_the_form_with_decimals_only_by_kilogram(): void
+    {
+        $this->actingAs($this->admin)->post(route('admin.products.store'), $this->payload(['sku' => 'ACE-1', 'unidad_medida' => 'kg', 'stock' => 12.5]))->assertSessionHasNoErrors();
+        $product = Product::sole();
+        $this->assertSame(12.5, $product->stock);
+
+        $this->actingAs($this->admin)->put(route('admin.products.update', $product), $this->payload(['sku' => 'ACE-1', 'unidad_medida' => 'unidad', 'stock' => 3.5]))
+            ->assertSessionHasErrors(['stock' => 'El stock de esta unidad va en cantidades enteras.']);
+        $this->actingAs($this->admin)->put(route('admin.products.update', $product), $this->payload(['sku' => 'ACE-1', 'stock' => -1]))->assertSessionHasErrors('stock');
+
+        $this->actingAs($this->admin)->put(route('admin.products.update', $product), $this->payload(['sku' => 'ACE-1', 'stock' => 40]))->assertSessionHasNoErrors();
+        $this->assertSame(40.0, $product->fresh()->stock);
+
+        // Vacío deja de controlar el stock; si el formulario no lo manda, no se toca.
+        $this->actingAs($this->admin)->put(route('admin.products.update', $product), $this->payload(['sku' => 'ACE-1', 'nombre' => 'Aceite']))->assertSessionHasNoErrors();
+        $this->assertSame(40.0, $product->fresh()->stock);
+        $this->actingAs($this->admin)->put(route('admin.products.update', $product), $this->payload(['sku' => 'ACE-1', 'stock' => '']))->assertSessionHasNoErrors();
+        $this->assertNull($product->fresh()->stock);
+    }
+
     public function test_old_products_without_sku_can_still_be_edited(): void
     {
         $old = Product::create(['nombre' => 'Antiguo', 'unidad' => 'kilo', 'precio' => 10, 'activo' => true]);

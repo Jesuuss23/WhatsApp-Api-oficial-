@@ -568,6 +568,24 @@ Todo se ve en **Configuración → Sistema** (solo Administrador) y en consola c
   crudos del webhook se borran a los 30 días. En la ficha del cliente, **Borrar datos personales**
   atiende una solicitud puntual.
 
+## Llenar el sistema para una presentación
+
+`php artisan crm:poblar` llena el CRM con la operación de las últimas semanas, usando los **productos que ya tienes cargados**. No toca los productos ni los números personales (Evolution), y no envía nada a WhatsApp ni a otros sistemas.
+
+- **Equipo con horarios**: 7 asesores con perfiles distintos (rápidos, lentos, con más ventas o más reclamos), supervisora, administrador, 3 repartidores y almacén. Cada uno tiene su turno de chats.
+- **Clientes** de Lima con distrito, dirección, referencia, etiquetas y notas.
+- **Chats** con tiempos de respuesta reales por operador: pedidos, consultas de precios, delivery, seguimiento, reclamos, mayoristas y lo que atiende la IA de noche.
+- **Pedidos y pagos**: entregados, en revisión, pendientes de pago, cancelados y no entregados.
+- **Reparto**: zonas, horarios de salida, rutas por día con repartidor, paradas en orden, entregas, calificaciones y cuadres de caja.
+- **Además**: llamadas con resúmenes, campañas, alertas y consumo de la IA, chat interno, resúmenes diarios, métricas por operador, informes semanales y mensuales, y auditorías (dos cerradas con acta y una abierta).
+
+```
+php artisan crm:poblar                     # 45 días, pregunta antes de empezar
+php artisan crm:poblar --dias=60 --force   # sin preguntar
+```
+
+Los correos del equipo usan el dominio de `APP_URL` (o `--dominio=mitienda.pe`) y la contraseña es `Equipo2026!` (o `--clave=...`). Los usuarios que ya existían conservan su contraseña.
+
 ## Pruebas
 
 ```bash
