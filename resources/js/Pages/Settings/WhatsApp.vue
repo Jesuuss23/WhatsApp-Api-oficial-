@@ -12,6 +12,7 @@ const props = defineProps({
     webhookVerifyToken: String,
     webhookStats: Object,
     lines: { type: Array, default: () => [] },
+    webhookDiagnostics: { type: Object, default: () => ({}) },
 });
 
 const form = useForm({
@@ -59,10 +60,10 @@ async function copy(value, key) {
 // Otros números
 // ---------------------------------------------------------------------
 const editingLine = ref(null); // {} = nuevo
-const lineForm = useForm({ name: '', phone_number_id: '', business_account_id: '', access_token: '' });
+const lineForm = useForm({ name: '', phone_number_id: '', business_account_id: '', access_token: '', app_secret: '' });
 function openLine(line = null) {
     editingLine.value = line ?? {};
-    lineForm.defaults({ name: line?.name ?? '', phone_number_id: line?.phone_number_id ?? '', business_account_id: line?.business_account_id ?? '', access_token: '' });
+    lineForm.defaults({ name: line?.name ?? '', phone_number_id: line?.phone_number_id ?? '', business_account_id: line?.business_account_id ?? '', access_token: '', app_secret: '' });
     lineForm.reset();
     lineForm.clearErrors();
 }
@@ -148,6 +149,15 @@ const qualityTone = { GREEN: 'success', YELLOW: 'warning', RED: 'danger' };
                 <template #actions>
                     <UiButton size="sm" :icon="Plus" :disabled="!account" @click="openLine()">Agregar número</UiButton>
                 </template>
+                <div v-if="webhookDiagnostics?.rejected || webhookDiagnostics?.unknown" class="space-y-2 px-4 pt-4">
+                    <UiAlert v-if="webhookDiagnostics.rejected" tone="danger">
+                        Meta envió {{ webhookDiagnostics.rejected.count }} aviso(s) con una firma que no coincide con ningún App Secret guardado
+                        (números {{ webhookDiagnostics.rejected.phone_ids.join(', ') || 'sin identificar' }}). Ese número está en otra app de Meta: edita la línea y guarda su App Secret.
+                    </UiAlert>
+                    <UiAlert v-if="webhookDiagnostics.unknown" tone="warning">
+                        Llegan mensajes para el Phone Number ID {{ webhookDiagnostics.unknown.phone_ids.join(', ') }}, que no está conectado o está pausado. Agrégalo como número o actívalo.
+                    </UiAlert>
+                </div>
                 <p v-if="!lines.length" class="px-4 py-5 text-sm text-fg-subtle">
                     Solo usas el número principal. Para sumar otro, regístralo primero en Meta (WhatsApp → Configuración de la API → Agregar número) y copia aquí su Phone Number ID.
                 </p>
@@ -187,6 +197,10 @@ const qualityTone = { GREEN: 'success', YELLOW: 'warning', RED: 'danger' };
                     </UiField>
                     <UiField label="WhatsApp Business Account ID (opcional)" hint="Solo si está en otra cuenta de negocio. Vacío: el de la principal." :error="lineForm.errors.business_account_id" for="line-waba">
                         <UiInput id="line-waba" v-model="lineForm.business_account_id" inputmode="numeric" class="font-mono" />
+                    </UiField>
+                    <UiField label="App Secret (opcional)" hint="Solo si el número está en otra app de Meta (Configuración de la app → Básica). Sin él, sus mensajes se rechazan por firma." :error="lineForm.errors.app_secret" for="line-secret">
+                        <UiInput id="line-secret" v-model="lineForm.app_secret" type="password" autocomplete="new-password" class="font-mono"
+                            :placeholder="editingLine?.own_secret ? 'Guardado · vacío para conservarlo' : 'Vacío: usa el de la principal'" />
                     </UiField>
                     <UiField label="Token de acceso (opcional)" hint="Solo si este número no lo maneja el token de la principal." :error="lineForm.errors.access_token" for="line-token">
                         <UiInput id="line-token" v-model="lineForm.access_token" type="password" autocomplete="new-password" class="font-mono"

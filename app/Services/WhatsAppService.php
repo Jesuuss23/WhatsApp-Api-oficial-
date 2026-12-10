@@ -137,8 +137,27 @@ class WhatsAppService
     public function phoneNumberInfo(): array
     {
         return $this->get($this->config->phoneNumberId, [
-            'fields' => 'display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status',
+            'fields' => 'display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status,status,platform_type',
         ]);
+    }
+
+    /**
+     * Apps suscritas a los avisos (webhooks) de la cuenta de WhatsApp Business.
+     * Si la app no está aquí, Meta no manda los mensajes que llegan a sus números.
+     *
+     * @return list<array{id?: string, name?: string}>
+     */
+    public function subscribedApps(): array
+    {
+        return collect($this->get($this->config->businessAccountId.'/subscribed_apps')['data'] ?? [])
+            ->map(fn ($a) => ['id' => (string) ($a['whatsapp_business_api_data']['id'] ?? $a['id'] ?? ''), 'name' => $a['whatsapp_business_api_data']['name'] ?? $a['name'] ?? null])
+            ->values()->all();
+    }
+
+    /** Suscribe la app del token a los avisos de la cuenta de WhatsApp Business. */
+    public function subscribeApp(): bool
+    {
+        return (bool) ($this->post($this->config->businessAccountId.'/subscribed_apps', [])['success'] ?? false);
     }
 
     /** @return list<string> ids de los números que tiene la cuenta de WhatsApp Business */
