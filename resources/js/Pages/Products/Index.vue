@@ -25,6 +25,7 @@ const form = useForm({
     precio: 0,
     descripcion: '',
     estado: 'activo',
+    stock: '',
 });
 
 const status = ref('all');
@@ -81,6 +82,7 @@ function openEdit(product) {
     form.precio = product.precio;
     form.descripcion = product.descripcion || '';
     form.estado = product.estado || 'activo';
+    form.stock = product.stock === null || product.stock === undefined ? '' : Number(product.stock);
     showModal.value = true;
 }
 
@@ -219,6 +221,9 @@ function deleteProduct(product) {
                 <div class="grid grid-cols-2 gap-3">
                     <UiField label="Precio (S/)" :error="form.errors.precio" required><UiInput v-model.number="form.precio" type="number" step="0.01" min="0" required /></UiField>
                     <UiField label="Estado" :error="form.errors.estado" required><UiSelect v-model="form.estado" :options="states" /></UiField>
+                    <UiField label="Stock disponible" :error="form.errors.stock" :hint="form.unidad_medida === 'kg' ? 'En kilos, por ejemplo 12,5. Vacío = no se controla stock.' : 'Cantidad entera. Vacío = no se controla stock.'">
+                        <UiInput v-model="form.stock" type="number" min="0" :step="form.unidad_medida === 'kg' ? '0.001' : '1'" placeholder="Sin control" />
+                    </UiField>
                 </div>
                 <p class="text-xs text-fg-subtle">Por kilogramo se vende con decimales (1,5 kg); las demás unidades, en cantidades enteras. «Agotado» se sigue viendo, pero la IA no lo ofrece ni entra a pedidos; «Inactivo» se oculta.</p>
                 <UiField label="Descripción (opcional)" :error="form.errors.descripcion">

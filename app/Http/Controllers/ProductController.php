@@ -57,6 +57,9 @@ class ProductController extends Controller
     private function validated(Request $request, ?Product $product): array
     {
         $request->merge(['sku' => self::cleanSku($request->input('sku'))]);
+        if ($request->input('stock') === '') {
+            $request->merge(['stock' => null]); // vacío = no se controla stock de este producto
+        }
         $skuRequired = ! $product || filled($product->sku);
 
         return $request->validate([
@@ -68,7 +71,11 @@ class ProductController extends Controller
             'precio'        => 'required|numeric|min:0|max:99999999',
             'descripcion'   => 'nullable|string|max:5000',
             'estado'        => ['required', \Illuminate\Validation\Rule::in(array_keys(Product::STATES))],
+            // Por kilogramo admite decimales (12,5 kg); las demás unidades, solo enteras.
+            'stock'         => ['nullable', 'numeric', 'min:0', 'max:9999999', $request->input('unidad_medida') === 'kg' ? 'decimal:0,3' : 'integer'],
         ], [
+            'stock.integer' => 'El stock de esta unidad va en cantidades enteras.',
+            'stock.decimal' => 'Usa hasta 3 decimales.',
             'sku.required' => 'Escribe el código SKU.',
             'sku.unique' => 'Ya hay otro producto con ese código SKU.',
         ]);
