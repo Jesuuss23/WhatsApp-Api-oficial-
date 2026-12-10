@@ -48,6 +48,7 @@ class WhatsAppController extends Controller
             $ids = collect($request->json('entry', []))->flatMap(fn ($e) => $e['changes'] ?? [])
                 ->pluck('value.metadata.phone_number_id')->filter()->unique()->values();
             $lines = $ids->isNotEmpty() ? \App\Models\WhatsAppAccount::whereIn('phone_number_id', $ids)->get() : collect();
+            \App\Models\WhatsAppAccount::query()->exists() && \App\Services\WhatsApp\WebhookDiagnostics::unknown($ids->diff($lines->where('is_active', true)->pluck('phone_number_id'))->values()->all());
             ($lines->isNotEmpty() ? $lines : collect([WhatsAppConfig::resolve()->account])->filter())
                 ->each(fn ($a) => $a->forceFill(['last_webhook_at' => now()])->saveQuietly());
 

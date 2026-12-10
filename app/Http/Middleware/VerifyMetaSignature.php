@@ -31,6 +31,7 @@ class VerifyMetaSignature
 
         if (! $valid) {
             Log::warning('Webhook de WhatsApp con firma inválida', ['ip' => $request->ip()]);
+            \App\Services\WhatsApp\WebhookDiagnostics::rejected($request->json()->all());
 
             return response()->json(['error' => 'Invalid signature'], 403);
         }

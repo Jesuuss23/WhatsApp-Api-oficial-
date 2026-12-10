@@ -27,13 +27,21 @@ class WhatsAppLinesTest extends TestCase
 
     private WhatsAppAccount $store;
 
+    private bool $subscribed = true;
+
+    private string $platform = 'CLOUD_API';
+
     protected function setUp(): void
     {
         parent::setUp();
         Event::fake();
-        Http::fake(fn (Request $r) => str_contains($r->url(), '/messages')
-            ? Http::response(['messages' => [['id' => 'wamid.OUT'.Http::recorded()->count()]]])
-            : Http::response(['display_phone_number' => '+51 987 000 111', 'verified_name' => 'Tienda']));
+        Http::fake(fn (Request $r) => match (true) {
+            str_contains($r->url(), '/messages') => Http::response(['messages' => [['id' => 'wamid.OUT'.Http::recorded()->count()]]]),
+            str_contains($r->url(), '/subscribed_apps') => $r->method() === 'POST'
+                ? Http::response(['success' => true])
+                : Http::response(['data' => $this->subscribed ? [['whatsapp_business_api_data' => ['id' => '1', 'name' => 'CRM']]] : []]),
+            default => Http::response(['display_phone_number' => '+51 987 000 111', 'verified_name' => 'Tienda', 'platform_type' => $this->platform, 'status' => 'CONNECTED']),
+        });
 
         $this->main = WhatsAppAccount::create([
             'name' => 'Principal', 'phone_number_id' => '1111111111', 'business_account_id' => '9000000000',
@@ -183,6 +191,63 @@ class WhatsAppLinesTest extends TestCase
         $this->actingAs($admin)->post(route('settings.whatsapp.lines.test', $this->store))->assertSessionHas('success');
         $this->assertSame('+51 987 000 111', $this->store->fresh()->display_phone_number);
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/2222222222?') && $r->hasHeader('Authorization', 'Bearer EAAG-token-principal-muy-largo'));
+    }
+
+    public function test_line_test_subscribes_the_app_when_meta_is_not_sending_webhooks(): void
+    {
+        $this->subscribed = false;
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->post(route('settings.whatsapp.lines.test', $this->store))
+            ->assertSessionHas('success', fn ($msg) => str_contains($msg, 'ya quedó suscrita'));
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_contains($r->url(), '/9000000000/subscribed_apps'));
+    }
+
+    public function test_line_test_warns_when_the_number_is_not_on_the_cloud_api(): void
+    {
+        $this->platform = 'ON_PREMISE';
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->post(route('settings.whatsapp.lines.test', $this->store))
+            ->assertSessionHas('error', fn ($msg) => str_contains($msg, 'no va a recibir') && str_contains($msg, 'API de la nube'));
+    }
+
+    public function test_rejected_and_unknown_webhooks_show_up_in_settings(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->webhook('2222222222', 'wamid.IN1', 'secreto-de-otra-app')->assertForbidden();
+        $this->webhook('5555555555', 'wamid.IN2')->assertOk();
+
+        $this->actingAs($admin)->get('/settings/whatsapp')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('webhookDiagnostics.rejected.phone_ids', ['2222222222'])
+                ->where('webhookDiagnostics.rejected.count', 1)
+                ->where('webhookDiagnostics.unknown.phone_ids', ['5555555555']));
+    }
+
+    public function test_paused_line_is_reported_as_not_receiving(): void
+    {
+        $this->store->update(['is_active' => false]);
+        $this->webhook('2222222222', 'wamid.IN1')->assertOk();
+
+        $this->assertSame(['2222222222'], \App\Services\WhatsApp\WebhookDiagnostics::summary()['unknown']['phone_ids']);
+    }
+
+    public function test_extra_line_can_store_its_own_app_secret(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $route = route('settings.whatsapp.lines.update', $this->store);
+
+        $this->actingAs($admin)->put($route, ['name' => 'Tienda', 'phone_number_id' => '2222222222', 'app_secret' => 'abcdef0123456789abcdef0123456789'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('abcdef0123456789abcdef0123456789', $this->store->fresh()->app_secret);
+
+        $this->actingAs($admin)->put($route, ['name' => 'Tienda 2', 'phone_number_id' => '2222222222', 'app_secret' => ''])->assertSessionHasNoErrors();
+        $this->assertSame('abcdef0123456789abcdef0123456789', $this->store->fresh()->app_secret, 'en blanco conserva el guardado');
+
+        $this->actingAs($admin)->put($route, ['name' => 'Tienda', 'phone_number_id' => '2222222222', 'app_secret' => 'no válido!'])->assertSessionHasErrors('app_secret');
+
+        $this->actingAs($admin)->get('/settings/whatsapp')->assertInertia(fn ($page) => $page->where('lines.0.own_secret', true)->missing('lines.0.app_secret'));
+        $this->webhook('2222222222', 'wamid.IN1', 'abcdef0123456789abcdef0123456789')->assertOk();
     }
 
     public function test_only_admins_manage_numbers(): void

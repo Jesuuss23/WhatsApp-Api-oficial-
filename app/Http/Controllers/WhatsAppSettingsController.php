@@ -47,6 +47,7 @@ class WhatsAppSettingsController extends Controller
                     'phone_number_id' => $l->phone_number_id,
                     'business_account_id' => $l->business_account_id,
                     'own_token' => filled($l->access_token),
+                    'own_secret' => filled($l->app_secret),
                     'access_token_masked' => WhatsAppAccount::mask($l->access_token),
                     'display_phone_number' => $l->display_phone_number,
                     'verified_name' => $l->verified_name,
@@ -64,6 +65,8 @@ class WhatsAppSettingsController extends Controller
                 'pending' => WhatsAppWebhookEvent::where('status', 'pending')->count(),
                 'failed' => WhatsAppWebhookEvent::where('status', 'failed')->count(),
             ],
+            // Por qué un número podría no estar recibiendo: firma de otra app o número no conectado.
+            'webhookDiagnostics' => \App\Services\WhatsApp\WebhookDiagnostics::summary(),
         ]);
     }
 
