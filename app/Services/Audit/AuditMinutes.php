@@ -120,12 +120,11 @@ TXT;
         $disk = Storage::disk('local');
 
         try {
-            $key = AiSetting::current()->resolvedTranscriptionKey();
-            if ($audit->transcript === null && filled($key) && $disk->exists($path)) {
+            if ($audit->transcript === null && AiSetting::current()->canTranscribe() && $disk->exists($path)) {
                 if ($disk->size($path) > self::MAX_AUDIO_BYTES) {
                     $audit->transcript = '[La grabación supera los 25 MB y no se pudo transcribir.]';
                 } else {
-                    $audit->transcript = (new TranscriptionService($key))->transcribe($disk->path($path), 'es') ?? '';
+                    $audit->transcript = (new TranscriptionService)->transcribe($disk->path($path), 'es') ?? '';
                 }
             }
         } finally {

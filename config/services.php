@@ -56,6 +56,12 @@ return [
     ],
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
+        // Modelo para transcribir audios cuando no hay Whisper (o falla).
+        'transcription_model' => env('GEMINI_TRANSCRIPTION_MODEL', 'gemini-2.5-flash'),
+    ],
+    // Transcripción con Whisper en Groq (opcional, llaves gsk_…).
+    'groq' => [
+        'api_key' => env('GROQ_API_KEY'),
     ],
     // Sala de voz de las auditorías. LiveKit Cloud o un servidor propio:
     // para cambiar de uno a otro solo se cambian estas tres variables.
