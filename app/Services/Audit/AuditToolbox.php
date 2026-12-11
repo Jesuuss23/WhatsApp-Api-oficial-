@@ -22,6 +22,13 @@ class AuditToolbox
 {
     public const MAX_ROWS = 40;
 
+    /** Mensajes reales: pocos chats y pocos mensajes por chat, recortados. */
+    public const MAX_CHATS = 6;
+
+    public const MESSAGES_PER_CHAT = 30;
+
+    public const MESSAGE_CHARS = 300;
+
     public function __construct(private AgentMetricsService $metrics, private ?User $user = null) {}
 
     public function forUser(User $user): self
@@ -79,6 +86,15 @@ class AuditToolbox
                 ]],
             ],
             [
+                'name' => 'mensajes_chats',
+                'description' => 'Texto real de los chats: lo que escribió el cliente, el operador y el bot, en orden. Úsala para juzgar el trato, la cortesía, el tono o si una respuesta fue adecuada, y para revisar un chat concreto. Con operador_id trae los chats donde ese operador escribió en el rango (los problemáticos primero).',
+                'parameters' => ['type' => 'object', 'properties' => $range + $operator + [
+                    'chat_id' => ['type' => 'integer', 'description' => 'Un chat concreto (chat_id de resumenes_diarios o pendientes).'],
+                    'solo_problemas' => ['type' => 'boolean', 'description' => 'Solo chats con reclamo, sentimiento negativo o sin respuesta.'],
+                    'limite' => ['type' => 'integer', 'description' => 'Cuántos chats (hasta '.self::MAX_CHATS.').'],
+                ], 'required' => ['desde', 'hasta']],
+            ],
+            [
                 'name' => 'informes_periodo',
                 'description' => 'Informes semanales o mensuales ya redactados, del equipo o de un operador.',
                 'parameters' => ['type' => 'object', 'properties' => $operator + [
@@ -109,6 +125,7 @@ class AuditToolbox
                 'pendientes' => $this->pending($args),
                 'informes_periodo' => $this->periods($args),
                 'compromisos' => $this->commitments($args),
+                'mensajes_chats' => $this->chatMessages($args),
                 default => ['error' => "Herramienta desconocida: {$name}"],
             };
         } catch (\Throwable $e) {
@@ -271,6 +288,62 @@ class AuditToolbox
             ]);
 
         return ['compromisos' => $rows->all()];
+    }
+
+    /**
+     * Mensajes reales de los chats de la línea oficial (nunca de números
+     * personales ni grupos), del rango en hora de Lima.
+     */
+    private function chatMessages(array $a): array
+    {
+        [$from, $to] = self::range($a);
+        $start = Carbon::parse($from, DailyChatMetrics::TZ)->startOfDay()->utc();
+        $end = Carbon::parse($to, DailyChatMetrics::TZ)->endOfDay()->utc();
+        $limit = min(self::MAX_CHATS, max(1, (int) ($a['limite'] ?? 4)));
+        $operator = self::operator($a);
+
+        $official = fn ($q) => $q->whereNull('conversations.personal_account_id')
+            ->whereHas('contact', fn ($c) => $c->whereNull('channel')->orWhere('channel', '!=', 'group'));
+
+        if (! empty($a['chat_id'])) {
+            $ids = Conversation::query()->whereKey((int) $a['chat_id'])->where($official)->pluck('id');
+        } else {
+            $active = Message::query()->whereBetween('created_at', [$start, $end])->whereNull('personal_account_id')
+                ->when($operator, fn ($q, $u) => $q->where('user_id', $u)->where('direccion', 'outgoing'))
+                ->select('conversation_id');
+            $q = Conversation::query()->where($official)->whereIn('id', $active);
+            $problems = DailyConversationSummary::whereBetween('date', [$from, $to])
+                ->when($operator, fn ($w, $u) => $w->where('user_id', $u))
+                ->where(fn ($w) => $w->where('sentiment', 'negativo')->orWhereIn('outcome', ['reclamo', 'sin_respuesta', 'pendiente'])->orWhere('unanswered', true))
+                ->pluck('conversation_id')->unique();
+            if ($a['solo_problemas'] ?? false) {
+                $q->whereIn('id', $problems);
+            }
+            $ids = $q->pluck('id')->sortBy(fn ($id) => $problems->contains($id) ? 0 : 1)->take($limit)->values();
+        }
+
+        $names = User::whereIn('id', Message::whereIn('conversation_id', $ids)->whereNotNull('user_id')->distinct()->pluck('user_id'))->pluck('nombre', 'id');
+        $chats = Conversation::with('contact:id,whatsapp_id,nombre_whatsapp,nombre_personalizado')->whereIn('id', $ids)->get()
+            ->sortBy(fn ($c) => $ids->search($c->id))
+            ->map(function (Conversation $c) use ($start, $end, $names) {
+                $messages = Message::where('conversation_id', $c->id)->whereBetween('created_at', [$start, $end])->whereNull('personal_account_id')
+                    ->orderByDesc('id')->limit(self::MESSAGES_PER_CHAT)->get(['id', 'direccion', 'origin', 'user_id', 'tipo', 'texto_cuerpo', 'transcripcion', 'created_at'])
+                    ->reverse()->map(fn (Message $m) => [
+                        'hora' => $m->created_at?->timezone(DailyChatMetrics::TZ)->format('d/m H:i'),
+                        'de' => $m->direccion === 'incoming' ? 'cliente'
+                            : ($m->user_id ? ($names[$m->user_id] ?? 'operador') : ($m->origin === 'ai' ? 'bot' : ($m->origin ?: 'sistema'))),
+                        'texto' => mb_strimwidth(trim((string) ($m->texto_cuerpo ?: $m->transcripcion)) ?: '['.$m->tipo.']', 0, self::MESSAGE_CHARS, '…'),
+                    ])->values();
+
+                return [
+                    'chat_id' => $c->id,
+                    'cliente' => $c->contact ? ConversationPresenter::contactName($c->contact) : null,
+                    'mensajes' => $messages->all(),
+                ];
+            })->filter(fn ($chat) => $chat['mensajes'] !== [])->values();
+
+        return ['desde' => $from, 'hasta' => $to, 'chats' => $chats->all(),
+            'nota' => $chats->isEmpty() ? 'No hay mensajes en ese rango.' : 'Solo los últimos '.self::MESSAGES_PER_CHAT.' mensajes de cada chat en el rango.'];
     }
 
     /** @return array{0: string, 1: string} */

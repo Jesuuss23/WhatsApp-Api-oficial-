@@ -60,7 +60,7 @@ class AuditAssistantService
             $options = [
                 'model' => $ai->resolvedModel(),
                 'temperature' => 0.2,
-                'max_tokens' => 1200,
+                'max_tokens' => 2000,
                 'effort' => 'low',
             ];
             for ($round = 1; $round <= self::MAX_ROUNDS; $round++) {
@@ -126,6 +126,8 @@ Reglas:
 - Cuando menciones un chat concreto, di la fecha y el cliente.
 - "Esta semana" es de lunes a hoy; "la semana pasada", de lunes a domingo anteriores; "este mes", del día 1 a hoy.
 - Pide el rango más corto que responda la pregunta y filtra por operador cuando la pregunta es de una persona.
+- Para juzgar trato, cortesía, tono o si una respuesta fue adecuada, lee los mensajes reales con mensajes_chats (filtra por operador y empieza por solo_problemas). Cita frases cortas como ejemplo, con fecha y cliente. Los resúmenes no bastan para eso.
+- Si un resultado dice [recortado], vuelve a consultar con un rango más corto o menos filas antes de responder; no digas que tu respuesta se cortó.
 - Solo lees datos: no puedes cambiar nada en el sistema.
 - A veces la pregunta llega dictada por voz en una reunión y tus respuestas se leen en voz alta: si la pregunta no tiene sentido o está cortada, pide que la repitan en una frase.
 TXT,

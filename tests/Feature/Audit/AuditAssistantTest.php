@@ -209,6 +209,37 @@ class AuditAssistantTest extends TestCase
         $this->assertArrayHasKey('error', $toolbox->execute('borrar_todo', []));
     }
 
+    public function test_chat_messages_tool_reads_what_the_operator_wrote(): void
+    {
+        $carla = User::factory()->create(['nombre' => 'Carla']);
+        $other = User::factory()->create(['nombre' => 'Pedro']);
+        $at = now('America/Lima')->startOfDay()->addHours(10)->utc();
+        $say = fn (Conversation $c, string $dir, string $text, ?int $user = null, ?string $origin = null) => tap(Message::create([
+            'conversation_id' => $c->id, 'contact_id' => $c->contact_id, 'direccion' => $dir, 'texto_cuerpo' => $text, 'user_id' => $user, 'origin' => $origin,
+        ]), fn ($m) => $m->forceFill(['created_at' => $at->copy()->addMinutes($m->id)])->save());
+
+        $chat = Conversation::create(['contact_id' => Contact::create(['whatsapp_id' => '51911111111', 'nombre_personalizado' => 'Rosa'])->id, 'estado' => 'humano']);
+        $say($chat, 'incoming', 'Mi pedido llegó tarde');
+        $say($chat, 'outgoing', 'Hola, soy el asistente', null, 'ai');
+        $say($chat, 'outgoing', 'Disculpe la demora, le enviamos un descuento', $carla->id, 'agent');
+        $notHers = Conversation::create(['contact_id' => Contact::create(['whatsapp_id' => '51922222222'])->id, 'estado' => 'humano']);
+        $say($notHers, 'outgoing', 'Hola', $other->id, 'agent');
+        $account = PersonalAccount::create(['name' => 'Celular', 'user_id' => $carla->id, 'status' => 'connected']);
+        $private = Conversation::create(['contact_id' => Contact::create(['whatsapp_id' => '51933333333'])->id, 'estado' => 'humano', 'personal_account_id' => $account->id]);
+        $say($private, 'outgoing', 'Mensaje privado', $carla->id, 'agent');
+
+        $today = now('America/Lima')->toDateString();
+        $result = app(AuditToolbox::class)->execute('mensajes_chats', ['desde' => $today, 'hasta' => $today, 'operador_id' => $carla->id]);
+
+        $this->assertSame([$chat->id], array_column($result['chats'], 'chat_id'));
+        $this->assertSame('Rosa', $result['chats'][0]['cliente']);
+        $this->assertSame(['cliente', 'bot', 'Carla'], array_column($result['chats'][0]['mensajes'], 'de'));
+        $this->assertSame('Disculpe la demora, le enviamos un descuento', $result['chats'][0]['mensajes'][2]['texto']);
+
+        $one = app(AuditToolbox::class)->execute('mensajes_chats', ['desde' => $today, 'hasta' => $today, 'chat_id' => $private->id]);
+        $this->assertSame([], $one['chats'], 'nunca lee números personales');
+    }
+
     public function test_the_page_and_endpoints_require_the_audit_permission(): void
     {
         $this->actingAs(User::factory()->role('Asesor')->create())->get(route('audit.index'))->assertForbidden();
