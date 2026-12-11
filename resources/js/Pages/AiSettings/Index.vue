@@ -319,7 +319,7 @@ const noKey = computed(() => !props.settings?.has_api_key && !props.settings?.en
                     <UiField label="Límite de mensajes de la IA"><UiInput v-model.number="engineForm.max_ai_replies" type="number" min="1" max="200" placeholder="Sin límite" /></UiField>
                     <UiField label="Mensajes de historial"><UiInput v-model.number="engineForm.history_messages" type="number" min="4" max="60" /></UiField>
                     <UiField label="Largo máximo (tokens)"><UiInput v-model.number="engineForm.max_output_tokens" type="number" min="100" max="4000" /></UiField>
-                    <UiField label="Llave OpenAI para audios">
+                    <UiField label="Llave para audios (OpenAI o Groq)">
                         <UiInput v-model="engineForm.transcription_api_key" type="password" autocomplete="new-password" class="font-mono" :placeholder="settings.has_transcription_api_key ? '•••••••• guardada' : 'Opcional'" />
                     </UiField>
                 </div>

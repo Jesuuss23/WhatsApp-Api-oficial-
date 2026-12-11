@@ -72,6 +72,6 @@ class AuditRoomController extends Controller
     /** Si hay llave de transcripción, el supervisor puede preguntar hablando. */
     public static function canDictate(): bool
     {
-        return filled(AiSetting::current()->resolvedTranscriptionKey());
+        return AiSetting::current()->canTranscribe();
     }
 }

@@ -42,12 +42,11 @@ class TranscribeMessageAudioJob implements ShouldQueue
             return $message->transcripcion;
         }
         $settings = AiSetting::current();
-        $key = $settings->read_audio_enabled ? $settings->resolvedTranscriptionKey() : null;
-        if (! $key) {
+        if (! $settings->read_audio_enabled || ! $settings->canTranscribe()) {
             return null;
         }
 
-        $text = MediaStore::withLocalPath($attachment->ruta_archivo, fn (string $local) => (new TranscriptionService($key))->transcribe($local));
+        $text = MediaStore::withLocalPath($attachment->ruta_archivo, fn (string $local) => (new TranscriptionService)->transcribe($local));
         if (blank($text)) {
             return null;
         }

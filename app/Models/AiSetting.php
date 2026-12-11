@@ -147,12 +147,48 @@ class AiSetting extends Model
         return config('services.'.(in_array($provider, self::PROVIDERS, true) ? $provider : 'openai').'.api_key');
     }
 
-    /** Llave de OpenAI para transcribir audios (Whisper). */
+    /**
+     * Llaves para transcribir audios, en el orden en que se intentan:
+     * Groq (si la llave de audios empieza con gsk_), OpenAI Whisper y Gemini.
+     * La llave de audios del panel se reconoce por su prefijo; las demás
+     * salen de la llave del motor (si es de ese proveedor) o del .env.
+     *
+     * @return array<string, string> proveedor => llave
+     */
+    public function transcriptionKeys(): array
+    {
+        $own = (string) $this->transcription_api_key;
+        $ownProvider = self::transcriptionProviderFor($own);
+        $engine = fn (string $provider) => $this->provider === $provider && $this->api_key ? $this->api_key : null;
+
+        return array_filter([
+            'groq' => ($ownProvider === 'groq' ? $own : null) ?: config('services.groq.api_key'),
+            'openai' => ($ownProvider === 'openai' ? $own : null) ?: $engine('openai') ?: config('services.openai.api_key'),
+            'gemini' => ($ownProvider === 'gemini' ? $own : null) ?: $engine('gemini') ?: config('services.gemini.api_key'),
+        ], fn ($key) => filled($key));
+    }
+
+    /** groq (gsk_…), gemini (AIza…) u openai (sk-… y cualquier otra). */
+    public static function transcriptionProviderFor(?string $key): ?string
+    {
+        return match (true) {
+            blank($key) => null,
+            str_starts_with($key, 'gsk_') => 'groq',
+            str_starts_with($key, 'AIza') => 'gemini',
+            default => 'openai',
+        };
+    }
+
+    /** Se puede transcribir si hay al menos una llave de OpenAI, Groq o Gemini. */
+    public function canTranscribe(): bool
+    {
+        return $this->transcriptionKeys() !== [];
+    }
+
+    /** Primera llave con la que se intentará transcribir (null si no hay ninguna). */
     public function resolvedTranscriptionKey(): ?string
     {
-        return $this->transcription_api_key
-            ?: ($this->provider === 'openai' && $this->api_key ? $this->api_key : null)
-            ?: config('services.openai.api_key');
+        return array_values($this->transcriptionKeys())[0] ?? null;
     }
 
     public function systemMessage(string $key): string

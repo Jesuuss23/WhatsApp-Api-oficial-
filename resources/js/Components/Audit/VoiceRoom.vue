@@ -496,7 +496,7 @@ onBeforeUnmount(() => {
                         {{ working ? 'Revisando…' : pressing ? 'Escuchando… suelta para preguntar' : 'Mantén presionado para preguntar' }}
                     </button>
                     <p class="mt-1.5 text-center text-2xs text-fg-subtle">
-                        {{ canDictate ? 'También puedes mantener la barra espaciadora. La respuesta se lee en voz alta para toda la sala.' : 'Para preguntar hablando falta la llave de transcripción en Ajustes de IA. Puedes escribir la pregunta en el asistente.' }}
+                        {{ canDictate ? 'También puedes mantener la barra espaciadora. La respuesta se lee en voz alta para toda la sala.' : 'Para preguntar hablando falta una llave de OpenAI, Groq o Gemini en Ajustes de IA. Puedes escribir la pregunta en el asistente.' }}
                     </p>
                     <div v-if="wakeSupported" class="mt-2 flex flex-wrap items-center justify-center gap-2 border-t border-line pt-2">
                         <UiButton size="xs" :variant="wakeOn ? 'soft' : 'ghost'" :icon="wakeOn ? Ear : EarOff" @click="toggleWake">

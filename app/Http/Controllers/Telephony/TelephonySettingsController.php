@@ -59,7 +59,7 @@ class TelephonySettingsController extends Controller
                 'recording_retention_days' => $s->recording_retention_days,
                 'recording_transcribe' => $s->recording_transcribe,
                 'recording_summarize' => $s->recording_summarize,
-                'has_transcription_key' => filled(\App\Models\AiSetting::current()->resolvedTranscriptionKey()),
+                'has_transcription_key' => \App\Models\AiSetting::current()->canTranscribe(),
                 'has_ai' => filled(\App\Models\AiSetting::current()->resolvedApiKey()),
                 'last_verified_at' => $s->last_verified_at?->timezone('America/Lima')->format('d/m/Y H:i'),
                 'last_error' => $s->last_error,

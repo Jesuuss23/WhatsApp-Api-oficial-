@@ -41,7 +41,7 @@ class TranscribeCallJob implements ShouldQueue
         $path = $call?->recording_path ?: $call?->voicemail_path;
         $ai = AiSetting::current();
 
-        if (! $call || blank($path) || filled($call->transcript) || blank($ai->resolvedTranscriptionKey())) {
+        if (! $call || blank($path) || filled($call->transcript) || ! $ai->canTranscribe()) {
             return;
         }
 

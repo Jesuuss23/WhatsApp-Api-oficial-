@@ -104,7 +104,7 @@ class AuditController extends Controller
                 ->orderBy('due_date')->get()->map(fn ($c) => self::commitment($c)),
             'commitments' => $audit->commitments()->with('user:id,nombre')->orderBy('id')->get()->map(fn ($c) => self::commitment($c)),
             'questions' => $audit->questions()->oldest('id')->get()->map(fn (AuditQuestion $q) => AuditAssistantController::present($q)),
-            'canRecord' => filled(AiSetting::current()->resolvedTranscriptionKey()),
+            'canRecord' => AiSetting::current()->canTranscribe(),
             'ready' => filled(AiSetting::current()->resolvedApiKey()),
             'statuses' => AuditCommitment::STATUSES,
             'voice' => [

@@ -102,9 +102,8 @@ class DownloadMetaMediaJob implements ShouldQueue
         // 5. Transcribir notas de voz para que la IA y los asesores las lean.
         $aiSettings = \App\Models\AiSetting::current();
         if ($this->type === 'audio' && $aiSettings->read_audio_enabled) {
-            $key = $aiSettings->resolvedTranscriptionKey();
-            if ($key) {
-                $text = \App\Support\MediaStore::withLocalPath($path, fn (string $local) => (new \App\Services\TranscriptionService($key))->transcribe($local));
+            if ($aiSettings->canTranscribe()) {
+                $text = \App\Support\MediaStore::withLocalPath($path, fn (string $local) => (new \App\Services\TranscriptionService)->transcribe($local));
                 if (filled($text)) {
                     $message->update(['texto_cuerpo' => $text, 'transcripcion' => trim($text)]);
                 }

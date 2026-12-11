@@ -42,7 +42,7 @@ class AuditAssistantController extends Controller
             'operators' => collect(AuditToolbox::operators())->map(fn ($o) => ['id' => $o['id'], 'name' => $o['nombre']]),
             'defaults' => ['from' => $weekStart, 'to' => $today],
             'ready' => filled($ai->resolvedApiKey()),
-            'canDictate' => filled($ai->resolvedTranscriptionKey()),
+            'canDictate' => $ai->canTranscribe(),
         ]);
     }
 
@@ -69,19 +69,18 @@ class AuditAssistantController extends Controller
         return response()->json(self::present($q));
     }
 
-    /** Dictado: el audio del micrófono se transcribe con Whisper y vuelve como texto. */
+    /** Dictado: el audio del micrófono se transcribe (Groq, Whisper o Gemini) y vuelve como texto. */
     public function transcribe(Request $request)
     {
         $request->validate(['audio' => 'required|file|max:10240']);
-        $key = AiSetting::current()->resolvedTranscriptionKey();
-        abort_if(blank($key), 422, 'Falta la llave de transcripción en Ajustes de IA.');
+        abort_unless(AiSetting::current()->canTranscribe(), 422, 'Falta una llave de OpenAI, Groq o Gemini en Ajustes de IA para transcribir.');
 
         $file = $request->file('audio');
         $ext = $file->getClientOriginalExtension() ?: 'webm';
         $path = $file->storeAs('tmp', 'audit-'.Str::uuid().'.'.$ext, 'local');
         $full = \Illuminate\Support\Facades\Storage::disk('local')->path($path);
         try {
-            $text = (new TranscriptionService($key))->transcribe($full, 'es');
+            $text = (new TranscriptionService)->transcribe($full, 'es');
         } finally {
             \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
         }
